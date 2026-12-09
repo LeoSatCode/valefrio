@@ -3,6 +3,7 @@
 Models/**/*.fbm/
 tools/.cache/
 .claude/
-.agents/
+.agents/*
+!.agents/rules/
 screenshots/
 __pycache__/

@@ -1,0 +1,31 @@
+---
+trigger: always_on
+description: Regras obrigatórias do projeto Valefrio (Rust + Bevy). Valem para qualquer tarefa neste repositório.
+---
+
+# Valefrio: regras obrigatórias para o Antigravity
+
+Este projeto **não é mais** o protótipo em TypeScript/Three.js. Ele foi refeito do zero em **Rust 1.100 com Bevy 0.20.1**. Antes de qualquer tarefa, leia o `AGENTS.md` da raiz inteiro: ele é a fonte da verdade sobre o jogo, a arquitetura e o estado atual.
+
+## Nunca faça
+1. **Não troque a stack.** Nada de TypeScript, JavaScript, Three.js, Vite, npm, Godot, Unity ou outra engine. Nada de `package.json`, `index.html` ou `src/` na raiz.
+2. **Não mude a versão da Bevy** nem as features no `Cargo.toml` sem pedido explícito do usuário. A Bevy 0.20 renomeou várias APIs: `Message`/`MessageReader`, `WorldAssetRoot`, `WorldInstanceReady`, `GlobalAmbientLight`, `TransformSystems::Propagate`, `shadow_maps_enabled`. **Não "corrija" para nomes de versões antigas** que você conhece de exemplos da internet. Se o compilador reclamar, leia o erro e a documentação da 0.20.
+3. **Não coloque regra de jogo no cliente.** Movimento, combate, dano, inimigos, itens e sorteios ficam em `crates/valefrio_sim`, que **não pode depender da Bevy**. O cliente só envia `PlayerCommand` e reage a `SimulationEvent`. Essa separação é o que permite o co-op depois.
+4. **Não implemente o que está "em aberto"** no `AGENTS.md`, como equipamento ao morrer, fôlego ou recarga, doenças, visão, armadilhas, mapa e estrutura da partida, sem o usuário decidir antes. Também não implemente durabilidade de item nem perda de nível ao morrer, que já foram **rejeitadas**.
+5. **Não apague, renomeie nem mova** arquivos de arte em `assets/` (FBX, `.blend`, `.glb`). Eles são do artista (Matheus). Não edite `assets/models/hero.glb` à mão: ele é gerado por `tools/build_hero.py`.
+6. **Não reescreva nem "refatore" arquivos inteiros** que não fazem parte da tarefa. Mudanças pequenas e focadas.
+7. **Não faça commit, push, force-push, rebase ou reset** sem o usuário pedir. Nunca reescreva o histórico da `main`.
+8. **Não adicione dependências** (crates) sem perguntar.
+9. **Não apague nem enfraqueça testes** para fazer o build passar.
+
+## Sempre faça
+- Antes de dizer que terminou, rode na raiz e deixe tudo limpo:
+  - `cargo fmt --all`
+  - `cargo clippy --workspace --features valefrio_client/dev` (zero warnings)
+  - `cargo test --workspace`
+- Toda mecânica nova da simulação ganha teste em `crates/valefrio_sim/tests/`.
+- Para ver o jogo, use o modo de captura descrito no `AGENTS.md` (`VALEFRIO_CAPTURE_DIR`) e **olhe os prints**. Compilar não prova que funciona.
+- Siga o estilo do código existente: nomes descritivos em inglês no código, constantes no topo do arquivo, um plugin por arquivo, comentários só quando explicam o porquê.
+- Escreva com o usuário em português do Brasil.
+- Se a tarefa conflitar com estas regras ou com o `AGENTS.md`, **pare e pergunte** em vez de improvisar.
+- Se algo importante mudar (decisão de design, comando novo, armadilha da Bevy), atualize o `AGENTS.md`.

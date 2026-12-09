@@ -2,6 +2,8 @@
 
 Leia este arquivo inteiro antes de mexer em qualquer coisa. Ele resume o projeto, as regras de código e o estado atual, para que qualquer agente continue de onde o trabalho parou.
 
+> **Agentes (Antigravity, Gemini, Claude, Codex etc.):** as regras obrigatórias estão em `.agents/rules/valefrio.md`. Resumo: o projeto é **Rust + Bevy 0.20.1**, não TypeScript. Não troque a stack nem a versão da Bevy, não coloque regra de jogo fora de `crates/valefrio_sim`, não apague arte em `assets/`, não implemente o que está "em aberto" sem decisão do usuário e não faça commit nem push sem pedido.
+
 ## 1. O jogo
 **Valefrio** (nome de trabalho) é um dungeon crawler punitivo de fantasia sombria, com combate cadenciado e masmorras geradas aleatoriamente, para a Steam. Reaproveita o mundo do protótipo antigo em TypeScript (Montenegro, a praga, o refúgio da Última Luz) e a base técnica do Vat4.
 
