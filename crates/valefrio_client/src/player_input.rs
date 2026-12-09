@@ -1,7 +1,8 @@
 use bevy::prelude::*;
 use valefrio_sim::{GroundVector, PlayerCommand};
 
-use crate::simulation_bridge::{PendingCommands, SimulationSet};
+use crate::inventory_ui::InventoryUiState;
+use crate::simulation_bridge::{PendingCommands, SimulationSet, SimulationWorld};
 
 const STICK_DEADZONE: f32 = 0.2;
 
@@ -10,10 +11,12 @@ pub struct PlayerInputPlugin;
 impl Plugin for PlayerInputPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<AttackRequest>()
-            .add_systems(Update, buffer_attack_press)
+            .init_resource::<InteractRequest>()
+            .add_systems(Update, (buffer_attack_press, buffer_interact_press))
             .add_systems(
                 FixedUpdate,
-                (gather_movement, gather_attack).in_set(SimulationSet::GatherCommands),
+                (gather_movement, gather_attack, gather_interact)
+                    .in_set(SimulationSet::GatherCommands),
             );
     }
 }
@@ -22,14 +25,21 @@ impl Plugin for PlayerInputPlugin {
 #[derive(Resource, Default)]
 struct AttackRequest(bool);
 
+#[derive(Resource, Default)]
+struct InteractRequest(bool);
+
 fn buffer_attack_press(
     keys: Res<ButtonInput<KeyCode>>,
     mouse: Res<ButtonInput<MouseButton>>,
     gamepads: Query<&Gamepad>,
+    inventory_ui: Res<InventoryUiState>,
+    simulation: Res<SimulationWorld>,
     mut request: ResMut<AttackRequest>,
 ) {
+    let ui_open = inventory_ui.any_open() || simulation.0.open_container_id().is_some();
+    let mouse_attack = !ui_open && mouse.just_pressed(MouseButton::Left);
     let pressed = keys.just_pressed(KeyCode::KeyJ)
-        || mouse.just_pressed(MouseButton::Left)
+        || mouse_attack
         || gamepads
             .iter()
             .any(|gamepad| gamepad.just_pressed(GamepadButton::West));
@@ -42,6 +52,48 @@ fn gather_attack(mut request: ResMut<AttackRequest>, mut pending: ResMut<Pending
     if std::mem::take(&mut request.0) {
         pending.0.push(PlayerCommand::Attack);
     }
+}
+
+fn buffer_interact_press(
+    keys: Res<ButtonInput<KeyCode>>,
+    gamepads: Query<&Gamepad>,
+    mut request: ResMut<InteractRequest>,
+) {
+    let pressed = keys.just_pressed(KeyCode::KeyF)
+        || gamepads
+            .iter()
+            .any(|gamepad| gamepad.just_pressed(GamepadButton::South));
+    if pressed {
+        request.0 = true;
+    }
+}
+
+fn gather_interact(
+    mut request: ResMut<InteractRequest>,
+    simulation: Res<SimulationWorld>,
+    mut pending: ResMut<PendingCommands>,
+) {
+    if !std::mem::take(&mut request.0) {
+        return;
+    }
+    let player_pos = simulation.0.player().position;
+    let item_dist = simulation
+        .0
+        .nearest_ground_item_in_range()
+        .map(|item| player_pos.distance_to(item.position));
+    let container_dist = simulation
+        .0
+        .nearest_container_in_range()
+        .map(|container| player_pos.distance_to(container.position));
+
+    let command = match (item_dist, container_dist) {
+        (Some(item_d), Some(container_d)) if container_d < item_d => {
+            PlayerCommand::OpenNearestContainer
+        }
+        (None, Some(_)) => PlayerCommand::OpenNearestContainer,
+        _ => PlayerCommand::PickupNearestItem,
+    };
+    pending.0.push(command);
 }
 
 fn gather_movement(

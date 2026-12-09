@@ -1,7 +1,11 @@
 mod arena;
 mod capture;
+mod containers;
+mod equipment_icons;
 mod follow_camera;
+mod ground_items;
 mod hero;
+mod inventory_ui;
 mod player_input;
 mod simulation_bridge;
 
@@ -10,8 +14,11 @@ use bevy::window::WindowResolution;
 
 use arena::ArenaPlugin;
 use capture::CapturePlugin;
+use containers::ContainersPlugin;
 use follow_camera::FollowCameraPlugin;
+use ground_items::GroundItemsPlugin;
 use hero::HeroPlugin;
+use inventory_ui::InventoryUiPlugin;
 use player_input::PlayerInputPlugin;
 use simulation_bridge::SimulationBridgePlugin;
 
@@ -31,7 +38,10 @@ fn main() -> AppExit {
             PlayerInputPlugin,
             ArenaPlugin,
             HeroPlugin,
+            ContainersPlugin,
+            GroundItemsPlugin,
             FollowCameraPlugin,
+            InventoryUiPlugin,
             CapturePlugin,
         ))
         .run()

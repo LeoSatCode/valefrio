@@ -1,0 +1,119 @@
+---
+name: valefrio-inventory-items
+description: >-
+  Architecture, conventions, Blender asset pipeline, Bevy 0.20 UI patterns, and
+  extension checklist for Valefrio's equipment loadout, bag inventory (Alforje),
+  3D ground items, and container/stash system (Chests and LootBags). Use when
+  adding or modifying items, equipment slots, ground drops/pickups, containers,
+  inventory UI panels, or static item GLB exports.
+---
+
+# Valefrio Inventory, Items & Stash System
+
+Use this guide whenever working on equipment, the player's Alforje (`Inventory`), ground items (`GroundItem`), containers/stashes (`Container`), static item `.glb` exports, or the draggable Bevy 0.20 inventory UI.
+
+All gameplay rules MUST live in `crates/valefrio_sim` (no Bevy dependency). The client in `crates/valefrio_client` only sends `PlayerCommand` and reacts to `SimulationEvent` or reads read-only simulation state.
+
+---
+
+## 1. Simulation Layer (`crates/valefrio_sim`)
+
+### Key Modules & Types
+- **`src/equipment.rs`**:
+  - `DEFAULT_INVENTORY_CAPACITY = 24`
+  - `EquipmentSlot` (`Head`, `Torso`, `Shoulders`, `Hands`, `Legs`, `Feet`, `Weapon`) with `EquipmentSlot::ALL` and Portuguese `display_name()`.
+  - `ItemKind` (`RustyTorso`, `RustyShoulders`, `RustyGloves`, `OldPants`, `RustyBoots`, `GreatSword`) mapping each kind to its `EquipmentSlot` and Portuguese `display_name()`.
+  - `ItemInstanceId(pub u32)`, `EquipmentItem { id, kind, level }`, `GroundItem { item, position }`.
+  - `Loadout` (`Loadout::starter()` equips the 5 `StarterArmor` pieces + `GreatSword`, leaving `Head` empty).
+  - `Inventory` (capacity-bounded `Vec<EquipmentItem>` with `add`, `remove`, `find`, `is_full`).
+  - `EquipmentError`: `ItemNotInInventory`, `SlotEmpty`, `InventoryFull`, `PlayerBusy`, `NoItemInRange`, `NoContainerInRange`, `ContainerNotOpen`, `ContainerFull`, `ItemNotInContainer`.
+- **`src/container.rs`**:
+  - `CHEST_CAPACITY = 16`, `LOOT_BAG_CAPACITY = 8`, `CONTAINER_INTERACT_RANGE = 1.8`.
+  - `ContainerId(pub u32)`, `ContainerKind` (`Chest`, `LootBag`, `Stash`), `Container { id, kind, position, inventory }`.
+- **`src/command.rs`** (`PlayerCommand`):
+  - Equipment & Bag: `EquipItem { item_id }`, `UnequipSlot { slot }`.
+  - Ground Items: `DropItem { item_id }`, `PickupNearestItem`.
+  - Containers: `OpenNearestContainer`, `CloseContainer`, `DepositToContainer { container_id, item_id }`, `WithdrawFromContainer { container_id, item_id }`.
+- **`src/event.rs`** (`SimulationEvent`):
+  - `ItemEquipped { slot, item, replaced }`, `SlotUnequipped { slot, item }`.
+  - `ItemDropped { item, position }`, `ItemPickedUp { item, position }`.
+  - `ContainerOpened { container_id, kind }`, `ContainerClosed { container_id }`.
+  - `ItemDeposited { container_id, item }`, `ItemWithdrawn { container_id, item }`.
+  - `EquipmentActionRejected { reason }`.
+- **`src/simulation.rs`** (`Simulation`):
+  - `PICKUP_RANGE = 1.5`, `DROP_DISTANCE = 0.65`.
+  - Test-room defaults in `Simulation::default()`: `ContainerId(1)` (`Chest` at `(2.2, -1.6)`) and `ContainerId(2)` (`LootBag` at `(-2.0, -1.4)`).
+  - **Attack lock**: When `player.attack_ticks_left > 0`, all equipment, drop/pickup, and container open/deposit/withdraw commands are rejected with `EquipmentError::PlayerBusy`.
+  - **Safe capacity checks**: Swapping into an occupied `Loadout` slot works even if `Inventory` is full. `DepositToContainer` and `WithdrawFromContainer` validate target capacity and item presence before removing from source.
+  - **Auto-close on movement**: Moving beyond `CONTAINER_INTERACT_RANGE` automatically clears `open_container` and emits `ContainerClosed`.
+  - Read-only helpers for client prompts/rendering: `ground_items()`, `nearest_ground_item_in_range()`, `containers()`, `open_container()`, `open_container_id()`, `nearest_container_in_range()`.
+
+### Simulation Tests (`crates/valefrio_sim/tests/`)
+- `equipment_loadout.rs`: starter loadout, equip/unequip, swapping when bag is full, invalid state rejections, attack-busy lock.
+- `ground_items.rs`: drop offset in front of facing, nearest pickup within `PICKUP_RANGE`, invalid state/full bag rejections, attack-busy lock.
+- `containers.rs`: open/toggle nearest container, deposit/withdraw flow, invalid state rejections, auto-close when walking out of range.
+
+---
+
+## 2. Art & Blender 5.2 Pipeline (`tools/`)
+
+- **Hero Rig (`tools/build_hero.py`)**:
+  - Combines `assets/characters/Character_Base.fbx`, `assets/equippments/StarterArmor/*.fbx`, `assets/weapons/GreatSword.fbx`, and Mixamo animations into `assets/models/hero.glb`.
+  - Hero mesh names used by `crates/valefrio_client/src/hero.rs` (`slot_for_mesh_name`) to toggle visibility per equipped `EquipmentSlot`: `"Torso"`, `"Shoulder"`, `"Gloves"`, `"Legs"`, `"Boots"`, `"GreatSword"`.
+- **Static Ground Items (`tools/build_items.py`)**:
+  - Exports static, unrigged, flat-shaded, matte `.glb` files (no armature, no animations) lying flat on the ground (`-90°` around X, `ITEM_SCALE = 0.46`, centered X/Y, `min_z = 0.005`) into `assets/models/items/`:
+    - `great_sword.glb`, `old_pants.glb`, `rusty_boots.glb`, `rusty_gloves.glb`, `rusty_shoulders.glb`, `rusty_torso.glb`.
+  - If an FBX texture path is missing on disk (e.g. `GreatSword.fbx` referencing an external path), `resolve_missing_textures()` extracts and packs the embedded PNG from `assets/models/hero.glb` without modifying `hero.glb`.
+  - Run from repo root and always inspect the rendered previews:
+    ```powershell
+    & "C:\Program Files\Blender Foundation\Blender 5.2\blender.exe" -b --factory-startup --python tools/build_items.py -- assets/models/items screenshots/items
+    ```
+
+---
+
+## 3. Client Layer (`crates/valefrio_client`)
+
+Each subsystem has its own Bevy plugin in `src/`:
+- **`hero.rs` (`HeroPlugin`)**: Tracks equipped mesh entities on `WorldInstanceReady` and updates `Visibility` on `ItemEquipped` / `SlotUnequipped`.
+- **`ground_items.rs` (`GroundItemsPlugin`)**:
+  - Preloads `models/items/<kind>.glb#Scene0` via `WorldAssetRoot`.
+  - Spawns/despawns `GroundItemVisual(ItemInstanceId)` entities on `ItemDropped` / `ItemPickedUp`.
+  - Renders the bottom-center HUD interact prompt (`[F] Pegar ...`, `Alforje cheio`, `[F] Abrir ...`, `[F] Fechar ...`) comparing distances of `nearest_ground_item_in_range()` and `nearest_container_in_range()`.
+- **`containers.rs` (`ContainersPlugin`)**: Spawns procedural 3D placeholder meshes for `Chest`/`Stash` and `LootBag` containers on `Startup`.
+- **`player_input.rs` (`PlayerInputPlugin`)**:
+  - Buffers `KeyCode::KeyF` / `GamepadButton::South` in `Update` (`InteractRequest`) and emits either `PickupNearestItem` or `OpenNearestContainer` in `FixedUpdate` (`SimulationSet::GatherCommands`) based on nearest distance.
+  - Guards left-click attack in `buffer_attack_press` with `inventory_ui.any_open() || simulation.0.open_container_id().is_some()`.
+- **`equipment_icons.rs` (`EquipmentIcons`)**: Builds 24×24 pixel-art `Image` assets (`ImageSampler::nearest()`) for slot silhouettes, `ItemKind` icons, and `ContainerKind` icons (`Chest`, `LootBag`, `Stash`).
+- **`inventory_ui.rs` (`InventoryUiPlugin`)**:
+  - **Hotkeys**: `E` (Equipment), `I`/`B` (Alforje), `Tab` (toggle both), `Escape` (close all + `CloseContainer`).
+  - **Mouse actions**:
+    - Equipment slot + Left Click -> `UnequipSlot`
+    - Alforje slot + Left Click -> `EquipItem`
+    - Alforje slot + `Shift + Left Click` (when a container is open) -> `DepositToContainer`
+    - Alforje slot + Right Click -> `DropItem`
+    - Container slot + `Shift + Left Click` -> `WithdrawFromContainer`
+  - **Thematic container contour**: `ContainerWindow` uses double-nested borders (`outer_border` + `inner_border`) and `ContainerKind` header icons/colors (`Chest`/`Stash` vs `LootBag`), auto-opening Alforje when `ContainerOpened` fires.
+  - **Draggable windows (`Shift + Left Drag`)**:
+    - `WindowDragHandle(PanelKind)` sits on the left flexible container inside `spawn_themed_window_header`, strictly separated from `ClosePanelButton(PanelKind)` (`X`).
+    - Icon and title text children carry `Pickable::IGNORE` so pointer drag events always target `WindowDragHandle`.
+    - `on_header_drag_start` / `on_header_drag` / `on_header_drag_end` persist logical screen positions in `InventoryUiState::panel_positions` across UI rebuilds and clamp against `PrimaryWindow` dimensions using `computed.size() * computed.inverse_scale_factor`.
+
+---
+
+## 4. Checklist: Adding a New Item Kind or Container Kind
+
+1. **Simulation (`crates/valefrio_sim`)**:
+   - Add the `ItemKind` (or `ContainerKind`) variant with its `slot()` / `default_capacity()` and Brazilian Portuguese `display_name()`.
+   - Add or extend tests in `crates/valefrio_sim/tests/`.
+2. **3D Art (`tools/` & `assets/`)**:
+   - For a new item: add its FBX to `ITEMS` in `tools/build_items.py`, run Blender 5.2, and visually inspect `screenshots/items/<name>_above.png` and `<name>_angle.png`. If wearable on the hero, wire it into `tools/build_hero.py` and `slot_for_mesh_name` in `hero.rs`.
+3. **Client (`crates/valefrio_client`)**:
+   - Map the new `ItemKind` in `ground_items.rs` (`item_model_path` and `load_item_models`) and `equipment_icons.rs` (`item_color` and `EquipmentIcons::build`).
+   - For a new `ContainerKind`: add styling/icon in `equipment_icons.rs`, `inventory_ui.rs`, and `containers.rs`.
+4. **Verify**:
+   ```powershell
+   cargo fmt --all
+   cargo clippy --workspace --features valefrio_client/dev -- -D warnings
+   cargo test --workspace
+   ```
+   And verify visually in-game using `VALEFRIO_CAPTURE_DIR` screenshots.

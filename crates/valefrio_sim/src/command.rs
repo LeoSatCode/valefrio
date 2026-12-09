@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::GroundVector;
+use crate::{ContainerId, EquipmentSlot, GroundVector, ItemInstanceId};
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub enum PlayerCommand {
@@ -9,4 +9,24 @@ pub enum PlayerCommand {
     },
     /// Golpe com a arma. Ignorado enquanto outro golpe está em andamento.
     Attack,
+    EquipItem {
+        item_id: ItemInstanceId,
+    },
+    UnequipSlot {
+        slot: EquipmentSlot,
+    },
+    DropItem {
+        item_id: ItemInstanceId,
+    },
+    PickupNearestItem,
+    OpenNearestContainer,
+    CloseContainer,
+    DepositToContainer {
+        container_id: ContainerId,
+        item_id: ItemInstanceId,
+    },
+    WithdrawFromContainer {
+        container_id: ContainerId,
+        item_id: ItemInstanceId,
+    },
 }

@@ -1,4 +1,4 @@
-use std::ops::{Add, Mul};
+use std::ops::{Add, Mul, Sub};
 
 use serde::{Deserialize, Serialize};
 
@@ -17,6 +17,10 @@ impl GroundVector {
 
     pub fn length(self) -> f32 {
         self.x.hypot(self.z)
+    }
+
+    pub fn distance_to(self, other: Self) -> f32 {
+        (self - other).length()
     }
 
     pub fn is_zero(self) -> bool {
@@ -46,6 +50,14 @@ impl Add for GroundVector {
 
     fn add(self, other: Self) -> Self {
         Self::new(self.x + other.x, self.z + other.z)
+    }
+}
+
+impl Sub for GroundVector {
+    type Output = Self;
+
+    fn sub(self, other: Self) -> Self {
+        Self::new(self.x - other.x, self.z - other.z)
     }
 }
 

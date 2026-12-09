@@ -2,7 +2,7 @@ use bevy::prelude::*;
 use valefrio_sim::{GroundVector, SimulationEvent};
 
 use crate::hero::{HeroModel, HeroPose, hero_model_bundle, prepare_hero_rig};
-use crate::simulation_bridge::SimulationOutput;
+use crate::simulation_bridge::{SimulationOutput, SimulationSet, SimulationWorld};
 
 const FLOOR_SIZE: f32 = 24.0;
 const PILLAR_POSITIONS: [Vec3; 6] = [
@@ -29,12 +29,19 @@ impl Plugin for ArenaPlugin {
             ..default()
         })
         .add_systems(Startup, (spawn_room, spawn_player))
-        .add_systems(Update, apply_player_moves);
+        .add_systems(FixedUpdate, apply_player_moves.after(SimulationSet::Step))
+        .add_systems(Update, interpolate_player_transform);
     }
 }
 
 #[derive(Component)]
 pub struct PlayerAvatar;
+
+#[derive(Component, Default)]
+struct InterpolatedPosition {
+    previous: Vec3,
+    current: Vec3,
+}
 
 fn spawn_room(
     mut commands: Commands,
@@ -62,12 +69,22 @@ fn spawn_room(
     }
 }
 
-fn spawn_player(mut commands: Commands, asset_server: Res<AssetServer>) {
+fn spawn_player(
+    mut commands: Commands,
+    asset_server: Res<AssetServer>,
+    simulation: Res<SimulationWorld>,
+) {
+    let start = simulation.0.player().position;
+    let initial = Vec3::new(start.x, 0.0, start.z);
     commands
         .spawn((
             Name::new("Player"),
             PlayerAvatar,
-            Transform::default(),
+            InterpolatedPosition {
+                previous: initial,
+                current: initial,
+            },
+            Transform::from_translation(initial),
             Visibility::default(),
         ))
         .with_children(|player| {
@@ -90,19 +107,22 @@ fn spawn_player(mut commands: Commands, asset_server: Res<AssetServer>) {
 
 fn apply_player_moves(
     mut outputs: MessageReader<SimulationOutput>,
-    mut avatars: Query<(&mut Transform, &Children), With<PlayerAvatar>>,
+    mut avatars: Query<(&mut InterpolatedPosition, &mut Transform, &Children), With<PlayerAvatar>>,
     mut models: Query<&mut HeroModel>,
 ) {
+    for (mut interp, _, _) in &mut avatars {
+        interp.previous = interp.current;
+    }
     for SimulationOutput(event) in outputs.read() {
-        for (mut transform, children) in &mut avatars {
+        for (mut interp, mut transform, children) in &mut avatars {
             let pose = match *event {
                 SimulationEvent::PlayerMoved { position, facing } => {
-                    transform.translation = Vec3::new(position.x, 0.0, position.z);
+                    interp.current = Vec3::new(position.x, 0.0, position.z);
                     transform.rotation = facing_rotation(facing);
                     HeroPose::Run
                 }
                 SimulationEvent::PlayerStopped { position } => {
-                    transform.translation = Vec3::new(position.x, 0.0, position.z);
+                    interp.current = Vec3::new(position.x, 0.0, position.z);
                     HeroPose::Idle
                 }
                 SimulationEvent::PlayerAttacked { facing } => {
@@ -110,6 +130,15 @@ fn apply_player_moves(
                     HeroPose::Attack
                 }
                 SimulationEvent::PlayerAttackFinished => HeroPose::Idle,
+                SimulationEvent::ItemEquipped { .. }
+                | SimulationEvent::SlotUnequipped { .. }
+                | SimulationEvent::ItemDropped { .. }
+                | SimulationEvent::ItemPickedUp { .. }
+                | SimulationEvent::ContainerOpened { .. }
+                | SimulationEvent::ContainerClosed { .. }
+                | SimulationEvent::ItemDeposited { .. }
+                | SimulationEvent::ItemWithdrawn { .. }
+                | SimulationEvent::EquipmentActionRejected { .. } => continue,
             };
             for &child in children {
                 if let Ok(mut model) = models.get_mut(child) {
@@ -117,6 +146,16 @@ fn apply_player_moves(
                 }
             }
         }
+    }
+}
+
+fn interpolate_player_transform(
+    fixed_time: Res<Time<Fixed>>,
+    mut avatars: Query<(&InterpolatedPosition, &mut Transform), With<PlayerAvatar>>,
+) {
+    let alpha = fixed_time.overstep_fraction();
+    for (interp, mut transform) in &mut avatars {
+        transform.translation = interp.previous.lerp(interp.current, alpha);
     }
 }
 

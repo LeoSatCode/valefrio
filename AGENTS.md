@@ -30,9 +30,15 @@ Equipamento ao morrer, recurso do combate (fôlego ou recarga), doenças, visão
   - `crates/valefrio_sim`: a simulação. **Não depende da Bevy.** Recebe `PlayerCommand`, avança um tick fixo (`TICK_SECONDS`, 60 por segundo) e devolve `SimulationEvent`. É a única fonte da verdade do jogo.
   - `crates/valefrio_client` (binário `valefrio`): a Bevy. Principais arquivos:
     - `simulation_bridge.rs`: guarda a `Simulation`, roda um tick por `FixedUpdate` e publica cada evento como a mensagem `SimulationOutput`;
-    - `player_input.rs`: teclado e gamepad viram `PlayerCommand` no conjunto `SimulationSet::GatherCommands`;
+    - `player_input.rs`: teclado e gamepad viram `PlayerCommand` no conjunto `SimulationSet::GatherCommands` (movimento, ataque e interação `F`/gamepad Sul);
     - `arena.rs`: sala de teste, personagem e tocha; aplica os eventos ao que aparece na tela;
+    - `hero.rs`: modelo do herói (`hero.glb`), troca de poses (`idle`, `run`, `attack`) e visibilidade das peças equipadas;
+    - `ground_items.rs`: modelos 3D estáticos dos itens no chão (`assets/models/items/*.glb`) e aviso contextual `[F]` no HUD;
+    - `containers.rs`: modelos 3D placeholder para baús e sacolas de saque na sala de teste;
+    - `equipment_icons.rs`: ícones pixel-art 24×24 dos espaços, itens e contêineres;
+    - `inventory_ui.rs`: janelas de Equipamento, Alforje e Baú/Sacola, transferência com `Shift + clique` e reposicionamento com `Shift + arrastar`;
     - `follow_camera.rs`: câmera de cima que segue o personagem, com neblina.
+- **Skills do projeto:** `.agents/skills/valefrio-inventory-items/SKILL.md` documenta todo o fluxo de equipamento, alforje, itens no chão, baús/sacolas, exportação no Blender e UI arrastável.
 - **Assets:** `assets/`. **Arte-fonte:** `Models/` (FBX e `.blend`), quando existir.
 
 ## 3. Arquitetura: simulação, comandos e eventos
@@ -60,7 +66,7 @@ cargo clippy --workspace
 cargo dev
 ```
 - `cargo dev` abre o cliente com linkagem dinâmica. Rodar `target/debug/valefrio.exe` direto falha por falta de DLL.
-- **Controles do protótipo:** WASD ou setas, ou o analógico esquerdo do gamepad. Ataque: J, clique esquerdo ou o botão Oeste do gamepad (X no Xbox, quadrado no PlayStation). O golpe dura 110 ticks e não pode ser cancelado.
+- **Controles do protótipo:** WASD ou setas, ou o analógico esquerdo do gamepad. Ataque: J, clique esquerdo ou o botão Oeste do gamepad (X no Xbox, quadrado no PlayStation). O golpe dura 110 ticks e não pode ser cancelado. Equipamento/Alforje: `E`, `I`/`B` ou `Tab` (clique esquerdo para equipar/desequipar; clique direito no Alforje para largar no chão; `Shift + clique esquerdo` move itens entre Alforje e Baú/Sacola; `Shift + arrastar` na barra de título move os quadros pela tela). Pegar item do chão ou abrir Baú/Sacola: `F` ou botão Sul do gamepad (A/Cruz).
 - **Modo de captura:** com `VALEFRIO_CAPTURE_DIR` apontando para uma pasta, o cliente tira `start.png`, anda sozinho por 2 segundos (tirando `moved.png` no meio), para, tira `stopped.png`, ataca, tira `attack.png` e fecha. **Sempre olhe os prints** antes de dizer que algo funciona.
 - **Herói (arte):** as fontes ficam em `assets/characters` (corpo e animações do Mixamo), `assets/equippments/StarterArmor` e `assets/weapons`. Todas usam o mesmo esqueleto Mixamo, de 28 ossos. `tools/build_hero.py` junta tudo em `assets/models/hero.glb`:
   - corrige vértices sem peso, aplica sombreamento chapado e materiais foscos;
@@ -70,6 +76,10 @@ cargo dev
   Rode da raiz:
   `"/c/Program Files/Blender Foundation/Blender 5.2/blender.exe" -b --factory-startup --python tools/build_hero.py -- assets/models/hero.glb screenshots/hero`
   O segundo argumento é opcional e renderiza prévias de frente, de lado e de cima. **Olhe as prévias** antes de usar o GLB no jogo. Ao baixar uma animação nova no Mixamo, use o personagem `CHARACTER_BASE` (já está na conta), marque **In Place** se for de locomoção, coloque o FBX em `assets/characters/animations` e acrescente-o em `CLIPS`.
+- **Itens no chão (arte):** `tools/build_items.py` exporta `.glb` estáticos (sem esqueleto, deitados no chão, com flat shading e materiais foscos) em `assets/models/items/` a partir de `assets/weapons/GreatSword.fbx` e `assets/equippments/StarterArmor/*.fbx`.
+
+  Rode da raiz:
+  `"C:\Program Files\Blender Foundation\Blender 5.2\blender.exe" -b --factory-startup --python tools/build_items.py -- assets/models/items screenshots/items`
 - O Blender fica em `C:\Program Files\Blender Foundation\Blender 5.2\blender.exe`. Rode sempre com `-b --factory-startup --python <arquivo>`.
 - Feche o cliente antes de recompilar: o Windows trava o executável enquanto ele roda.
 
@@ -89,4 +99,4 @@ cargo dev
 ## 8. Próximo passo: protótipo de combate
 Uma sala, o personagem, um tipo de inimigo com ataque avisado e uma tocha como única luz. Sem vila, sem loot, sem menus. Ele responde se o motor aguenta e se o combate é divertido.
 
-**Estado atual:** a simulação move o personagem; o cliente mostra uma sala com pilares, o personagem e a tocha com sombra, e a câmera segue. Ainda não existem inimigos, combate, colisão nem pathfinding.
+**Estado atual:** a simulação e o cliente já contam com movimento, golpe cadenciado com a espada grande (110 ticks sem cancelamento), equipamento visual nas peças da `StarterArmor` + `GreatSword`, Alforje (`Inventory`), itens 3D reais largados/recolhidos no chão, sistema genérico de contêineres/stash (`Baú` e `Sacola de Saque` com modelos placeholder na sala e transferência via `Shift + clique esquerdo`) e quadros de UI móveis com `Shift + arrastar`. Ainda não existem inimigos, dano, colisão nem pathfinding.

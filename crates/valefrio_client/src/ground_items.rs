@@ -1,0 +1,227 @@
+use bevy::platform::collections::HashMap;
+use bevy::prelude::*;
+use valefrio_sim::{EquipmentItem, GroundVector, ItemInstanceId, ItemKind, SimulationEvent};
+
+use crate::simulation_bridge::{SimulationOutput, SimulationSet, SimulationWorld};
+
+const PROMPT_BG: Color = Color::srgba(0.09, 0.08, 0.07, 0.92);
+const PROMPT_BORDER: Color = Color::srgb(0.35, 0.28, 0.19);
+const PROMPT_TEXT_COLOR: Color = Color::srgb(0.92, 0.87, 0.77);
+
+pub struct GroundItemsPlugin;
+
+impl Plugin for GroundItemsPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_systems(
+            Startup,
+            (load_item_models, spawn_initial_items, setup_pickup_prompt).chain(),
+        )
+        .add_systems(FixedUpdate, sync_ground_items.after(SimulationSet::Step))
+        .add_systems(Update, update_pickup_prompt);
+    }
+}
+
+#[derive(Resource)]
+struct GroundItemModels(HashMap<ItemKind, Handle<WorldAsset>>);
+
+#[derive(Component)]
+struct GroundItemVisual(ItemInstanceId);
+
+#[derive(Component)]
+struct PickupPromptBanner;
+
+#[derive(Component)]
+struct PickupPromptText;
+
+fn item_model_path(kind: ItemKind) -> &'static str {
+    match kind {
+        ItemKind::RustyTorso => "models/items/rusty_torso.glb",
+        ItemKind::RustyShoulders => "models/items/rusty_shoulders.glb",
+        ItemKind::RustyGloves => "models/items/rusty_gloves.glb",
+        ItemKind::OldPants => "models/items/old_pants.glb",
+        ItemKind::RustyBoots => "models/items/rusty_boots.glb",
+        ItemKind::GreatSword => "models/items/great_sword.glb",
+    }
+}
+
+fn load_item_models(mut commands: Commands, asset_server: Res<AssetServer>) {
+    let mut handles = HashMap::new();
+    for kind in [
+        ItemKind::RustyTorso,
+        ItemKind::RustyShoulders,
+        ItemKind::RustyGloves,
+        ItemKind::OldPants,
+        ItemKind::RustyBoots,
+        ItemKind::GreatSword,
+    ] {
+        let handle = asset_server.load(GltfAssetLabel::Scene(0).from_asset(item_model_path(kind)));
+        handles.insert(kind, handle);
+    }
+    commands.insert_resource(GroundItemModels(handles));
+}
+
+fn spawn_initial_items(
+    mut commands: Commands,
+    simulation: Res<SimulationWorld>,
+    models: Res<GroundItemModels>,
+) {
+    for ground_item in simulation.0.ground_items() {
+        spawn_ground_item(
+            &mut commands,
+            &models,
+            ground_item.item,
+            ground_item.position,
+        );
+    }
+}
+
+fn sync_ground_items(
+    mut commands: Commands,
+    models: Res<GroundItemModels>,
+    mut outputs: MessageReader<SimulationOutput>,
+    visuals: Query<(Entity, &GroundItemVisual)>,
+) {
+    for SimulationOutput(event) in outputs.read() {
+        match *event {
+            SimulationEvent::ItemDropped { item, position } => {
+                spawn_ground_item(&mut commands, &models, item, position);
+            }
+            SimulationEvent::ItemPickedUp { item, .. } => {
+                for (entity, visual) in &visuals {
+                    if visual.0 == item.id {
+                        commands.entity(entity).despawn();
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+fn spawn_ground_item(
+    commands: &mut Commands,
+    models: &GroundItemModels,
+    item: EquipmentItem,
+    position: GroundVector,
+) {
+    let Some(scene) = models.0.get(&item.kind) else {
+        return;
+    };
+    let yaw = (item.id.0 as f32) * 1.1;
+    commands.spawn((
+        Name::new(item.kind.display_name()),
+        GroundItemVisual(item.id),
+        WorldAssetRoot(scene.clone()),
+        Transform::from_translation(Vec3::new(position.x, 0.0, position.z))
+            .with_rotation(Quat::from_rotation_y(yaw)),
+    ));
+}
+
+fn setup_pickup_prompt(mut commands: Commands, asset_server: Res<AssetServer>) {
+    let font: Handle<Font> = asset_server.load("fonts/FiraSans-Regular.ttf");
+    commands
+        .spawn((
+            Name::new("PickupPrompt"),
+            PickupPromptBanner,
+            Node {
+                position_type: PositionType::Absolute,
+                bottom: px(24.0),
+                left: percent(50.0),
+                margin: UiRect::left(px(-140.0)),
+                width: px(280.0),
+                justify_content: JustifyContent::Center,
+                padding: UiRect::axes(px(14.0), px(8.0)),
+                border: UiRect::all(px(1.0)),
+                display: Display::None,
+                ..default()
+            },
+            BackgroundColor(PROMPT_BG),
+            BorderColor::all(PROMPT_BORDER),
+        ))
+        .with_child((
+            PickupPromptText,
+            Text::new(""),
+            TextFont {
+                font: font.into(),
+                font_size: FontSize::Px(14.0),
+                ..default()
+            },
+            TextColor(PROMPT_TEXT_COLOR),
+        ));
+}
+
+fn update_pickup_prompt(
+    simulation: Res<SimulationWorld>,
+    mut banners: Query<&mut Node, With<PickupPromptBanner>>,
+    mut labels: Query<&mut Text, With<PickupPromptText>>,
+) {
+    let player_pos = simulation.0.player().position;
+    let nearest_item = simulation.0.nearest_ground_item_in_range();
+    let nearest_container = simulation.0.nearest_container_in_range();
+
+    let item_dist = nearest_item.map(|item| player_pos.distance_to(item.position));
+    let container_dist =
+        nearest_container.map(|container| player_pos.distance_to(container.position));
+
+    let message = match (nearest_item, item_dist, nearest_container, container_dist) {
+        (Some(item), Some(item_d), Some(container), Some(container_d)) => {
+            if container_d < item_d {
+                Some(container_prompt(
+                    container.kind.display_name(),
+                    simulation.0.open_container_id() == Some(container.id),
+                ))
+            } else {
+                Some(ground_item_prompt(
+                    item,
+                    simulation.0.player().inventory.is_full(),
+                ))
+            }
+        }
+        (Some(item), _, None, _) => Some(ground_item_prompt(
+            item,
+            simulation.0.player().inventory.is_full(),
+        )),
+        (None, _, Some(container), _) => Some(container_prompt(
+            container.kind.display_name(),
+            simulation.0.open_container_id() == Some(container.id),
+        )),
+        _ => None,
+    };
+
+    for mut node in &mut banners {
+        node.display = if message.is_some() {
+            Display::Flex
+        } else {
+            Display::None
+        };
+    }
+    if let Some(message) = message {
+        for mut text in &mut labels {
+            text.0 = message.clone();
+        }
+    }
+}
+
+fn ground_item_prompt(ground_item: valefrio_sim::GroundItem, bag_full: bool) -> String {
+    if bag_full {
+        format!(
+            "Alforje cheio — {} (Nív. {})",
+            ground_item.item.kind.display_name(),
+            ground_item.item.level
+        )
+    } else {
+        format!(
+            "[F] Pegar {} (Nív. {})",
+            ground_item.item.kind.display_name(),
+            ground_item.item.level
+        )
+    }
+}
+
+fn container_prompt(name: &str, is_open: bool) -> String {
+    if is_open {
+        format!("[F] Fechar {name}")
+    } else {
+        format!("[F] Abrir {name}")
+    }
+}

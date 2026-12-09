@@ -1,0 +1,170 @@
+use valefrio_sim::{
+    DROP_DISTANCE, EquipmentError, EquipmentItem, EquipmentSlot, GroundItem, GroundVector,
+    Inventory, ItemInstanceId, ItemKind, PICKUP_RANGE, PlayerCommand, Simulation, SimulationEvent,
+};
+
+#[test]
+fn dropping_item_moves_it_from_inventory_to_ground_in_front_of_player() {
+    let mut simulation = Simulation::new();
+    let sword = simulation
+        .player()
+        .loadout
+        .equipped(EquipmentSlot::Weapon)
+        .unwrap();
+    simulation.tick(&[PlayerCommand::UnequipSlot {
+        slot: EquipmentSlot::Weapon,
+    }]);
+
+    let events = simulation.tick(&[PlayerCommand::DropItem { item_id: sword.id }]);
+    let expected_position = GroundVector::new(0.0, DROP_DISTANCE);
+
+    assert_eq!(
+        events,
+        vec![SimulationEvent::ItemDropped {
+            item: sword,
+            position: expected_position,
+        }]
+    );
+    assert!(simulation.player().inventory.items().is_empty());
+    assert_eq!(
+        simulation.ground_items(),
+        &[GroundItem {
+            item: sword,
+            position: expected_position,
+        }]
+    );
+}
+
+#[test]
+fn picking_up_nearest_item_collects_closest_within_range() {
+    let mut simulation = Simulation::new();
+    let far_item = EquipmentItem::new(ItemInstanceId(50), ItemKind::OldPants, 1);
+    let close_item = EquipmentItem::new(ItemInstanceId(51), ItemKind::RustyBoots, 2);
+    let out_of_range_item = EquipmentItem::new(ItemInstanceId(52), ItemKind::RustyTorso, 1);
+
+    let far_pos = GroundVector::new(PICKUP_RANGE - 0.1, 0.0);
+    let close_pos = GroundVector::new(0.4, 0.0);
+    let out_pos = GroundVector::new(PICKUP_RANGE + 0.25, 0.0);
+
+    simulation.spawn_ground_item(far_item, far_pos);
+    simulation.spawn_ground_item(close_item, close_pos);
+    simulation.spawn_ground_item(out_of_range_item, out_pos);
+
+    assert_eq!(
+        simulation.nearest_ground_item_in_range(),
+        Some(GroundItem {
+            item: close_item,
+            position: close_pos,
+        })
+    );
+
+    let first_pickup = simulation.tick(&[PlayerCommand::PickupNearestItem]);
+    assert_eq!(
+        first_pickup,
+        vec![SimulationEvent::ItemPickedUp {
+            item: close_item,
+            position: close_pos,
+        }]
+    );
+    assert_eq!(simulation.player().inventory.items(), &[close_item]);
+    assert_eq!(simulation.ground_items().len(), 2);
+
+    let second_pickup = simulation.tick(&[PlayerCommand::PickupNearestItem]);
+    assert_eq!(
+        second_pickup,
+        vec![SimulationEvent::ItemPickedUp {
+            item: far_item,
+            position: far_pos,
+        }]
+    );
+    assert_eq!(
+        simulation.player().inventory.items(),
+        &[close_item, far_item]
+    );
+    assert_eq!(
+        simulation.ground_items(),
+        &[GroundItem {
+            item: out_of_range_item,
+            position: out_pos,
+        }]
+    );
+
+    let out_of_range_pickup = simulation.tick(&[PlayerCommand::PickupNearestItem]);
+    assert_eq!(
+        out_of_range_pickup,
+        vec![SimulationEvent::EquipmentActionRejected {
+            reason: EquipmentError::NoItemInRange,
+        }]
+    );
+}
+
+#[test]
+fn drop_and_pickup_reject_invalid_states() {
+    let mut simulation = Simulation::new();
+
+    let missing_drop = simulation.tick(&[PlayerCommand::DropItem {
+        item_id: ItemInstanceId(999),
+    }]);
+    assert_eq!(
+        missing_drop,
+        vec![SimulationEvent::EquipmentActionRejected {
+            reason: EquipmentError::ItemNotInInventory,
+        }]
+    );
+
+    let empty_ground_pickup = simulation.tick(&[PlayerCommand::PickupNearestItem]);
+    assert_eq!(
+        empty_ground_pickup,
+        vec![SimulationEvent::EquipmentActionRejected {
+            reason: EquipmentError::NoItemInRange,
+        }]
+    );
+
+    let item = EquipmentItem::new(ItemInstanceId(77), ItemKind::RustyGloves, 1);
+    simulation.spawn_ground_item(item, GroundVector::new(0.2, 0.0));
+    simulation.player_mut().inventory = Inventory::new(0);
+
+    let full_bag_pickup = simulation.tick(&[PlayerCommand::PickupNearestItem]);
+    assert_eq!(
+        full_bag_pickup,
+        vec![SimulationEvent::EquipmentActionRejected {
+            reason: EquipmentError::InventoryFull,
+        }]
+    );
+    assert_eq!(simulation.ground_items().len(), 1);
+}
+
+#[test]
+fn drop_and_pickup_are_rejected_during_an_attack() {
+    let mut simulation = Simulation::new();
+    let sword = simulation
+        .player()
+        .loadout
+        .equipped(EquipmentSlot::Weapon)
+        .unwrap();
+    simulation.tick(&[PlayerCommand::UnequipSlot {
+        slot: EquipmentSlot::Weapon,
+    }]);
+    let nearby = EquipmentItem::new(ItemInstanceId(88), ItemKind::RustyShoulders, 1);
+    simulation.spawn_ground_item(nearby, GroundVector::new(0.3, 0.0));
+
+    simulation.tick(&[PlayerCommand::Attack]);
+    let events = simulation.tick(&[
+        PlayerCommand::DropItem { item_id: sword.id },
+        PlayerCommand::PickupNearestItem,
+    ]);
+
+    assert_eq!(
+        events,
+        vec![
+            SimulationEvent::EquipmentActionRejected {
+                reason: EquipmentError::PlayerBusy,
+            },
+            SimulationEvent::EquipmentActionRejected {
+                reason: EquipmentError::PlayerBusy,
+            },
+        ]
+    );
+    assert_eq!(simulation.player().inventory.items(), &[sword]);
+    assert_eq!(simulation.ground_items().len(), 1);
+}
