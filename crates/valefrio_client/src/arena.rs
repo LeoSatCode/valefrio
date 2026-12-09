@@ -94,17 +94,15 @@ fn apply_player_moves(
     mut models: Query<&mut HeroModel>,
 ) {
     for SimulationOutput(event) in outputs.read() {
-        let SimulationEvent::PlayerMoved { position, facing } = *event;
         for (mut transform, children) in &mut avatars {
-            let target = Vec3::new(position.x, 0.0, position.z);
-            let moving = transform.translation.distance_squared(target) > f32::EPSILON;
-            transform.translation = target;
-            transform.rotation = Quat::from_rotation_y(facing.x.atan2(facing.z));
-            let pose = if moving {
-                HeroPose::Run
-            } else {
-                HeroPose::Idle
+            let (position, pose) = match *event {
+                SimulationEvent::PlayerMoved { position, facing } => {
+                    transform.rotation = Quat::from_rotation_y(facing.x.atan2(facing.z));
+                    (position, HeroPose::Run)
+                }
+                SimulationEvent::PlayerStopped { position } => (position, HeroPose::Idle),
             };
+            transform.translation = Vec3::new(position.x, 0.0, position.z);
             for &child in children {
                 if let Ok(mut model) = models.get_mut(child) {
                     model.wanted = pose;

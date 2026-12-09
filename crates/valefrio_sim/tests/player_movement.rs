@@ -57,3 +57,22 @@ fn moving_turns_the_player_toward_the_direction_and_reports_it() {
         [SimulationEvent::PlayerMoved { .. }]
     ));
 }
+
+#[test]
+fn releasing_the_input_reports_a_single_stop() {
+    let mut simulation = Simulation::new();
+    run_ticks(&mut simulation, move_command(1.0, 0.0), 10);
+    let stopped_at = simulation.player().position;
+
+    let first_still_tick = simulation.tick(&[]);
+    assert_eq!(
+        first_still_tick,
+        vec![SimulationEvent::PlayerStopped {
+            position: stopped_at
+        }]
+    );
+    assert!(!simulation.player().moving);
+
+    assert!(simulation.tick(&[]).is_empty());
+    assert_eq!(simulation.player().position, stopped_at);
+}

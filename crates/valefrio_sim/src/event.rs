@@ -8,4 +8,6 @@ pub enum SimulationEvent {
         position: GroundVector,
         facing: GroundVector,
     },
+    /// Emitido uma vez, no primeiro tick sem comando de movimento depois de andar.
+    PlayerStopped { position: GroundVector },
 }

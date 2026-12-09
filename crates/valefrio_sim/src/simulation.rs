@@ -7,6 +7,7 @@ pub const PLAYER_MOVE_SPEED: f32 = 3.2;
 pub struct PlayerState {
     pub position: GroundVector,
     pub facing: GroundVector,
+    pub moving: bool,
 }
 
 impl Default for PlayerState {
@@ -14,6 +15,7 @@ impl Default for PlayerState {
         Self {
             position: GroundVector::ZERO,
             facing: GroundVector::new(0.0, 1.0),
+            moving: false,
         }
     }
 }
@@ -35,8 +37,15 @@ impl Simulation {
     pub fn tick(&mut self, commands: &[PlayerCommand]) -> Vec<SimulationEvent> {
         let direction = requested_direction(commands);
         if direction.is_zero() {
-            return Vec::new();
+            if !self.player.moving {
+                return Vec::new();
+            }
+            self.player.moving = false;
+            return vec![SimulationEvent::PlayerStopped {
+                position: self.player.position,
+            }];
         }
+        self.player.moving = true;
         self.player.position =
             self.player.position + direction * (PLAYER_MOVE_SPEED * TICK_SECONDS);
         self.player.facing = direction.normalized();

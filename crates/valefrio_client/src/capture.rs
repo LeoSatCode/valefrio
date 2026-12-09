@@ -9,8 +9,9 @@ use crate::simulation_bridge::{PendingCommands, SimulationSet};
 const CAPTURE_DIRECTORY_ENV: &str = "VALEFRIO_CAPTURE_DIR";
 const START_FRAME: u32 = 60;
 const WALK_END_FRAME: u32 = 180;
-const MOVED_FRAME: u32 = 210;
-const EXIT_FRAME: u32 = 260;
+const MOVED_FRAME: u32 = 150;
+const STOPPED_FRAME: u32 = 240;
+const EXIT_FRAME: u32 = 280;
 const SCRIPTED_WALK: GroundVector = GroundVector::new(1.0, 0.25);
 
 pub struct CapturePlugin;
@@ -58,6 +59,7 @@ fn run_capture_script(
     match script.frame {
         START_FRAME => screenshot("start.png"),
         MOVED_FRAME => screenshot("moved.png"),
+        STOPPED_FRAME => screenshot("stopped.png"),
         EXIT_FRAME => {
             exit.write(AppExit::Success);
         }
