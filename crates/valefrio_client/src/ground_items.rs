@@ -1,6 +1,8 @@
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
-use valefrio_sim::{EquipmentItem, GroundVector, ItemInstanceId, ItemKind, SimulationEvent};
+use valefrio_sim::{
+    EquipmentItem, GroundVector, InteractionTarget, ItemInstanceId, ItemKind, SimulationEvent,
+};
 
 use crate::simulation_bridge::{SimulationOutput, SimulationSet, SimulationWorld};
 
@@ -155,38 +157,18 @@ fn update_pickup_prompt(
     mut banners: Query<&mut Node, With<PickupPromptBanner>>,
     mut labels: Query<&mut Text, With<PickupPromptText>>,
 ) {
-    let player_pos = simulation.0.player().position;
-    let nearest_item = simulation.0.nearest_ground_item_in_range();
-    let nearest_container = simulation.0.nearest_container_in_range();
-
-    let item_dist = nearest_item.map(|item| player_pos.distance_to(item.position));
-    let container_dist =
-        nearest_container.map(|container| player_pos.distance_to(container.position));
-
-    let message = match (nearest_item, item_dist, nearest_container, container_dist) {
-        (Some(item), Some(item_d), Some(container), Some(container_d)) => {
-            if container_d < item_d {
-                Some(container_prompt(
-                    container.kind.display_name(),
-                    simulation.0.open_container_id() == Some(container.id),
-                ))
-            } else {
-                Some(ground_item_prompt(
-                    item,
-                    simulation.0.player().inventory.is_full(),
-                ))
-            }
+    let world = &simulation.0;
+    let message = world.interaction_target().map(|target| match target {
+        InteractionTarget::GroundItem(item) => {
+            ground_item_prompt(item, world.player().inventory.is_full())
         }
-        (Some(item), _, None, _) => Some(ground_item_prompt(
-            item,
-            simulation.0.player().inventory.is_full(),
-        )),
-        (None, _, Some(container), _) => Some(container_prompt(
-            container.kind.display_name(),
-            simulation.0.open_container_id() == Some(container.id),
-        )),
-        _ => None,
-    };
+        InteractionTarget::Container(id) => container_prompt(
+            world
+                .container(id)
+                .map_or("", |container| container.kind.display_name()),
+            world.open_container_id() == Some(id),
+        ),
+    });
 
     for mut node in &mut banners {
         node.display = if message.is_some() {

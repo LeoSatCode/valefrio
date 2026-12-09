@@ -33,6 +33,7 @@ All gameplay rules MUST live in `crates/valefrio_sim` (no Bevy dependency). The 
 - **`src/command.rs`** (`PlayerCommand`):
   - Equipment & Bag: `EquipItem { item_id }`, `UnequipSlot { slot }`.
   - Ground Items: `DropItem { item_id }`, `PickupNearestItem`.
+  - Interaction key: `Interact` (what `F` / gamepad South sends). The simulation picks the target through `Simulation::interaction_target()`, which returns `InteractionTarget::GroundItem(..)` or `InteractionTarget::Container(id)`, whichever is closer. `PickupNearestItem` and `OpenNearestContainer` remain for tests and explicit UI actions.
   - Containers: `OpenNearestContainer`, `CloseContainer`, `DepositToContainer { container_id, item_id }`, `WithdrawFromContainer { container_id, item_id }`.
 - **`src/event.rs`** (`SimulationEvent`):
   - `ItemEquipped { slot, item, replaced }`, `SlotUnequipped { slot, item }`.
@@ -43,10 +44,10 @@ All gameplay rules MUST live in `crates/valefrio_sim` (no Bevy dependency). The 
 - **`src/simulation.rs`** (`Simulation`):
   - `PICKUP_RANGE = 1.5`, `DROP_DISTANCE = 0.65`.
   - Test-room defaults in `Simulation::default()`: `ContainerId(1)` (`Chest` at `(2.2, -1.6)`) and `ContainerId(2)` (`LootBag` at `(-2.0, -1.4)`).
-  - **Attack lock**: When `player.attack_ticks_left > 0`, all equipment, drop/pickup, and container open/deposit/withdraw commands are rejected with `EquipmentError::PlayerBusy`.
+  - **Attack lock**: When `player.attack_ticks_left > 0`, all equipment, drop/pickup, `Interact`, and container open/deposit/withdraw commands are rejected with `EquipmentError::PlayerBusy`.
   - **Safe capacity checks**: Swapping into an occupied `Loadout` slot works even if `Inventory` is full. `DepositToContainer` and `WithdrawFromContainer` validate target capacity and item presence before removing from source.
   - **Auto-close on movement**: Moving beyond `CONTAINER_INTERACT_RANGE` automatically clears `open_container` and emits `ContainerClosed`.
-  - Read-only helpers for client prompts/rendering: `ground_items()`, `nearest_ground_item_in_range()`, `containers()`, `open_container()`, `open_container_id()`, `nearest_container_in_range()`.
+  - Read-only helpers for client prompts/rendering: `interaction_target()`, `ground_items()`, `nearest_ground_item_in_range()`, `containers()`, `open_container()`, `open_container_id()`, `nearest_container_in_range()`.
 
 ### Simulation Tests (`crates/valefrio_sim/tests/`)
 - `equipment_loadout.rs`: starter loadout, equip/unequip, swapping when bag is full, invalid state rejections, attack-busy lock.
@@ -63,7 +64,7 @@ All gameplay rules MUST live in `crates/valefrio_sim` (no Bevy dependency). The 
 - **Static Ground Items (`tools/build_items.py`)**:
   - Exports static, unrigged, flat-shaded, matte `.glb` files (no armature, no animations) lying flat on the ground (`-90°` around X, `ITEM_SCALE = 0.46`, centered X/Y, `min_z = 0.005`) into `assets/models/items/`:
     - `great_sword.glb`, `old_pants.glb`, `rusty_boots.glb`, `rusty_gloves.glb`, `rusty_shoulders.glb`, `rusty_torso.glb`.
-  - If an FBX texture path is missing on disk (e.g. `GreatSword.fbx` referencing an external path), `resolve_missing_textures()` extracts and packs the embedded PNG from `assets/models/hero.glb` without modifying `hero.glb`.
+  - Textures must sit **next to their FBX** inside `assets/` (e.g. `assets/weapons/GreatSword.png`). Blender's FBX importer looks there when the absolute path baked into the FBX does not exist, so the build works on any machine. `resolve_missing_textures()` (extract from `hero.glb`) is only a last-resort fallback.
   - Run from repo root and always inspect the rendered previews:
     ```powershell
     & "C:\Program Files\Blender Foundation\Blender 5.2\blender.exe" -b --factory-startup --python tools/build_items.py -- assets/models/items screenshots/items
@@ -78,11 +79,11 @@ Each subsystem has its own Bevy plugin in `src/`:
 - **`ground_items.rs` (`GroundItemsPlugin`)**:
   - Preloads `models/items/<kind>.glb#Scene0` via `WorldAssetRoot`.
   - Spawns/despawns `GroundItemVisual(ItemInstanceId)` entities on `ItemDropped` / `ItemPickedUp`.
-  - Renders the bottom-center HUD interact prompt (`[F] Pegar ...`, `Alforje cheio`, `[F] Abrir ...`, `[F] Fechar ...`) comparing distances of `nearest_ground_item_in_range()` and `nearest_container_in_range()`.
+  - Renders the bottom-center HUD interact prompt (`[F] Pegar ...`, `Alforje cheio`, `[F] Abrir ...`, `[F] Fechar ...`) from `Simulation::interaction_target()`. **Never recompute the target in the client:** the prompt would drift from what `F` actually does.
 - **`containers.rs` (`ContainersPlugin`)**: Spawns procedural 3D placeholder meshes for `Chest`/`Stash` and `LootBag` containers on `Startup`.
 - **`player_input.rs` (`PlayerInputPlugin`)**:
-  - Buffers `KeyCode::KeyF` / `GamepadButton::South` in `Update` (`InteractRequest`) and emits either `PickupNearestItem` or `OpenNearestContainer` in `FixedUpdate` (`SimulationSet::GatherCommands`) based on nearest distance.
-  - Guards left-click attack in `buffer_attack_press` with `inventory_ui.any_open() || simulation.0.open_container_id().is_some()`.
+  - Buffers `KeyCode::KeyF` / `GamepadButton::South` in `Update` (`InteractRequest`) and emits `PlayerCommand::Interact` in `FixedUpdate` (`SimulationSet::GatherCommands`). Choosing between item and container is a game rule, so it lives in the simulation.
+  - Left-click attack is ignored while any panel or container is open **and** while the mouse hovers any UI `Node` (`UiPointer::is_over_ui`, reading `bevy::picking::hover::HoverMap`). Without the hover check, clicking the `[E] Equipamento` HUD button also swung the sword, because the attack fires on press and the panel opens on click release.
 - **`equipment_icons.rs` (`EquipmentIcons`)**: Builds 24×24 pixel-art `Image` assets (`ImageSampler::nearest()`) for slot silhouettes, `ItemKind` icons, and `ContainerKind` icons (`Chest`, `LootBag`, `Stash`).
 - **`inventory_ui.rs` (`InventoryUiPlugin`)**:
   - **Hotkeys**: `E` (Equipment), `I`/`B` (Alforje), `Tab` (toggle both), `Escape` (close all + `CloseContainer`).

@@ -11,6 +11,14 @@ pub const ATTACK_DURATION_TICKS: u32 = 110;
 pub const PICKUP_RANGE: f32 = 1.5;
 pub const DROP_DISTANCE: f32 = 0.65;
 
+/// O que a tecla de interação alcançaria agora. Único lugar que decide o alvo:
+/// `PlayerCommand::Interact` e o aviso `[F]` do cliente usam esta mesma resposta.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum InteractionTarget {
+    GroundItem(GroundItem),
+    Container(ContainerId),
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct PlayerState {
     pub position: GroundVector,
@@ -137,6 +145,23 @@ impl Simulation {
             .map(|index| &self.containers[index])
     }
 
+    pub fn interaction_target(&self) -> Option<InteractionTarget> {
+        let position = self.player.position;
+        let item = self.nearest_ground_item_in_range();
+        let container = self.nearest_container_in_range();
+        match (item, container) {
+            (Some(item), Some(container))
+                if position.distance_to(container.position)
+                    < position.distance_to(item.position) =>
+            {
+                Some(InteractionTarget::Container(container.id))
+            }
+            (Some(item), _) => Some(InteractionTarget::GroundItem(item)),
+            (None, Some(container)) => Some(InteractionTarget::Container(container.id)),
+            (None, None) => None,
+        }
+    }
+
     pub fn tick(&mut self, commands: &[PlayerCommand]) -> Vec<SimulationEvent> {
         let mut events = Vec::new();
         let direction = requested_direction(commands);
@@ -148,6 +173,7 @@ impl Simulation {
                         | PlayerCommand::UnequipSlot { .. }
                         | PlayerCommand::DropItem { .. }
                         | PlayerCommand::PickupNearestItem
+                        | PlayerCommand::Interact
                         | PlayerCommand::OpenNearestContainer
                         | PlayerCommand::DepositToContainer { .. }
                         | PlayerCommand::WithdrawFromContainer { .. }
@@ -179,6 +205,9 @@ impl Simulation {
                 }
                 PlayerCommand::OpenNearestContainer => {
                     self.open_or_toggle_nearest_container(&mut events);
+                }
+                PlayerCommand::Interact => {
+                    self.interact_with_nearest(&mut events);
                 }
                 PlayerCommand::CloseContainer => {
                     if let Some(container_id) = self.open_container.take() {
@@ -317,6 +346,13 @@ impl Simulation {
         }
     }
 
+    fn interact_with_nearest(&mut self, events: &mut Vec<SimulationEvent>) {
+        match self.interaction_target() {
+            Some(InteractionTarget::Container(_)) => self.open_or_toggle_nearest_container(events),
+            _ => events.push(self.pickup_nearest_item()),
+        }
+    }
+
     fn nearest_ground_item_index_in_range(&self) -> Option<usize> {
         self.ground_items
             .iter()
@@ -450,6 +486,7 @@ fn requested_direction(commands: &[PlayerCommand]) -> GroundVector {
             | PlayerCommand::UnequipSlot { .. }
             | PlayerCommand::DropItem { .. }
             | PlayerCommand::PickupNearestItem
+            | PlayerCommand::Interact
             | PlayerCommand::OpenNearestContainer
             | PlayerCommand::CloseContainer
             | PlayerCommand::DepositToContainer { .. }

@@ -80,6 +80,7 @@ cargo dev
   Rode da raiz:
   `"/c/Program Files/Blender Foundation/Blender 5.2/blender.exe" -b --factory-startup --python tools/build_hero.py -- assets/models/hero.glb screenshots/hero`
   O segundo argumento é opcional e renderiza prévias de frente, de lado e de cima. **Olhe as prévias** antes de usar o GLB no jogo. Ao baixar uma animação nova no Mixamo, use o personagem `CHARACTER_BASE` (já está na conta), marque **In Place** se for de locomoção, coloque o FBX em `assets/characters/animations` e acrescente-o em `CLIPS`.
+- **Texturas:** ficam ao lado do FBX que as usa, com o mesmo nome (ex.: `assets/weapons/GreatSword.png`). Assim os scripts do Blender funcionam em qualquer máquina, sem depender de pastas pessoais.
 - **Itens no chão (arte):** `tools/build_items.py` exporta `.glb` estáticos (sem esqueleto, deitados no chão, com flat shading e materiais foscos) em `assets/models/items/` a partir de `assets/weapons/GreatSword.fbx` e `assets/equippments/StarterArmor/*.fbx`.
 
   Rode da raiz:

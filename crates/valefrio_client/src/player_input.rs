@@ -1,3 +1,6 @@
+use bevy::ecs::system::SystemParam;
+use bevy::picking::hover::HoverMap;
+use bevy::picking::pointer::PointerId;
 use bevy::prelude::*;
 use valefrio_sim::{GroundVector, PlayerCommand};
 
@@ -28,16 +31,33 @@ struct AttackRequest(bool);
 #[derive(Resource, Default)]
 struct InteractRequest(bool);
 
+/// O clique que abre um painel pelos botões do HUD não pode virar golpe.
+#[derive(SystemParam)]
+struct UiPointer<'w, 's> {
+    hover_map: Res<'w, HoverMap>,
+    ui_nodes: Query<'w, 's, (), With<Node>>,
+}
+
+impl UiPointer<'_, '_> {
+    fn is_over_ui(&self) -> bool {
+        self.hover_map
+            .get(&PointerId::Mouse)
+            .is_some_and(|hits| hits.keys().any(|entity| self.ui_nodes.contains(*entity)))
+    }
+}
+
 fn buffer_attack_press(
     keys: Res<ButtonInput<KeyCode>>,
     mouse: Res<ButtonInput<MouseButton>>,
     gamepads: Query<&Gamepad>,
     inventory_ui: Res<InventoryUiState>,
     simulation: Res<SimulationWorld>,
+    ui_pointer: UiPointer,
     mut request: ResMut<AttackRequest>,
 ) {
     let ui_open = inventory_ui.any_open() || simulation.0.open_container_id().is_some();
-    let mouse_attack = !ui_open && mouse.just_pressed(MouseButton::Left);
+    let mouse_attack =
+        !ui_open && !ui_pointer.is_over_ui() && mouse.just_pressed(MouseButton::Left);
     let pressed = keys.just_pressed(KeyCode::KeyJ)
         || mouse_attack
         || gamepads
@@ -68,32 +88,10 @@ fn buffer_interact_press(
     }
 }
 
-fn gather_interact(
-    mut request: ResMut<InteractRequest>,
-    simulation: Res<SimulationWorld>,
-    mut pending: ResMut<PendingCommands>,
-) {
-    if !std::mem::take(&mut request.0) {
-        return;
+fn gather_interact(mut request: ResMut<InteractRequest>, mut pending: ResMut<PendingCommands>) {
+    if std::mem::take(&mut request.0) {
+        pending.0.push(PlayerCommand::Interact);
     }
-    let player_pos = simulation.0.player().position;
-    let item_dist = simulation
-        .0
-        .nearest_ground_item_in_range()
-        .map(|item| player_pos.distance_to(item.position));
-    let container_dist = simulation
-        .0
-        .nearest_container_in_range()
-        .map(|container| player_pos.distance_to(container.position));
-
-    let command = match (item_dist, container_dist) {
-        (Some(item_d), Some(container_d)) if container_d < item_d => {
-            PlayerCommand::OpenNearestContainer
-        }
-        (None, Some(_)) => PlayerCommand::OpenNearestContainer,
-        _ => PlayerCommand::PickupNearestItem,
-    };
-    pending.0.push(command);
 }
 
 fn gather_movement(

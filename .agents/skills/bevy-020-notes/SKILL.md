@@ -31,6 +31,8 @@ Toolchain: Rust 1.100, Bevy 0.20.1 (`default-features = false`; features are lis
 - **Imported glTF character meshes:** override materials on `WorldInstanceReady` by walking descendants; find animation clips by name in `Gltf::named_animations`.
 - The Windows dev client keeps `target/debug/valefrio.exe` locked while it runs: close it before rebuilding.
 - **The simulation must report state changes, not only actions.** Example: it originally emitted `PlayerMoved` only while walking, so the client never learned the hero stopped and kept the run animation. Hence `PlayerStopped` and `PlayerAttackFinished`. Every pose or UI state the client shows needs an event that starts it and one that ends it.
+- **UI clicks leak into world input.** Picking observers fire `PointerClick` on button *release*, while world actions usually read `just_pressed` on *press*. Before a mouse press becomes a game command, check `HoverMap` for a hovered `Node` (see `UiPointer` in `player_input.rs`).
+- **Clippy's 7-argument limit on systems:** group related params in a `#[derive(SystemParam)]` struct with a helper method instead of `#[allow(clippy::too_many_arguments)]`.
 - **`just_pressed` in `FixedUpdate` is unreliable:** the fixed step may run zero or several times per frame. Buffer presses in an `Update` system and consume them in `SimulationSet::GatherCommands` (see `AttackRequest` in `player_input.rs`).
 - **Tooling:** the bash heredoc breaks on Rust lifetimes such as `'w`. Write edit scripts to the scratchpad first, then run them.
 

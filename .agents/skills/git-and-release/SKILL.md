@@ -13,6 +13,10 @@ description: Valefrio version control and release hygiene - when and how to comm
 - **Commit messages:** English, imperative subject under about 70 characters, a blank line, a short body explaining what and why, and the attribution trailer the session tells you to use.
 - Stage files by name when only some changes belong to the commit.
 
+## Art sources
+- Every file a build script needs must be inside the repository. Textures go **next to their FBX** with the same file name the FBX references (for example `assets/weapons/GreatSword.png`). Blender's FBX importer falls back to the FBX folder when the absolute path stored in the file does not exist.
+- Commit regenerated `.glb` files together with the source change that produced them.
+
 ## Line endings
 - `.gitattributes` sets `* text=auto eol=lf` and marks binaries (`*.png`, `*.glb`, `*.fbx`, `*.blend`, `*.wav`, `*.ogg`, `*.ttf`, `*.webp`).
 - This machine's Git has `core.autocrlf` on, so "LF will be replaced by CRLF" warnings are expected and harmless.

@@ -19,6 +19,8 @@ pub enum PlayerCommand {
         item_id: ItemInstanceId,
     },
     PickupNearestItem,
+    /// Tecla de interação: pega o item ou abre o contêiner mais próximo, o que estiver mais perto.
+    Interact,
     OpenNearestContainer,
     CloseContainer,
     DepositToContainer {
