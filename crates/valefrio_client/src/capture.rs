@@ -11,7 +11,9 @@ const START_FRAME: u32 = 60;
 const WALK_END_FRAME: u32 = 180;
 const MOVED_FRAME: u32 = 150;
 const STOPPED_FRAME: u32 = 240;
-const EXIT_FRAME: u32 = 280;
+const ATTACK_FRAME: u32 = 250;
+const ATTACK_SHOT_FRAME: u32 = 268;
+const EXIT_FRAME: u32 = 320;
 const SCRIPTED_WALK: GroundVector = GroundVector::new(1.0, 0.25);
 
 pub struct CapturePlugin;
@@ -24,6 +26,7 @@ impl Plugin for CapturePlugin {
         app.insert_resource(CaptureScript {
             directory: PathBuf::from(directory),
             frame: 0,
+            attack_sent: false,
         })
         .add_systems(Update, run_capture_script)
         .add_systems(
@@ -37,6 +40,7 @@ impl Plugin for CapturePlugin {
 struct CaptureScript {
     directory: PathBuf,
     frame: u32,
+    attack_sent: bool,
 }
 
 impl CaptureScript {
@@ -60,6 +64,7 @@ fn run_capture_script(
         START_FRAME => screenshot("start.png"),
         MOVED_FRAME => screenshot("moved.png"),
         STOPPED_FRAME => screenshot("stopped.png"),
+        ATTACK_SHOT_FRAME => screenshot("attack.png"),
         EXIT_FRAME => {
             exit.write(AppExit::Success);
         }
@@ -67,10 +72,14 @@ fn run_capture_script(
     }
 }
 
-fn walk_during_capture(script: Res<CaptureScript>, mut pending: ResMut<PendingCommands>) {
+fn walk_during_capture(mut script: ResMut<CaptureScript>, mut pending: ResMut<PendingCommands>) {
     if script.is_walking() {
         pending.0.push(PlayerCommand::Move {
             direction: SCRIPTED_WALK,
         });
+    }
+    if script.frame >= ATTACK_FRAME && !script.attack_sent {
+        script.attack_sent = true;
+        pending.0.push(PlayerCommand::Attack);
     }
 }

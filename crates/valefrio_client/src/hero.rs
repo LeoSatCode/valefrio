@@ -32,16 +32,22 @@ impl Plugin for HeroPlugin {
 pub enum HeroPose {
     Idle,
     Run,
+    Attack,
 }
 
 impl HeroPose {
-    const ALL: [HeroPose; 2] = [HeroPose::Idle, HeroPose::Run];
+    const ALL: [HeroPose; 3] = [HeroPose::Idle, HeroPose::Run, HeroPose::Attack];
 
     fn clip_name(self) -> &'static str {
         match self {
             HeroPose::Idle => "idle",
             HeroPose::Run => "run",
+            HeroPose::Attack => "attack",
         }
+    }
+
+    fn loops(self) -> bool {
+        self != HeroPose::Attack
     }
 }
 
@@ -157,10 +163,10 @@ fn update_hero_pose(
         let Some(&node) = animations.nodes.get(&hero.wanted) else {
             continue;
         };
-        transitions
-            .into_inner()
-            .play(&mut player, node, POSE_BLEND)
-            .repeat();
+        let animation = transitions.into_inner().play(&mut player, node, POSE_BLEND);
+        if hero.wanted.loops() {
+            animation.repeat();
+        }
         hero.current = Some(hero.wanted);
     }
 }

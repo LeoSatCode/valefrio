@@ -9,10 +9,38 @@ pub struct PlayerInputPlugin;
 
 impl Plugin for PlayerInputPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(
-            FixedUpdate,
-            gather_movement.in_set(SimulationSet::GatherCommands),
-        );
+        app.init_resource::<AttackRequest>()
+            .add_systems(Update, buffer_attack_press)
+            .add_systems(
+                FixedUpdate,
+                (gather_movement, gather_attack).in_set(SimulationSet::GatherCommands),
+            );
+    }
+}
+
+/// Guarda o clique entre frames: `just_pressed` vive no `Update`, e o `FixedUpdate` pode não rodar naquele frame.
+#[derive(Resource, Default)]
+struct AttackRequest(bool);
+
+fn buffer_attack_press(
+    keys: Res<ButtonInput<KeyCode>>,
+    mouse: Res<ButtonInput<MouseButton>>,
+    gamepads: Query<&Gamepad>,
+    mut request: ResMut<AttackRequest>,
+) {
+    let pressed = keys.just_pressed(KeyCode::KeyJ)
+        || mouse.just_pressed(MouseButton::Left)
+        || gamepads
+            .iter()
+            .any(|gamepad| gamepad.just_pressed(GamepadButton::West));
+    if pressed {
+        request.0 = true;
+    }
+}
+
+fn gather_attack(mut request: ResMut<AttackRequest>, mut pending: ResMut<PendingCommands>) {
+    if std::mem::take(&mut request.0) {
+        pending.0.push(PlayerCommand::Attack);
     }
 }
 

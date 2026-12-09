@@ -9,5 +9,12 @@ pub enum SimulationEvent {
         facing: GroundVector,
     },
     /// Emitido uma vez, no primeiro tick sem comando de movimento depois de andar.
-    PlayerStopped { position: GroundVector },
+    PlayerStopped {
+        position: GroundVector,
+    },
+    /// O golpe começou. O jogador fica preso nele até `PlayerAttackFinished`.
+    PlayerAttacked {
+        facing: GroundVector,
+    },
+    PlayerAttackFinished,
 }

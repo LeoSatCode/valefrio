@@ -1,5 +1,5 @@
 use bevy::prelude::*;
-use valefrio_sim::SimulationEvent;
+use valefrio_sim::{GroundVector, SimulationEvent};
 
 use crate::hero::{HeroModel, HeroPose, hero_model_bundle, prepare_hero_rig};
 use crate::simulation_bridge::SimulationOutput;
@@ -95,14 +95,22 @@ fn apply_player_moves(
 ) {
     for SimulationOutput(event) in outputs.read() {
         for (mut transform, children) in &mut avatars {
-            let (position, pose) = match *event {
+            let pose = match *event {
                 SimulationEvent::PlayerMoved { position, facing } => {
-                    transform.rotation = Quat::from_rotation_y(facing.x.atan2(facing.z));
-                    (position, HeroPose::Run)
+                    transform.translation = Vec3::new(position.x, 0.0, position.z);
+                    transform.rotation = facing_rotation(facing);
+                    HeroPose::Run
                 }
-                SimulationEvent::PlayerStopped { position } => (position, HeroPose::Idle),
+                SimulationEvent::PlayerStopped { position } => {
+                    transform.translation = Vec3::new(position.x, 0.0, position.z);
+                    HeroPose::Idle
+                }
+                SimulationEvent::PlayerAttacked { facing } => {
+                    transform.rotation = facing_rotation(facing);
+                    HeroPose::Attack
+                }
+                SimulationEvent::PlayerAttackFinished => HeroPose::Idle,
             };
-            transform.translation = Vec3::new(position.x, 0.0, position.z);
             for &child in children {
                 if let Ok(mut model) = models.get_mut(child) {
                     model.wanted = pose;
@@ -110,4 +118,8 @@ fn apply_player_moves(
             }
         }
     }
+}
+
+fn facing_rotation(facing: GroundVector) -> Quat {
+    Quat::from_rotation_y(facing.x.atan2(facing.z))
 }

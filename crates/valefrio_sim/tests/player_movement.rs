@@ -1,5 +1,6 @@
 use valefrio_sim::{
-    GroundVector, PLAYER_MOVE_SPEED, PlayerCommand, Simulation, SimulationEvent, TICK_SECONDS,
+    ATTACK_DURATION_TICKS, GroundVector, PLAYER_MOVE_SPEED, PlayerCommand, Simulation,
+    SimulationEvent, TICK_SECONDS,
 };
 
 const ONE_SECOND_OF_TICKS: usize = 60;
@@ -75,4 +76,30 @@ fn releasing_the_input_reports_a_single_stop() {
 
     assert!(simulation.tick(&[]).is_empty());
     assert_eq!(simulation.player().position, stopped_at);
+}
+
+#[test]
+fn an_attack_roots_the_player_until_it_finishes() {
+    let mut simulation = Simulation::new();
+    let started = simulation.tick(&[PlayerCommand::Attack, move_command(-1.0, 0.0)]);
+    assert!(matches!(
+        started.as_slice(),
+        [SimulationEvent::PlayerAttacked { facing }] if (facing.x + 1.0).abs() < TOLERANCE
+    ));
+
+    let mut finished = Vec::new();
+    for _ in 0..ATTACK_DURATION_TICKS {
+        finished = simulation.tick(&[move_command(0.0, 1.0), PlayerCommand::Attack]);
+        if !finished.is_empty() {
+            break;
+        }
+        assert_eq!(simulation.player().position, GroundVector::ZERO);
+    }
+    assert_eq!(finished, vec![SimulationEvent::PlayerAttackFinished]);
+
+    let moved = simulation.tick(&[move_command(0.0, 1.0)]);
+    assert!(matches!(
+        moved.as_slice(),
+        [SimulationEvent::PlayerMoved { .. }]
+    ));
 }

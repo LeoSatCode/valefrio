@@ -60,8 +60,8 @@ cargo clippy --workspace
 cargo dev
 ```
 - `cargo dev` abre o cliente com linkagem dinâmica. Rodar `target/debug/valefrio.exe` direto falha por falta de DLL.
-- **Controles do protótipo:** WASD ou setas, ou o analógico esquerdo do gamepad.
-- **Modo de captura:** com `VALEFRIO_CAPTURE_DIR` apontando para uma pasta, o cliente tira `start.png`, anda sozinho por 2 segundos (tirando `moved.png` no meio), para, tira `stopped.png` e fecha. **Sempre olhe os prints** antes de dizer que algo funciona.
+- **Controles do protótipo:** WASD ou setas, ou o analógico esquerdo do gamepad. Ataque: J, clique esquerdo ou o botão Oeste do gamepad (X no Xbox, quadrado no PlayStation). O golpe dura 110 ticks e não pode ser cancelado.
+- **Modo de captura:** com `VALEFRIO_CAPTURE_DIR` apontando para uma pasta, o cliente tira `start.png`, anda sozinho por 2 segundos (tirando `moved.png` no meio), para, tira `stopped.png`, ataca, tira `attack.png` e fecha. **Sempre olhe os prints** antes de dizer que algo funciona.
 - **Herói (arte):** as fontes ficam em `assets/characters` (corpo e animações do Mixamo), `assets/equippments/StarterArmor` e `assets/weapons`. Todas usam o mesmo esqueleto Mixamo, de 28 ossos. `tools/build_hero.py` junta tudo em `assets/models/hero.glb`:
   - corrige vértices sem peso, aplica sombreamento chapado e materiais foscos;
   - prende a espada no osso da mão direita, alinhada pelas duas mãos da pose parada;
