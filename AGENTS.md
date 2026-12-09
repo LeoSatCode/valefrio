@@ -38,7 +38,11 @@ Equipamento ao morrer, recurso do combate (fôlego ou recarga), doenças, visão
     - `equipment_icons.rs`: ícones pixel-art 24×24 dos espaços, itens e contêineres;
     - `inventory_ui.rs`: janelas de Equipamento, Alforje e Baú/Sacola, transferência com `Shift + clique` e reposicionamento com `Shift + arrastar`;
     - `follow_camera.rs`: câmera de cima que segue o personagem, com neblina.
-- **Skills do projeto:** `.agents/skills/valefrio-inventory-items/SKILL.md` documenta todo o fluxo de equipamento, alforje, itens no chão, baús/sacolas, exportação no Blender e UI arrastável.
+- **Skills do projeto** (em `.agents/skills/`, versionadas e compartilhadas por todos os agentes; leia a que cobre a tarefa antes de começar):
+  - `bevy-020-notes`: nomes de API que mudaram na Bevy 0.20, armadilhas e convenções de código;
+  - `add-mechanic`: o caminho de toda mecânica (comando → simulação → evento → teste → cliente);
+  - `git-and-release`: commits, a remota compartilhada, o que fica fora do git e do jogo distribuído;
+  - `valefrio-inventory-items`: equipamento, alforje, itens no chão, baús/sacolas, exportação no Blender e UI arrastável.
 - **Assets:** `assets/`. **Arte-fonte:** `Models/` (FBX e `.blend`), quando existir.
 
 ## 3. Arquitetura: simulação, comandos e eventos
@@ -87,7 +91,7 @@ cargo dev
 - `SceneRoot` não existe mais: use `WorldAssetRoot`, `Handle<WorldAsset>` e `WorldInstanceReady`, de `bevy::world_serialization`.
 - Outros nomes mudaram: `shadow_maps_enabled`, `GlobalAmbientLight`, `Message`, `MessageReader`, `MessageWriter` e `add_message`.
 - A ordem dos sistemas de Startup não é garantida. Crie entidades dependentes em `Added<T>`.
-- Mais detalhes na skill `bevy-020-notes`.
+- Mais detalhes na skill `.agents/skills/bevy-020-notes`.
 
 ## 7. Como trabalhar com o usuário
 - O usuário fala **português**. Responda em português e use inglês só no código.
