@@ -1,0 +1,29 @@
+# Valefrio release packaging exclusions (gitignore syntax).
+# Nothing below may ever be copied into a Steam depot, installer, zip or any build handed to players.
+# Any packaging script must read this file and fail if a matching path ends up in the output.
+# A release ships only: the valefrio executable, assets/ (minus the exclusions below),
+# CREDITS.md and THIRD_PARTY_LICENSES.txt.
+
+.claude/
+.agents/
+CLAUDE.md
+AGENTS.md
+README.md
+
+docs/
+tools/
+Models/
+
+target/
+crates/
+Cargo.toml
+Cargo.lock
+.cargo/
+
+assets/**/.gitkeep
+
+# Fontes de arte: o jogo carrega só os .glb gerados por tools/build_hero.py.
+assets/**/*.fbx
+assets/**/*.blend
+assets/**/*.blend1
+assets/**/*.fbm/

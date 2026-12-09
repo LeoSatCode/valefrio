@@ -1,0 +1,8 @@
+[target.x86_64-pc-windows-msvc]
+linker = "rust-lld.exe"
+
+[env]
+BEVY_ASSET_ROOT = { value = "", relative = true }
+
+[alias]
+dev = "run -p valefrio_client --features dev"

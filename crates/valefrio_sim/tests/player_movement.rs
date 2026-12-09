@@ -1,0 +1,59 @@
+use valefrio_sim::{
+    GroundVector, PLAYER_MOVE_SPEED, PlayerCommand, Simulation, SimulationEvent, TICK_SECONDS,
+};
+
+const ONE_SECOND_OF_TICKS: usize = 60;
+const TOLERANCE: f32 = 1e-3;
+
+fn move_command(x: f32, z: f32) -> PlayerCommand {
+    PlayerCommand::Move {
+        direction: GroundVector::new(x, z),
+    }
+}
+
+fn run_ticks(simulation: &mut Simulation, command: PlayerCommand, ticks: usize) {
+    for _ in 0..ticks {
+        simulation.tick(&[command]);
+    }
+}
+
+#[test]
+fn one_second_of_movement_covers_the_move_speed() {
+    let mut simulation = Simulation::new();
+    run_ticks(&mut simulation, move_command(1.0, 0.0), ONE_SECOND_OF_TICKS);
+    let travelled = simulation.player().position.x;
+    let expected = PLAYER_MOVE_SPEED * TICK_SECONDS * ONE_SECOND_OF_TICKS as f32;
+    assert!((travelled - expected).abs() < TOLERANCE);
+}
+
+#[test]
+fn diagonal_input_is_not_faster_than_straight_input() {
+    let mut straight = Simulation::new();
+    let mut diagonal = Simulation::new();
+    run_ticks(&mut straight, move_command(1.0, 0.0), ONE_SECOND_OF_TICKS);
+    run_ticks(&mut diagonal, move_command(1.0, 1.0), ONE_SECOND_OF_TICKS);
+    let straight_distance = straight.player().position.length();
+    let diagonal_distance = diagonal.player().position.length();
+    assert!((straight_distance - diagonal_distance).abs() < TOLERANCE);
+}
+
+#[test]
+fn a_tick_without_commands_keeps_the_player_still_and_silent() {
+    let mut simulation = Simulation::new();
+    let events = simulation.tick(&[]);
+    assert!(events.is_empty());
+    assert_eq!(simulation.player().position, GroundVector::ZERO);
+}
+
+#[test]
+fn moving_turns_the_player_toward_the_direction_and_reports_it() {
+    let mut simulation = Simulation::new();
+    let events = simulation.tick(&[move_command(-3.0, 0.0)]);
+    let facing = simulation.player().facing;
+    assert!((facing.x + 1.0).abs() < TOLERANCE);
+    assert!(facing.z.abs() < TOLERANCE);
+    assert!(matches!(
+        events.as_slice(),
+        [SimulationEvent::PlayerMoved { .. }]
+    ));
+}

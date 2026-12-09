@@ -1,0 +1,20 @@
+[package]
+name = "valefrio_client"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "valefrio"
+path = "src/main.rs"
+
+[features]
+dev = ["bevy/dynamic_linking"]
+
+[dependencies]
+valefrio_sim.workspace = true
+bevy = { workspace = true, features = ["default"] }
+
+[lints]
+workspace = true

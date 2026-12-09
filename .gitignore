@@ -1,0 +1,8 @@
+/target
+*.blend1
+Models/**/*.fbm/
+tools/.cache/
+.claude/
+.agents/
+screenshots/
+__pycache__/

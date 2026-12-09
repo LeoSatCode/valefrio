@@ -1,0 +1,260 @@
+"""Monta o GLB do herói: corpo base + armadura inicial + espada na mão + animações do Mixamo.
+
+Uso (Blender headless, a partir da raiz do repositório):
+    blender -b --factory-startup --python tools/build_hero.py -- assets/models/hero.glb [pasta_de_previews]
+"""
+
+import sys
+from pathlib import Path
+
+import bmesh
+import bpy
+from mathutils import Matrix, Vector
+
+ASSETS = Path("assets")
+ANIMATIONS = ASSETS / "characters/animations"
+BODY = ASSETS / "characters/Character_Base.fbx"
+ARMOR = sorted((ASSETS / "equippments/StarterArmor").glob("*.fbx"))
+SWORD = ASSETS / "weapons/GreatSword.fbx"
+
+BASE_CLIP = "idle"
+CLIPS = [
+    ("idle", "Great Sword Idle.fbx"),
+    ("run", "Great Sword Run.fbx"),
+]
+
+# Espada no arquivo: ponta em z=-0.1, guarda em z~2.25, pomo em z~3.1. O cabo fica entre 2.3 e 3.0.
+SWORD_GRIP_Z = 2.55
+RIGHT_HAND = "mixamorig:RightHand"
+LEFT_HAND = "mixamorig:LeftHand"
+PALM_TOWARD_FINGERS = 0.6
+
+
+def import_fbx(path):
+    before = set(bpy.data.objects)
+    bpy.ops.import_scene.fbx(filepath=str(path), ignore_leaf_bones=True)
+    return [obj for obj in bpy.data.objects if obj not in before]
+
+
+def find_armature(objects):
+    return next(obj for obj in objects if obj.type == "ARMATURE")
+
+
+def flat_shade(obj):
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(obj.data)
+    bm.free()
+    bpy.context.view_layer.objects.active = obj
+    bpy.ops.mesh.customdata_custom_splitnormals_clear()
+    obj.data.polygons.foreach_set("use_smooth", [False] * len(obj.data.polygons))
+    obj.data.update()
+
+
+def matte(obj):
+    for slot in obj.material_slots:
+        material = slot.material
+        if not material or not material.use_nodes:
+            continue
+        for node in material.node_tree.nodes:
+            if node.type == "BSDF_PRINCIPLED":
+                node.inputs["Metallic"].default_value = 0.0
+                node.inputs["Roughness"].default_value = 1.0
+
+
+def inherit_neighbor_weights(obj):
+    mesh = obj.data
+    neighbors = {vertex.index: set() for vertex in mesh.vertices}
+    for edge in mesh.edges:
+        first, second = edge.vertices
+        neighbors[first].add(second)
+        neighbors[second].add(first)
+    weighted = {v.index for v in mesh.vertices if any(g.weight > 0 for g in v.groups)}
+    pending = [index for index in neighbors if index not in weighted]
+    while pending:
+        progressed = []
+        for index in pending:
+            donors = [n for n in neighbors[index] if n in weighted]
+            if not donors:
+                continue
+            totals = {}
+            for donor in donors:
+                for group in mesh.vertices[donor].groups:
+                    totals[group.group] = totals.get(group.group, 0.0) + group.weight / len(donors)
+            for group_index, weight in totals.items():
+                obj.vertex_groups[group_index].add([index], weight, "REPLACE")
+            progressed.append(index)
+        if not progressed:
+            break
+        weighted.update(progressed)
+        pending = [index for index in pending if index not in weighted]
+        print(f"WEIGHTS {obj.name} inherited={sorted(progressed)}")
+    if pending:
+        print(f"WEIGHTS {obj.name} still_unweighted={sorted(pending)}")
+
+
+def rig_offset(armature, other):
+    worst = 0.0
+    for bone in other.data.bones:
+        reference = armature.data.bones.get(bone.name)
+        if reference is None:
+            print(f"RIG missing_bone={bone.name}")
+            return float("inf")
+        worst = max(worst, (reference.matrix_local.translation - bone.matrix_local.translation).length)
+    return worst
+
+
+def add_skin(armature, fbx_path):
+    imported = import_fbx(fbx_path)
+    source = find_armature(imported)
+    print(f"RIG {fbx_path.name} max_offset={rig_offset(armature, source):.5f}")
+    for obj in imported:
+        if obj.type != "MESH":
+            continue
+        world = obj.matrix_world.copy()
+        obj.parent = armature
+        obj.matrix_world = world
+        for modifier in obj.modifiers:
+            if modifier.type == "ARMATURE":
+                modifier.object = armature
+        inherit_neighbor_weights(obj)
+        flat_shade(obj)
+        matte(obj)
+        print(f"SKIN {fbx_path.stem} mesh={obj.name} vertices={len(obj.data.vertices)}")
+    bpy.data.objects.remove(source, do_unlink=True)
+
+
+def palm(armature, hand_name):
+    hand = armature.pose.bones[hand_name]
+    wrist = armature.matrix_world @ hand.head
+    knuckles = armature.matrix_world @ hand.tail
+    return wrist.lerp(knuckles, PALM_TOWARD_FINGERS)
+
+
+def attach_sword(armature):
+    imported = import_fbx(SWORD)
+    sword = next(obj for obj in imported if obj.type == "MESH")
+    for obj in imported:
+        if obj is not sword:
+            bpy.data.objects.remove(obj, do_unlink=True)
+    bpy.context.view_layer.objects.active = sword
+    sword.select_set(True)
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    flat_shade(sword)
+    matte(sword)
+
+    bpy.context.view_layer.update()
+    right = palm(armature, RIGHT_HAND)
+    left = palm(armature, LEFT_HAND)
+    blade = (right - left).normalized()
+    hand_matrix = armature.matrix_world @ armature.pose.bones[RIGHT_HAND].matrix
+    across = hand_matrix.to_3x3() @ Vector((1.0, 0.0, 0.0))
+    across = (across - blade * across.dot(blade)).normalized()
+    pommel = -blade
+    third = pommel.cross(across).normalized()
+    rotation = Matrix((across, third, pommel)).transposed().to_4x4()
+    grip_center = (right + left) * 0.5
+    target = Matrix.Translation(grip_center) @ rotation @ Matrix.Translation((0.0, 0.0, -SWORD_GRIP_Z))
+
+    sword.parent = armature
+    sword.parent_type = "BONE"
+    sword.parent_bone = RIGHT_HAND
+    bpy.context.view_layer.update()
+    sword.matrix_world = target
+    sword.name = "GreatSword"
+    print(f"SWORD grip={tuple(round(c, 3) for c in grip_center)} blade={tuple(round(c, 3) for c in blade)}")
+
+
+def push_clip(armature, clip_name, action):
+    action.name = clip_name
+    action.use_fake_user = True
+    first, last = (int(frame) for frame in action.frame_range)
+    track = armature.animation_data.nla_tracks.new()
+    track.name = clip_name
+    strip = track.strips.new(clip_name, first, action)
+    strip.action_frame_start = first
+    strip.action_frame_end = last
+    track.mute = True
+    print(f"CLIP {clip_name} frames={first}-{last}")
+
+
+def load_clip_action(armature, file_name):
+    imported = import_fbx(ANIMATIONS / file_name)
+    source = find_armature(imported)
+    action = source.animation_data.action
+    for obj in imported:
+        bpy.data.objects.remove(obj, do_unlink=True)
+    return action
+
+
+def render_previews(armature, actions, preview_dir):
+    preview_dir.mkdir(parents=True, exist_ok=True)
+    scene = bpy.context.scene
+    scene.render.engine = "BLENDER_WORKBENCH"
+    scene.display.shading.light = "STUDIO"
+    scene.display.shading.color_type = "TEXTURE"
+    scene.render.resolution_x = 640
+    scene.render.resolution_y = 800
+    camera_data = bpy.data.cameras.new("PreviewCamera")
+    camera = bpy.data.objects.new("PreviewCamera", camera_data)
+    scene.collection.objects.link(camera)
+    scene.camera = camera
+    views = {
+        "front": Vector((0.0, -9.0, 2.2)),
+        "side": Vector((9.0, -1.0, 2.2)),
+        "above": Vector((3.0, -7.0, 8.0)),
+    }
+    for clip_name, action in actions.items():
+        armature.animation_data.action = action
+        middle = int(sum(action.frame_range) / 2)
+        scene.frame_set(middle)
+        for view, position in views.items():
+            camera.location = position
+            direction = Vector((0.0, 0.0, 2.0)) - position
+            camera.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
+            scene.render.filepath = str(preview_dir / f"{clip_name}_{view}.png")
+            bpy.ops.render.render(write_still=True)
+    armature.animation_data.action = None
+
+
+args = sys.argv[sys.argv.index("--") + 1:]
+output_path = Path(args[0])
+preview_dir = Path(args[1]) if len(args) > 1 else None
+
+bpy.ops.wm.read_factory_settings(use_empty=True)
+base_file = dict(CLIPS)[BASE_CLIP]
+base_objects = import_fbx(ANIMATIONS / base_file)
+armature = find_armature(base_objects)
+for obj in base_objects:
+    if obj.type == "MESH":
+        bpy.data.objects.remove(obj, do_unlink=True)
+
+add_skin(armature, BODY)
+for piece in ARMOR:
+    add_skin(armature, piece)
+
+actions = {BASE_CLIP: armature.animation_data.action}
+bpy.context.scene.frame_set(int(actions[BASE_CLIP].frame_range[0]))
+attach_sword(armature)
+for clip_name, file_name in CLIPS:
+    if clip_name != BASE_CLIP:
+        actions[clip_name] = load_clip_action(armature, file_name)
+
+if preview_dir:
+    render_previews(armature, actions, preview_dir)
+
+armature.animation_data.action = None
+for clip_name, _ in CLIPS:
+    push_clip(armature, clip_name, actions[clip_name])
+
+bpy.context.scene.frame_set(0)
+output_path.parent.mkdir(parents=True, exist_ok=True)
+bpy.ops.export_scene.gltf(
+    filepath=str(output_path),
+    export_format="GLB",
+    export_animations=True,
+    export_animation_mode="NLA_TRACKS",
+    export_yup=True,
+)
+print(f"EXPORTED {output_path}")
