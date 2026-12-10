@@ -21,9 +21,10 @@ All gameplay rules MUST live in `crates/valefrio_sim` (no Bevy dependency). The 
 ### Key Modules & Types
 - **`src/equipment.rs`**:
   - `DEFAULT_INVENTORY_CAPACITY = 24`
-  - `EquipmentSlot` (`Head`, `Torso`, `Shoulders`, `Hands`, `Legs`, `Feet`, `Weapon`) with `EquipmentSlot::ALL` and Portuguese `display_name()`.
-  - `ItemKind` (`RustyTorso`, `RustyShoulders`, `RustyGloves`, `OldPants`, `RustyBoots`, `GreatSword`) mapping each kind to its `EquipmentSlot` and Portuguese `display_name()`.
-  - `ItemInstanceId(pub u32)`, `EquipmentItem { id, kind, level }`, `GroundItem { item, position }`.
+  - `ItemCategory` (`Weapon` -> `"Armas"`, `Armor` -> `"Armaduras"`) with `ItemCategory::ALL`, `index()`, and `display_name()` (extensible for future item categories).
+  - `EquipmentSlot` (`Head`, `Torso`, `Shoulders`, `Hands`, `Legs`, `Feet`, `Weapon`) with `EquipmentSlot::ALL`, `category()`, and Portuguese `display_name()`.
+  - `ItemKind` (`RustyTorso`, `RustyShoulders`, `RustyGloves`, `OldPants`, `RustyBoots`, `GreatSword`) mapping each kind to its `EquipmentSlot`, `category()`, and Portuguese `display_name()`.
+  - `ItemInstanceId(pub u32)`, `EquipmentItem { id, kind, level }` (with `category()`), `GroundItem { item, position }`.
   - `Loadout` (`Loadout::starter()` equips the 5 `StarterArmor` pieces + `GreatSword`, leaving `Head` empty).
   - `Inventory` (fixed-slot `Vec<Option<EquipmentItem>>` preserving exact slot positions with `slots`, `item_count`, `items`, `get`, `find`, `find_slot`, `add`, `remove`, `place_at`, `swap_slots`, `sort_by_equipment_type`, `is_full`).
   - `EquipmentError`: `ItemNotInInventory`, `SlotEmpty`, `InventoryFull`, `PlayerBusy`, `NoItemInRange`, `NoContainerInRange`, `ContainerNotOpen`, `ContainerFull`, `ItemNotInContainer`, `InvalidSlot`, `SlotOccupied`.
@@ -50,9 +51,9 @@ All gameplay rules MUST live in `crates/valefrio_sim` (no Bevy dependency). The 
   - Read-only helpers for client prompts/rendering: `interaction_target()`, `ground_items()`, `nearest_ground_item_in_range()`, `containers()`, `open_container()`, `open_container_id()`, `nearest_container_in_range()`.
 
 ### Simulation Tests (`crates/valefrio_sim/tests/`)
-- `equipment_loadout.rs`: starter loadout, equip/unequip, swapping when bag is full, invalid state rejections, attack-busy lock.
-- `ground_items.rs`: drop offset in front of facing, nearest pickup within `PICKUP_RANGE`, invalid state/full bag rejections, attack-busy lock.
-- `containers.rs`: open/toggle nearest container, deposit/withdraw flow, invalid state rejections, auto-close when walking out of range.
+- `equipment_loadout.rs`: starter loadout, equip/unequip, swapping when bag is full, slot-specific move/swap/unequip (`MoveInventorySlot`, `UnequipToSlot`), `SortInventory` ordering by `ItemCategory` + slot + level, invalid state rejections, attack-busy lock.
+- `ground_items.rs`: drop offset in front of facing, `DropEquipped` even when bag is full, nearest pickup within `PICKUP_RANGE`, invalid state/full bag rejections, attack-busy lock.
+- `containers.rs`: open/toggle nearest container, deposit/withdraw flow, slot-specific moves and swaps (`MoveContainerSlot`, `DepositToContainerSlot`, `WithdrawFromContainerSlot`, `DepositEquippedToContainerSlot`), equipping from container, invalid state rejections, auto-close when walking out of range.
 
 ---
 
@@ -94,9 +95,10 @@ Each subsystem has its own Bevy plugin in `src/`:
     - Container slot + Right Click -> `EquipFromContainer` when Equipment is open; `WithdrawFromContainer` when Equipment is closed (dropping directly from containers is disallowed)
     - Container slot + `Shift + Left Click` -> `WithdrawFromContainer`
     - Item drag-and-drop (`Left Drag` between specific slots, panels, or outside UI): moves/swaps within `Bag` or `Container` (`MoveInventorySlot`, `MoveContainerSlot`), transfers/equips into specific slots or panels (`DepositToContainerSlot`, `WithdrawFromContainerSlot`, `UnequipToSlot`, `DepositEquippedToContainerSlot`, `EquipItem`, `EquipFromContainer`), or drops on ground when released outside UI from Equipment/Alforje (`DropItem`, `DropEquipped`). Uses `DragGhost` (`GlobalZIndex(100)`, `Pickable::IGNORE`), `SlotTarget` + `UiDropTarget` over `HoverMap`, and `WindowBaseBorder` / `SlotTarget` highlights.
-    - `BagViewToggleButton` (`Misto` / `Categorias`) in `BagWindow` toggles between the fixed-slot grid and grouped equipment-type sections.
-    - `SortBagButton` ("Ordenar") in `BagWindow` footer -> `SortInventory`.
-  - **Thematic container contour**: `ContainerWindow` uses double-nested borders (`outer_border` + `inner_border`) and `ContainerKind` header icons/colors (`Chest`/`Stash` vs `LootBag`), auto-opening Alforje when `ContainerOpened` fires.
+    - `BagViewToggleButton` (`Misto` / `Categorias`) in `BagWindow` toggles between the fixed-slot grid and sections grouped by `ItemCategory::ALL` (`Armas`, `Armaduras`).
+    - `SortBagButton`: `24×24` square icon button with gold `sort_arrows()` on the top toolbar row beside `Misto` / `Categorias` (separated by a `1×16` vertical divider) -> `SortInventory`.
+    - **Window headers & footer**: all three windows display a 24×24 header icon (`equipment_panel`, `bag_panel`, or `container(kind)`). Status/hover description lines were removed; instead, each window renders a single-row footer (`spawn_mouse_hints`) with vertical dividers, mouse-button icons, and a styled `SHIFT` keycap (`[left] Arrastar | [right] <Equipar/Guardar/Pegar> | [SHIFT] + [right] Drop`, omitting `Drop` on `ContainerWindow`).
+  - **Thematic container contour**: `ContainerWindow` uses double-nested borders (`outer_border` `2px` + `inner_border` `1px`, with subtle muted-iron `CHEST_OUTER_BORDER`) and `ContainerKind` header icons/colors (`Chest`/`Stash` vs `LootBag`), auto-opening Alforje when `ContainerOpened` fires.
   - **Draggable windows (`Shift + Left Drag`)**:
     - `WindowDragHandle(PanelKind)` sits on the left flexible container inside `spawn_themed_window_header`, strictly separated from `ClosePanelButton(PanelKind)` (`X`).
     - Icon and title text children carry `Pickable::IGNORE` so pointer drag events always target `WindowDragHandle`.
@@ -107,7 +109,7 @@ Each subsystem has its own Bevy plugin in `src/`:
 ## 4. Checklist: Adding a New Item Kind or Container Kind
 
 1. **Simulation (`crates/valefrio_sim`)**:
-   - Add the `ItemKind` (or `ContainerKind`) variant with its `slot()` / `default_capacity()` and Brazilian Portuguese `display_name()`.
+   - Add the `ItemKind` (or `ContainerKind`) variant with its `slot()` / `default_capacity()` and Brazilian Portuguese `display_name()`. If introducing a new top-level item group (e.g. consumables or accessories), add an `ItemCategory` variant and include it in `ItemCategory::ALL`.
    - Add or extend tests in `crates/valefrio_sim/tests/`.
 2. **3D Art (`tools/` & `assets/`)**:
    - For a new item: add its FBX to `ITEMS` in `tools/build_items.py`, run Blender 5.2, and visually inspect `screenshots/items/<name>_above.png` and `<name>_angle.png`. If wearable on the hero, wire it into `tools/build_hero.py` and `slot_for_mesh_name` in `hero.rs`.
