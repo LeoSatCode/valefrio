@@ -12,6 +12,11 @@ pub struct EquipmentIcons {
     slot_silhouettes: HashMap<EquipmentSlot, Handle<Image>>,
     item_icons: HashMap<ItemKind, Handle<Image>>,
     container_icons: HashMap<ContainerKind, Handle<Image>>,
+    mouse_left: Handle<Image>,
+    mouse_right: Handle<Image>,
+    sort_arrows: Handle<Image>,
+    equipment_panel: Handle<Image>,
+    bag_panel: Handle<Image>,
 }
 
 impl EquipmentIcons {
@@ -48,10 +53,24 @@ impl EquipmentIcons {
             container_icons.insert(kind, handle);
         }
 
+        let mouse_left = images.add(rasterize_icon(MOUSE_PATTERN, mouse_left_color));
+        let mouse_right = images.add(rasterize_icon(MOUSE_PATTERN, mouse_right_color));
+        let sort_arrows = images.add(rasterize_icon(SORT_ARROWS_PATTERN, sort_arrow_color));
+        let equipment_panel = images.add(rasterize_icon(
+            EQUIPMENT_PANEL_PATTERN,
+            equipment_panel_color,
+        ));
+        let bag_panel = images.add(rasterize_icon(BAG_PANEL_PATTERN, bag_panel_color));
+
         Self {
             slot_silhouettes,
             item_icons,
             container_icons,
+            mouse_left,
+            mouse_right,
+            sort_arrows,
+            equipment_panel,
+            bag_panel,
         }
     }
 
@@ -65,6 +84,26 @@ impl EquipmentIcons {
 
     pub fn container(&self, kind: ContainerKind) -> Handle<Image> {
         self.container_icons[&kind].clone()
+    }
+
+    pub fn mouse_left(&self) -> Handle<Image> {
+        self.mouse_left.clone()
+    }
+
+    pub fn mouse_right(&self) -> Handle<Image> {
+        self.mouse_right.clone()
+    }
+
+    pub fn sort_arrows(&self) -> Handle<Image> {
+        self.sort_arrows.clone()
+    }
+
+    pub fn equipment_panel(&self) -> Handle<Image> {
+        self.equipment_panel.clone()
+    }
+
+    pub fn bag_panel(&self) -> Handle<Image> {
+        self.bag_panel.clone()
     }
 }
 
@@ -394,5 +433,161 @@ const fn container_pattern(kind: ContainerKind) -> [&'static str; ICON_SIZE] {
             "........................",
             "........................",
         ],
+    }
+}
+
+const MOUSE_PATTERN: [&str; ICON_SIZE] = [
+    "........................",
+    ".........######.........",
+    ".......##LL##RR##.......",
+    "......#LLLLWWRRRR#......",
+    ".....#LLLLLWWRRRRR#.....",
+    ".....#LLLLLWWRRRRR#.....",
+    ".....#LLLLLWWRRRRR#.....",
+    ".....#LLLLL##RRRRR#.....",
+    ".....#LLLLL##RRRRR#.....",
+    ".....##############.....",
+    ".....#BBBBBBBBBBBB#.....",
+    ".....#BBBBBBBBBBBB#.....",
+    ".....#BBBBBBBBBBBB#.....",
+    ".....#BBBBBBBBBBBB#.....",
+    ".....#BBBBBBBBBBBB#.....",
+    ".....#BBBBBBBBBBBB#.....",
+    "......#BBBBBBBBBB#......",
+    "......#BBBBBBBBBB#......",
+    ".......#BBBBBBBB#.......",
+    "........#BBBBBB#........",
+    ".........######.........",
+    "........................",
+    "........................",
+    "........................",
+];
+
+fn mouse_left_color(ch: u8) -> [u8; 4] {
+    mouse_color(ch, [228, 178, 88, 255], [72, 66, 60, 255])
+}
+
+fn mouse_right_color(ch: u8) -> [u8; 4] {
+    mouse_color(ch, [72, 66, 60, 255], [214, 88, 66, 255])
+}
+
+fn mouse_color(ch: u8, left: [u8; 4], right: [u8; 4]) -> [u8; 4] {
+    match ch {
+        b'#' => [22, 19, 17, 255],
+        b'L' => left,
+        b'R' => right,
+        b'W' => [176, 166, 152, 255],
+        b'B' => [118, 108, 96, 255],
+        _ => [0, 0, 0, 0],
+    }
+}
+
+const SORT_ARROWS_PATTERN: [&str; ICON_SIZE] = [
+    "........................",
+    "........................",
+    "........................",
+    "......AA........AA......",
+    ".....AAAA.......AA......",
+    "....AAAAAA......AA......",
+    "...AA.AA.AA.....AA......",
+    "......AA........AA......",
+    "......AA........AA......",
+    "......AA........AA......",
+    "......AA........AA......",
+    "......AA........AA......",
+    "......AA........AA......",
+    "......AA........AA......",
+    "......AA........AA......",
+    "......AA........AA......",
+    "......AA........AA......",
+    "......AA.....AA.AA.AA...",
+    "......AA......AAAAAA....",
+    "......AA.......AAAA.....",
+    "......AA........AA......",
+    "........................",
+    "........................",
+    "........................",
+];
+
+fn sort_arrow_color(ch: u8) -> [u8; 4] {
+    match ch {
+        b'A' => [219, 171, 87, 255],
+        _ => [0, 0, 0, 0],
+    }
+}
+
+const EQUIPMENT_PANEL_PATTERN: [&str; ICON_SIZE] = [
+    "........................",
+    "........................",
+    "........................",
+    "....################....",
+    "....#LLLLLLLLLLLLLL#....",
+    "....#LMMMMMAAAMMMML#....",
+    "....#LMMMMMAAAMMMML#....",
+    "....#LMMMMMAAAMMMML#....",
+    "....#LAAAAAAAAAAAAL#....",
+    "....#LAAAAALLAAAAAL#....",
+    "....#LMMMMMAAAMMMML#....",
+    "....#LMMMMMAAAMMMML#....",
+    ".....#MMMMMAAAMMMM#.....",
+    ".....#MMMMMAAAMMMM#.....",
+    "......#DDDDAAADDD#......",
+    "......#DDDDAAADDD#......",
+    ".......#DDDAAADD#.......",
+    "........#DDAADD#........",
+    ".........#DAAD#.........",
+    "..........#DD#..........",
+    "...........##...........",
+    "........................",
+    "........................",
+    "........................",
+];
+
+fn equipment_panel_color(ch: u8) -> [u8; 4] {
+    match ch {
+        b'#' => [20, 17, 15, 255],
+        b'D' => [70, 74, 82, 255],
+        b'M' => [114, 120, 130, 255],
+        b'L' => [166, 172, 182, 255],
+        b'A' => [219, 171, 87, 255],
+        _ => [0, 0, 0, 0],
+    }
+}
+
+const BAG_PANEL_PATTERN: [&str; ICON_SIZE] = [
+    "........................",
+    "........................",
+    ".........######.........",
+    "........#AAAAAA#........",
+    ".......#AA#..#AA#.......",
+    "......#AA#....#AA#......",
+    ".....##############.....",
+    "....#LLLLLLLLLLLLLL#....",
+    "....#LMMMMMMMMMMMML#....",
+    "....#MMMMMMMMMMMMMM#....",
+    "....#MMMMMMAAMMMMMM#....",
+    "....#DDDDDDAADDDDDD#....",
+    "....#DDDD##AA##DDDD#....",
+    "....#MMMMMMMMMMMMMM#....",
+    "....#MMMMMMMMMMMMMM#....",
+    "....#MMMMDDDDDDMMMM#....",
+    "....#MMMDDDDDDDDMMM#....",
+    "....#DDDDDDDDDDDDDD#....",
+    ".....#DDDDDDDDDDDD#.....",
+    "......############......",
+    "........................",
+    "........................",
+    "........................",
+    "........................",
+];
+
+fn bag_panel_color(ch: u8) -> [u8; 4] {
+    match ch {
+        b'#' => [22, 16, 12, 255],
+        b'D' => [82, 54, 34, 255],
+        b'M' => [124, 84, 52, 255],
+        b'L' => [156, 112, 72, 255],
+        b'A' => [208, 164, 82, 255],
+        _ => [0, 0, 0, 0],
     }
 }

@@ -138,6 +138,9 @@ fn apply_player_moves(
                 | SimulationEvent::ContainerClosed { .. }
                 | SimulationEvent::ItemDeposited { .. }
                 | SimulationEvent::ItemWithdrawn { .. }
+                | SimulationEvent::InventorySlotMoved { .. }
+                | SimulationEvent::ContainerSlotMoved { .. }
+                | SimulationEvent::InventorySorted
                 | SimulationEvent::EquipmentActionRejected { .. } => continue,
             };
             for &child in children {

@@ -172,11 +172,21 @@ impl Simulation {
                     PlayerCommand::EquipItem { .. }
                         | PlayerCommand::UnequipSlot { .. }
                         | PlayerCommand::DropItem { .. }
+                        | PlayerCommand::DropEquipped { .. }
                         | PlayerCommand::PickupNearestItem
                         | PlayerCommand::Interact
                         | PlayerCommand::OpenNearestContainer
                         | PlayerCommand::DepositToContainer { .. }
+                        | PlayerCommand::DepositEquippedToContainer { .. }
                         | PlayerCommand::WithdrawFromContainer { .. }
+                        | PlayerCommand::EquipFromContainer { .. }
+                        | PlayerCommand::MoveInventorySlot { .. }
+                        | PlayerCommand::MoveContainerSlot { .. }
+                        | PlayerCommand::DepositToContainerSlot { .. }
+                        | PlayerCommand::WithdrawFromContainerSlot { .. }
+                        | PlayerCommand::UnequipToSlot { .. }
+                        | PlayerCommand::DepositEquippedToContainerSlot { .. }
+                        | PlayerCommand::SortInventory
                 ) {
                     events.push(SimulationEvent::EquipmentActionRejected {
                         reason: EquipmentError::PlayerBusy,
@@ -200,6 +210,9 @@ impl Simulation {
                 PlayerCommand::DropItem { item_id } => {
                     events.push(self.drop_from_inventory(item_id));
                 }
+                PlayerCommand::DropEquipped { slot } => {
+                    self.drop_equipped(slot, &mut events);
+                }
                 PlayerCommand::PickupNearestItem => {
                     events.push(self.pickup_nearest_item());
                 }
@@ -220,11 +233,68 @@ impl Simulation {
                 } => {
                     events.push(self.deposit_to_container(container_id, item_id));
                 }
+                PlayerCommand::DepositEquippedToContainer { container_id, slot } => {
+                    self.deposit_equipped_to_container(container_id, slot, &mut events);
+                }
                 PlayerCommand::WithdrawFromContainer {
                     container_id,
                     item_id,
                 } => {
                     events.push(self.withdraw_from_container(container_id, item_id));
+                }
+                PlayerCommand::EquipFromContainer {
+                    container_id,
+                    item_id,
+                } => {
+                    events.push(self.equip_from_container(container_id, item_id));
+                }
+                PlayerCommand::MoveInventorySlot { from, to } => {
+                    events.push(self.move_inventory_slot(from, to));
+                }
+                PlayerCommand::MoveContainerSlot {
+                    container_id,
+                    from,
+                    to,
+                } => {
+                    events.push(self.move_container_slot(container_id, from, to));
+                }
+                PlayerCommand::DepositToContainerSlot {
+                    container_id,
+                    item_id,
+                    target_slot,
+                } => {
+                    self.deposit_to_container_slot(container_id, item_id, target_slot, &mut events);
+                }
+                PlayerCommand::WithdrawFromContainerSlot {
+                    container_id,
+                    item_id,
+                    target_slot,
+                } => {
+                    self.withdraw_from_container_slot(
+                        container_id,
+                        item_id,
+                        target_slot,
+                        &mut events,
+                    );
+                }
+                PlayerCommand::UnequipToSlot { slot, target_slot } => {
+                    events.push(self.unequip_to_slot(slot, target_slot));
+                }
+                PlayerCommand::DepositEquippedToContainerSlot {
+                    container_id,
+                    slot,
+                    target_slot,
+                } => {
+                    self.deposit_equipped_to_container_slot(
+                        container_id,
+                        slot,
+                        target_slot,
+                        &mut events,
+                    );
+                }
+                PlayerCommand::SortInventory => {
+                    self.player.inventory.sort_by_equipment_type();
+                    events.push(SimulationEvent::InventorySorted);
                 }
                 PlayerCommand::Move { .. } | PlayerCommand::Attack => {}
             }
@@ -268,15 +338,20 @@ impl Simulation {
     }
 
     fn equip_from_inventory(&mut self, item_id: ItemInstanceId) -> SimulationEvent {
-        let Some(item) = self.player.inventory.remove(item_id) else {
+        let Some(slot_index) = self.player.inventory.find_slot(item_id) else {
             return SimulationEvent::EquipmentActionRejected {
                 reason: EquipmentError::ItemNotInInventory,
             };
         };
+        let item = self
+            .player
+            .inventory
+            .remove(item_id)
+            .expect("checked slot index above");
         let slot = item.slot();
         let replaced = self.player.loadout.equip(item);
         if let Some(previous) = replaced {
-            let _ = self.player.inventory.add(previous);
+            let _ = self.player.inventory.place_at(slot_index, previous);
         }
         SimulationEvent::ItemEquipped {
             slot,
@@ -308,20 +383,37 @@ impl Simulation {
         SimulationEvent::SlotUnequipped { slot, item }
     }
 
+    fn drop_position(&self) -> GroundVector {
+        let facing = if self.player.facing.is_zero() {
+            GroundVector::new(0.0, 1.0)
+        } else {
+            self.player.facing.normalized()
+        };
+        self.player.position + facing * DROP_DISTANCE
+    }
+
     fn drop_from_inventory(&mut self, item_id: ItemInstanceId) -> SimulationEvent {
         let Some(item) = self.player.inventory.remove(item_id) else {
             return SimulationEvent::EquipmentActionRejected {
                 reason: EquipmentError::ItemNotInInventory,
             };
         };
-        let facing = if self.player.facing.is_zero() {
-            GroundVector::new(0.0, 1.0)
-        } else {
-            self.player.facing.normalized()
-        };
-        let position = self.player.position + facing * DROP_DISTANCE;
+        let position = self.drop_position();
         self.ground_items.push(GroundItem { item, position });
         SimulationEvent::ItemDropped { item, position }
+    }
+
+    fn drop_equipped(&mut self, slot: EquipmentSlot, events: &mut Vec<SimulationEvent>) {
+        let Some(item) = self.player.loadout.unequip(slot) else {
+            events.push(SimulationEvent::EquipmentActionRejected {
+                reason: EquipmentError::SlotEmpty,
+            });
+            return;
+        };
+        let position = self.drop_position();
+        self.ground_items.push(GroundItem { item, position });
+        events.push(SimulationEvent::SlotUnequipped { slot, item });
+        events.push(SimulationEvent::ItemDropped { item, position });
     }
 
     fn pickup_nearest_item(&mut self) -> SimulationEvent {
@@ -473,6 +565,302 @@ impl Simulation {
             .expect("checked non-full inventory above");
         SimulationEvent::ItemWithdrawn { container_id, item }
     }
+
+    fn deposit_equipped_to_container(
+        &mut self,
+        container_id: ContainerId,
+        slot: EquipmentSlot,
+        events: &mut Vec<SimulationEvent>,
+    ) {
+        let Some(index) = self.is_container_open_and_in_range(container_id) else {
+            events.push(SimulationEvent::EquipmentActionRejected {
+                reason: EquipmentError::ContainerNotOpen,
+            });
+            return;
+        };
+        if self.player.loadout.equipped(slot).is_none() {
+            events.push(SimulationEvent::EquipmentActionRejected {
+                reason: EquipmentError::SlotEmpty,
+            });
+            return;
+        }
+        if self.containers[index].inventory.is_full() {
+            events.push(SimulationEvent::EquipmentActionRejected {
+                reason: EquipmentError::ContainerFull,
+            });
+            return;
+        }
+        let item = self
+            .player
+            .loadout
+            .unequip(slot)
+            .expect("checked non-empty slot above");
+        self.containers[index]
+            .inventory
+            .add(item)
+            .expect("checked non-full container above");
+        events.push(SimulationEvent::SlotUnequipped { slot, item });
+        events.push(SimulationEvent::ItemDeposited { container_id, item });
+    }
+
+    fn equip_from_container(
+        &mut self,
+        container_id: ContainerId,
+        item_id: ItemInstanceId,
+    ) -> SimulationEvent {
+        let Some(index) = self.is_container_open_and_in_range(container_id) else {
+            return SimulationEvent::EquipmentActionRejected {
+                reason: EquipmentError::ContainerNotOpen,
+            };
+        };
+        let Some(slot_index) = self.containers[index].inventory.find_slot(item_id) else {
+            return SimulationEvent::EquipmentActionRejected {
+                reason: EquipmentError::ItemNotInContainer,
+            };
+        };
+        let item = self.containers[index]
+            .inventory
+            .remove(item_id)
+            .expect("checked slot index above");
+        let slot = item.slot();
+        let replaced = self.player.loadout.equip(item);
+        if let Some(previous) = replaced {
+            let _ = self.containers[index]
+                .inventory
+                .place_at(slot_index, previous);
+        }
+        SimulationEvent::ItemEquipped {
+            slot,
+            item,
+            replaced,
+        }
+    }
+
+    fn move_inventory_slot(&mut self, from: usize, to: usize) -> SimulationEvent {
+        if from >= self.player.inventory.capacity() || to >= self.player.inventory.capacity() {
+            return SimulationEvent::EquipmentActionRejected {
+                reason: EquipmentError::InvalidSlot,
+            };
+        }
+        if self.player.inventory.get(from).is_none() {
+            return SimulationEvent::EquipmentActionRejected {
+                reason: EquipmentError::SlotEmpty,
+            };
+        }
+        let _ = self.player.inventory.swap_slots(from, to);
+        SimulationEvent::InventorySlotMoved { from, to }
+    }
+
+    fn move_container_slot(
+        &mut self,
+        container_id: ContainerId,
+        from: usize,
+        to: usize,
+    ) -> SimulationEvent {
+        let Some(index) = self.is_container_open_and_in_range(container_id) else {
+            return SimulationEvent::EquipmentActionRejected {
+                reason: EquipmentError::ContainerNotOpen,
+            };
+        };
+        let capacity = self.containers[index].inventory.capacity();
+        if from >= capacity || to >= capacity {
+            return SimulationEvent::EquipmentActionRejected {
+                reason: EquipmentError::InvalidSlot,
+            };
+        }
+        if self.containers[index].inventory.get(from).is_none() {
+            return SimulationEvent::EquipmentActionRejected {
+                reason: EquipmentError::SlotEmpty,
+            };
+        }
+        let _ = self.containers[index].inventory.swap_slots(from, to);
+        SimulationEvent::ContainerSlotMoved {
+            container_id,
+            from,
+            to,
+        }
+    }
+
+    fn deposit_to_container_slot(
+        &mut self,
+        container_id: ContainerId,
+        item_id: ItemInstanceId,
+        target_slot: usize,
+        events: &mut Vec<SimulationEvent>,
+    ) {
+        let Some(index) = self.is_container_open_and_in_range(container_id) else {
+            events.push(SimulationEvent::EquipmentActionRejected {
+                reason: EquipmentError::ContainerNotOpen,
+            });
+            return;
+        };
+        if target_slot >= self.containers[index].inventory.capacity() {
+            events.push(SimulationEvent::EquipmentActionRejected {
+                reason: EquipmentError::InvalidSlot,
+            });
+            return;
+        }
+        let Some(source_slot) = self.player.inventory.find_slot(item_id) else {
+            events.push(SimulationEvent::EquipmentActionRejected {
+                reason: EquipmentError::ItemNotInInventory,
+            });
+            return;
+        };
+        let item = self
+            .player
+            .inventory
+            .remove(item_id)
+            .expect("checked source slot above");
+        let displaced = self.containers[index]
+            .inventory
+            .place_at(target_slot, item)
+            .expect("checked target slot above");
+        events.push(SimulationEvent::ItemDeposited { container_id, item });
+        if let Some(previous) = displaced {
+            let _ = self.player.inventory.place_at(source_slot, previous);
+            events.push(SimulationEvent::ItemWithdrawn {
+                container_id,
+                item: previous,
+            });
+        }
+    }
+
+    fn withdraw_from_container_slot(
+        &mut self,
+        container_id: ContainerId,
+        item_id: ItemInstanceId,
+        target_slot: usize,
+        events: &mut Vec<SimulationEvent>,
+    ) {
+        let Some(index) = self.is_container_open_and_in_range(container_id) else {
+            events.push(SimulationEvent::EquipmentActionRejected {
+                reason: EquipmentError::ContainerNotOpen,
+            });
+            return;
+        };
+        if target_slot >= self.player.inventory.capacity() {
+            events.push(SimulationEvent::EquipmentActionRejected {
+                reason: EquipmentError::InvalidSlot,
+            });
+            return;
+        }
+        let Some(source_slot) = self.containers[index].inventory.find_slot(item_id) else {
+            events.push(SimulationEvent::EquipmentActionRejected {
+                reason: EquipmentError::ItemNotInContainer,
+            });
+            return;
+        };
+        let item = self.containers[index]
+            .inventory
+            .remove(item_id)
+            .expect("checked source slot above");
+        let displaced = self
+            .player
+            .inventory
+            .place_at(target_slot, item)
+            .expect("checked target slot above");
+        events.push(SimulationEvent::ItemWithdrawn { container_id, item });
+        if let Some(previous) = displaced {
+            let _ = self.containers[index]
+                .inventory
+                .place_at(source_slot, previous);
+            events.push(SimulationEvent::ItemDeposited {
+                container_id,
+                item: previous,
+            });
+        }
+    }
+
+    fn unequip_to_slot(&mut self, slot: EquipmentSlot, target_slot: usize) -> SimulationEvent {
+        if target_slot >= self.player.inventory.capacity() {
+            return SimulationEvent::EquipmentActionRejected {
+                reason: EquipmentError::InvalidSlot,
+            };
+        }
+        if self.player.loadout.equipped(slot).is_none() {
+            return SimulationEvent::EquipmentActionRejected {
+                reason: EquipmentError::SlotEmpty,
+            };
+        }
+        match self.player.inventory.get(target_slot) {
+            None => {
+                let item = self
+                    .player
+                    .loadout
+                    .unequip(slot)
+                    .expect("checked non-empty slot above");
+                let _ = self.player.inventory.place_at(target_slot, item);
+                SimulationEvent::SlotUnequipped { slot, item }
+            }
+            Some(existing) if existing.slot() == slot => {
+                let replaced = self.player.loadout.equip(existing);
+                let old = replaced.expect("checked non-empty slot above");
+                let _ = self.player.inventory.place_at(target_slot, old);
+                SimulationEvent::ItemEquipped {
+                    slot,
+                    item: existing,
+                    replaced: Some(old),
+                }
+            }
+            Some(_) => SimulationEvent::EquipmentActionRejected {
+                reason: EquipmentError::SlotOccupied,
+            },
+        }
+    }
+
+    fn deposit_equipped_to_container_slot(
+        &mut self,
+        container_id: ContainerId,
+        slot: EquipmentSlot,
+        target_slot: usize,
+        events: &mut Vec<SimulationEvent>,
+    ) {
+        let Some(index) = self.is_container_open_and_in_range(container_id) else {
+            events.push(SimulationEvent::EquipmentActionRejected {
+                reason: EquipmentError::ContainerNotOpen,
+            });
+            return;
+        };
+        if target_slot >= self.containers[index].inventory.capacity() {
+            events.push(SimulationEvent::EquipmentActionRejected {
+                reason: EquipmentError::InvalidSlot,
+            });
+            return;
+        }
+        if self.player.loadout.equipped(slot).is_none() {
+            events.push(SimulationEvent::EquipmentActionRejected {
+                reason: EquipmentError::SlotEmpty,
+            });
+            return;
+        }
+        match self.containers[index].inventory.get(target_slot) {
+            None => {
+                let item = self
+                    .player
+                    .loadout
+                    .unequip(slot)
+                    .expect("checked non-empty slot above");
+                let _ = self.containers[index].inventory.place_at(target_slot, item);
+                events.push(SimulationEvent::SlotUnequipped { slot, item });
+                events.push(SimulationEvent::ItemDeposited { container_id, item });
+            }
+            Some(existing) if existing.slot() == slot => {
+                let replaced = self.player.loadout.equip(existing);
+                let old = replaced.expect("checked non-empty slot above");
+                let _ = self.containers[index].inventory.place_at(target_slot, old);
+                events.push(SimulationEvent::ItemEquipped {
+                    slot,
+                    item: existing,
+                    replaced: Some(old),
+                });
+            }
+            Some(_) => {
+                events.push(SimulationEvent::EquipmentActionRejected {
+                    reason: EquipmentError::SlotOccupied,
+                });
+            }
+        }
+    }
 }
 
 fn requested_direction(commands: &[PlayerCommand]) -> GroundVector {
@@ -485,12 +873,22 @@ fn requested_direction(commands: &[PlayerCommand]) -> GroundVector {
             | PlayerCommand::EquipItem { .. }
             | PlayerCommand::UnequipSlot { .. }
             | PlayerCommand::DropItem { .. }
+            | PlayerCommand::DropEquipped { .. }
             | PlayerCommand::PickupNearestItem
             | PlayerCommand::Interact
             | PlayerCommand::OpenNearestContainer
             | PlayerCommand::CloseContainer
             | PlayerCommand::DepositToContainer { .. }
-            | PlayerCommand::WithdrawFromContainer { .. } => None,
+            | PlayerCommand::DepositEquippedToContainer { .. }
+            | PlayerCommand::WithdrawFromContainer { .. }
+            | PlayerCommand::EquipFromContainer { .. }
+            | PlayerCommand::MoveInventorySlot { .. }
+            | PlayerCommand::MoveContainerSlot { .. }
+            | PlayerCommand::DepositToContainerSlot { .. }
+            | PlayerCommand::WithdrawFromContainerSlot { .. }
+            | PlayerCommand::UnequipToSlot { .. }
+            | PlayerCommand::DepositEquippedToContainerSlot { .. }
+            | PlayerCommand::SortInventory => None,
         })
         .unwrap_or(GroundVector::ZERO)
         .clamped_to_unit_length()

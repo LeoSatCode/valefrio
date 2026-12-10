@@ -25,21 +25,21 @@ All gameplay rules MUST live in `crates/valefrio_sim` (no Bevy dependency). The 
   - `ItemKind` (`RustyTorso`, `RustyShoulders`, `RustyGloves`, `OldPants`, `RustyBoots`, `GreatSword`) mapping each kind to its `EquipmentSlot` and Portuguese `display_name()`.
   - `ItemInstanceId(pub u32)`, `EquipmentItem { id, kind, level }`, `GroundItem { item, position }`.
   - `Loadout` (`Loadout::starter()` equips the 5 `StarterArmor` pieces + `GreatSword`, leaving `Head` empty).
-  - `Inventory` (capacity-bounded `Vec<EquipmentItem>` with `add`, `remove`, `find`, `is_full`).
-  - `EquipmentError`: `ItemNotInInventory`, `SlotEmpty`, `InventoryFull`, `PlayerBusy`, `NoItemInRange`, `NoContainerInRange`, `ContainerNotOpen`, `ContainerFull`, `ItemNotInContainer`.
+  - `Inventory` (fixed-slot `Vec<Option<EquipmentItem>>` preserving exact slot positions with `slots`, `item_count`, `items`, `get`, `find`, `find_slot`, `add`, `remove`, `place_at`, `swap_slots`, `sort_by_equipment_type`, `is_full`).
+  - `EquipmentError`: `ItemNotInInventory`, `SlotEmpty`, `InventoryFull`, `PlayerBusy`, `NoItemInRange`, `NoContainerInRange`, `ContainerNotOpen`, `ContainerFull`, `ItemNotInContainer`, `InvalidSlot`, `SlotOccupied`.
 - **`src/container.rs`**:
   - `CHEST_CAPACITY = 16`, `LOOT_BAG_CAPACITY = 8`, `CONTAINER_INTERACT_RANGE = 1.8`.
   - `ContainerId(pub u32)`, `ContainerKind` (`Chest`, `LootBag`, `Stash`), `Container { id, kind, position, inventory }`.
 - **`src/command.rs`** (`PlayerCommand`):
-  - Equipment & Bag: `EquipItem { item_id }`, `UnequipSlot { slot }`.
-  - Ground Items: `DropItem { item_id }`, `PickupNearestItem`.
+  - Equipment & Bag: `EquipItem { item_id }`, `UnequipSlot { slot }`, `UnequipToSlot { slot, target_slot }`, `MoveInventorySlot { from, to }`, `SortInventory`.
+  - Ground Items: `DropItem { item_id }`, `DropEquipped { slot }`, `PickupNearestItem`.
   - Interaction key: `Interact` (what `F` / gamepad South sends). The simulation picks the target through `Simulation::interaction_target()`, which returns `InteractionTarget::GroundItem(..)` or `InteractionTarget::Container(id)`, whichever is closer. `PickupNearestItem` and `OpenNearestContainer` remain for tests and explicit UI actions.
-  - Containers: `OpenNearestContainer`, `CloseContainer`, `DepositToContainer { container_id, item_id }`, `WithdrawFromContainer { container_id, item_id }`.
+  - Containers: `OpenNearestContainer`, `CloseContainer`, `MoveContainerSlot { container_id, from, to }`, `DepositToContainer { container_id, item_id }`, `DepositToContainerSlot { container_id, item_id, target_slot }`, `DepositEquippedToContainer { container_id, slot }`, `DepositEquippedToContainerSlot { container_id, slot, target_slot }`, `WithdrawFromContainer { container_id, item_id }`, `WithdrawFromContainerSlot { container_id, item_id, target_slot }`, `EquipFromContainer { container_id, item_id }`.
 - **`src/event.rs`** (`SimulationEvent`):
   - `ItemEquipped { slot, item, replaced }`, `SlotUnequipped { slot, item }`.
   - `ItemDropped { item, position }`, `ItemPickedUp { item, position }`.
   - `ContainerOpened { container_id, kind }`, `ContainerClosed { container_id }`.
-  - `ItemDeposited { container_id, item }`, `ItemWithdrawn { container_id, item }`.
+  - `ItemDeposited { container_id, item }`, `ItemWithdrawn { container_id, item }`, `InventorySlotMoved { from, to }`, `ContainerSlotMoved { container_id, from, to }`, `InventorySorted`.
   - `EquipmentActionRejected { reason }`.
 - **`src/simulation.rs`** (`Simulation`):
   - `PICKUP_RANGE = 1.5`, `DROP_DISTANCE = 0.65`.
@@ -84,15 +84,18 @@ Each subsystem has its own Bevy plugin in `src/`:
 - **`player_input.rs` (`PlayerInputPlugin`)**:
   - Buffers `KeyCode::KeyF` / `GamepadButton::South` in `Update` (`InteractRequest`) and emits `PlayerCommand::Interact` in `FixedUpdate` (`SimulationSet::GatherCommands`). Choosing between item and container is a game rule, so it lives in the simulation.
   - Left-click attack is ignored while any panel or container is open **and** while the mouse hovers any UI `Node` (`UiPointer::is_over_ui`, reading `bevy::picking::hover::HoverMap`). Without the hover check, clicking the `[E] Equipamento` HUD button also swung the sword, because the attack fires on press and the panel opens on click release.
-- **`equipment_icons.rs` (`EquipmentIcons`)**: Builds 24×24 pixel-art `Image` assets (`ImageSampler::nearest()`) for slot silhouettes, `ItemKind` icons, and `ContainerKind` icons (`Chest`, `LootBag`, `Stash`).
+- **`equipment_icons.rs` (`EquipmentIcons`)**: Builds 24×24 pixel-art `Image` assets (`ImageSampler::nearest()`) for slot silhouettes, `ItemKind` icons, `ContainerKind` icons (`Chest`, `LootBag`, `Stash`), panel header icons (`equipment_panel`, `bag_panel`), mouse button hints, and sort arrows.
 - **`inventory_ui.rs` (`InventoryUiPlugin`)**:
   - **Hotkeys**: `E` (Equipment), `I`/`B` (Alforje), `Tab` (toggle both), `Escape` (close all + `CloseContainer`).
   - **Mouse actions**:
-    - Equipment slot + Left Click -> `UnequipSlot`
-    - Alforje slot + Left Click -> `EquipItem`
+    - Equipment slot + Right Click -> `UnequipSlot` (`Shift + Right Click` -> `DropEquipped`)
+    - Alforje slot + Right Click -> `EquipItem` when Equipment is open or no container is open; `DepositToContainer` when Equipment is closed and a container is open (`Shift + Right Click` -> `DropItem`)
     - Alforje slot + `Shift + Left Click` (when a container is open) -> `DepositToContainer`
-    - Alforje slot + Right Click -> `DropItem`
+    - Container slot + Right Click -> `EquipFromContainer` when Equipment is open; `WithdrawFromContainer` when Equipment is closed (dropping directly from containers is disallowed)
     - Container slot + `Shift + Left Click` -> `WithdrawFromContainer`
+    - Item drag-and-drop (`Left Drag` between specific slots, panels, or outside UI): moves/swaps within `Bag` or `Container` (`MoveInventorySlot`, `MoveContainerSlot`), transfers/equips into specific slots or panels (`DepositToContainerSlot`, `WithdrawFromContainerSlot`, `UnequipToSlot`, `DepositEquippedToContainerSlot`, `EquipItem`, `EquipFromContainer`), or drops on ground when released outside UI from Equipment/Alforje (`DropItem`, `DropEquipped`). Uses `DragGhost` (`GlobalZIndex(100)`, `Pickable::IGNORE`), `SlotTarget` + `UiDropTarget` over `HoverMap`, and `WindowBaseBorder` / `SlotTarget` highlights.
+    - `BagViewToggleButton` (`Misto` / `Categorias`) in `BagWindow` toggles between the fixed-slot grid and grouped equipment-type sections.
+    - `SortBagButton` ("Ordenar") in `BagWindow` footer -> `SortInventory`.
   - **Thematic container contour**: `ContainerWindow` uses double-nested borders (`outer_border` + `inner_border`) and `ContainerKind` header icons/colors (`Chest`/`Stash` vs `LootBag`), auto-opening Alforje when `ContainerOpened` fires.
   - **Draggable windows (`Shift + Left Drag`)**:
     - `WindowDragHandle(PanelKind)` sits on the left flexible container inside `spawn_themed_window_header`, strictly separated from `ClosePanelButton(PanelKind)` (`X`).

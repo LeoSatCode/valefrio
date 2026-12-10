@@ -51,6 +51,16 @@ pub enum SimulationEvent {
         container_id: ContainerId,
         item: EquipmentItem,
     },
+    InventorySlotMoved {
+        from: usize,
+        to: usize,
+    },
+    ContainerSlotMoved {
+        container_id: ContainerId,
+        from: usize,
+        to: usize,
+    },
+    InventorySorted,
     EquipmentActionRejected {
         reason: EquipmentError,
     },

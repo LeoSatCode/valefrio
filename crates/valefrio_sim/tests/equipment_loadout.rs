@@ -181,3 +181,156 @@ fn equipment_changes_are_rejected_during_an_attack() {
         DEFAULT_INVENTORY_CAPACITY
     );
 }
+
+#[test]
+fn sorting_inventory_orders_items_by_equipment_type_and_level() {
+    let mut simulation = Simulation::new();
+    let sword = EquipmentItem::new(ItemInstanceId(10), ItemKind::GreatSword, 2);
+    let boots = EquipmentItem::new(ItemInstanceId(11), ItemKind::RustyBoots, 1);
+    let torso_low = EquipmentItem::new(ItemInstanceId(12), ItemKind::RustyTorso, 1);
+    let gloves = EquipmentItem::new(ItemInstanceId(13), ItemKind::RustyGloves, 3);
+    let torso_high = EquipmentItem::new(ItemInstanceId(14), ItemKind::RustyTorso, 4);
+    let pants = EquipmentItem::new(ItemInstanceId(15), ItemKind::OldPants, 2);
+
+    for item in [sword, boots, torso_low, gloves, torso_high, pants] {
+        simulation.player_mut().inventory.add(item).unwrap();
+    }
+
+    let events = simulation.tick(&[PlayerCommand::SortInventory]);
+    assert_eq!(events, vec![SimulationEvent::InventorySorted]);
+    assert_eq!(
+        simulation.player().inventory.items(),
+        vec![sword, torso_high, torso_low, gloves, pants, boots]
+    );
+
+    simulation.tick(&[PlayerCommand::Attack]);
+    let busy = simulation.tick(&[PlayerCommand::SortInventory]);
+    assert_eq!(
+        busy,
+        vec![SimulationEvent::EquipmentActionRejected {
+            reason: EquipmentError::PlayerBusy,
+        }]
+    );
+}
+
+#[test]
+fn moving_and_unequipping_to_specific_inventory_slots_preserves_positions() {
+    let mut simulation = Simulation::new();
+    let sword = simulation
+        .player()
+        .loadout
+        .equipped(EquipmentSlot::Weapon)
+        .unwrap();
+    let boots = simulation
+        .player()
+        .loadout
+        .equipped(EquipmentSlot::Feet)
+        .unwrap();
+
+    let unequip_boots = simulation.tick(&[PlayerCommand::UnequipToSlot {
+        slot: EquipmentSlot::Feet,
+        target_slot: 5,
+    }]);
+    assert_eq!(
+        unequip_boots,
+        vec![SimulationEvent::SlotUnequipped {
+            slot: EquipmentSlot::Feet,
+            item: boots,
+        }]
+    );
+    assert_eq!(simulation.player().inventory.get(0), None);
+    assert_eq!(simulation.player().inventory.get(5), Some(boots));
+
+    let move_to_empty = simulation.tick(&[PlayerCommand::MoveInventorySlot { from: 5, to: 11 }]);
+    assert_eq!(
+        move_to_empty,
+        vec![SimulationEvent::InventorySlotMoved { from: 5, to: 11 }]
+    );
+    assert_eq!(simulation.player().inventory.get(5), None);
+    assert_eq!(simulation.player().inventory.get(11), Some(boots));
+
+    simulation.tick(&[PlayerCommand::UnequipToSlot {
+        slot: EquipmentSlot::Weapon,
+        target_slot: 2,
+    }]);
+    assert_eq!(simulation.player().inventory.get(2), Some(sword));
+
+    let swap_slots = simulation.tick(&[PlayerCommand::MoveInventorySlot { from: 11, to: 2 }]);
+    assert_eq!(
+        swap_slots,
+        vec![SimulationEvent::InventorySlotMoved { from: 11, to: 2 }]
+    );
+    assert_eq!(simulation.player().inventory.get(2), Some(boots));
+    assert_eq!(simulation.player().inventory.get(11), Some(sword));
+
+    let upgrade_sword = EquipmentItem::new(ItemInstanceId(901), ItemKind::GreatSword, 4);
+    simulation
+        .player_mut()
+        .inventory
+        .place_at(7, upgrade_sword)
+        .unwrap();
+    simulation.tick(&[PlayerCommand::EquipItem {
+        item_id: upgrade_sword.id,
+    }]);
+    assert_eq!(
+        simulation.player().loadout.equipped(EquipmentSlot::Weapon),
+        Some(upgrade_sword)
+    );
+
+    let swap_equipped_with_slot = simulation.tick(&[PlayerCommand::UnequipToSlot {
+        slot: EquipmentSlot::Weapon,
+        target_slot: 11,
+    }]);
+    assert_eq!(
+        swap_equipped_with_slot,
+        vec![SimulationEvent::ItemEquipped {
+            slot: EquipmentSlot::Weapon,
+            item: sword,
+            replaced: Some(upgrade_sword),
+        }]
+    );
+    assert_eq!(
+        simulation.player().loadout.equipped(EquipmentSlot::Weapon),
+        Some(sword)
+    );
+    assert_eq!(simulation.player().inventory.get(11), Some(upgrade_sword));
+
+    let incompatible_occupied = simulation.tick(&[PlayerCommand::UnequipToSlot {
+        slot: EquipmentSlot::Weapon,
+        target_slot: 2,
+    }]);
+    assert_eq!(
+        incompatible_occupied,
+        vec![SimulationEvent::EquipmentActionRejected {
+            reason: EquipmentError::SlotOccupied,
+        }]
+    );
+
+    let invalid_slot = simulation.tick(&[PlayerCommand::MoveInventorySlot {
+        from: 0,
+        to: DEFAULT_INVENTORY_CAPACITY,
+    }]);
+    assert_eq!(
+        invalid_slot,
+        vec![SimulationEvent::EquipmentActionRejected {
+            reason: EquipmentError::InvalidSlot,
+        }]
+    );
+
+    let empty_origin = simulation.tick(&[PlayerCommand::MoveInventorySlot { from: 0, to: 1 }]);
+    assert_eq!(
+        empty_origin,
+        vec![SimulationEvent::EquipmentActionRejected {
+            reason: EquipmentError::SlotEmpty,
+        }]
+    );
+
+    simulation.tick(&[PlayerCommand::Attack]);
+    let busy = simulation.tick(&[PlayerCommand::MoveInventorySlot { from: 2, to: 0 }]);
+    assert_eq!(
+        busy,
+        vec![SimulationEvent::EquipmentActionRejected {
+            reason: EquipmentError::PlayerBusy,
+        }]
+    );
+}

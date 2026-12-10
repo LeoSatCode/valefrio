@@ -18,6 +18,9 @@ pub enum PlayerCommand {
     DropItem {
         item_id: ItemInstanceId,
     },
+    DropEquipped {
+        slot: EquipmentSlot,
+    },
     PickupNearestItem,
     /// Tecla de interação: pega o item ou abre o contêiner mais próximo, o que estiver mais perto.
     Interact,
@@ -27,8 +30,45 @@ pub enum PlayerCommand {
         container_id: ContainerId,
         item_id: ItemInstanceId,
     },
+    DepositEquippedToContainer {
+        container_id: ContainerId,
+        slot: EquipmentSlot,
+    },
     WithdrawFromContainer {
         container_id: ContainerId,
         item_id: ItemInstanceId,
     },
+    EquipFromContainer {
+        container_id: ContainerId,
+        item_id: ItemInstanceId,
+    },
+    MoveInventorySlot {
+        from: usize,
+        to: usize,
+    },
+    MoveContainerSlot {
+        container_id: ContainerId,
+        from: usize,
+        to: usize,
+    },
+    DepositToContainerSlot {
+        container_id: ContainerId,
+        item_id: ItemInstanceId,
+        target_slot: usize,
+    },
+    WithdrawFromContainerSlot {
+        container_id: ContainerId,
+        item_id: ItemInstanceId,
+        target_slot: usize,
+    },
+    UnequipToSlot {
+        slot: EquipmentSlot,
+        target_slot: usize,
+    },
+    DepositEquippedToContainerSlot {
+        container_id: ContainerId,
+        slot: EquipmentSlot,
+        target_slot: usize,
+    },
+    SortInventory,
 }

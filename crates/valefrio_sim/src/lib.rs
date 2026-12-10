@@ -12,7 +12,7 @@ pub use container::{
 };
 pub use equipment::{
     DEFAULT_INVENTORY_CAPACITY, EquipmentError, EquipmentItem, EquipmentSlot, GroundItem,
-    Inventory, ItemInstanceId, ItemKind, Loadout,
+    Inventory, ItemCategory, ItemInstanceId, ItemKind, Loadout,
 };
 pub use event::SimulationEvent;
 pub use ground_vector::GroundVector;

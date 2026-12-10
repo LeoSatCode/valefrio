@@ -5,6 +5,30 @@ use crate::GroundVector;
 pub const DEFAULT_INVENTORY_CAPACITY: usize = 24;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ItemCategory {
+    Weapon,
+    Armor,
+}
+
+impl ItemCategory {
+    pub const ALL: [Self; 2] = [Self::Weapon, Self::Armor];
+
+    pub const fn index(self) -> usize {
+        match self {
+            Self::Weapon => 0,
+            Self::Armor => 1,
+        }
+    }
+
+    pub const fn display_name(self) -> &'static str {
+        match self {
+            Self::Weapon => "Armas",
+            Self::Armor => "Armaduras",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum EquipmentSlot {
     Head,
     Torso,
@@ -51,6 +75,15 @@ impl EquipmentSlot {
             Self::Weapon => "Arma",
         }
     }
+
+    pub const fn category(self) -> ItemCategory {
+        match self {
+            Self::Weapon => ItemCategory::Weapon,
+            Self::Head | Self::Torso | Self::Shoulders | Self::Hands | Self::Legs | Self::Feet => {
+                ItemCategory::Armor
+            }
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -73,6 +106,10 @@ impl ItemKind {
             Self::RustyBoots => EquipmentSlot::Feet,
             Self::GreatSword => EquipmentSlot::Weapon,
         }
+    }
+
+    pub const fn category(self) -> ItemCategory {
+        self.slot().category()
     }
 
     pub const fn display_name(self) -> &'static str {
@@ -105,6 +142,10 @@ impl EquipmentItem {
     pub const fn slot(self) -> EquipmentSlot {
         self.kind.slot()
     }
+
+    pub const fn category(self) -> ItemCategory {
+        self.kind.category()
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -124,6 +165,8 @@ pub enum EquipmentError {
     ContainerNotOpen,
     ContainerFull,
     ItemNotInContainer,
+    InvalidSlot,
+    SlotOccupied,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -170,8 +213,7 @@ impl Loadout {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Inventory {
-    capacity: usize,
-    items: Vec<EquipmentItem>,
+    slots: Vec<Option<EquipmentItem>>,
 }
 
 impl Default for Inventory {
@@ -183,37 +225,94 @@ impl Default for Inventory {
 impl Inventory {
     pub fn new(capacity: usize) -> Self {
         Self {
-            capacity,
-            items: Vec::with_capacity(capacity),
+            slots: vec![None; capacity],
         }
     }
 
     pub fn capacity(&self) -> usize {
-        self.capacity
+        self.slots.len()
     }
 
-    pub fn items(&self) -> &[EquipmentItem] {
-        &self.items
+    pub fn slots(&self) -> &[Option<EquipmentItem>] {
+        &self.slots
+    }
+
+    pub fn item_count(&self) -> usize {
+        self.slots.iter().filter(|slot| slot.is_some()).count()
+    }
+
+    pub fn items(&self) -> Vec<EquipmentItem> {
+        self.slots.iter().copied().flatten().collect()
     }
 
     pub fn is_full(&self) -> bool {
-        self.items.len() >= self.capacity
+        self.slots.iter().all(Option::is_some)
+    }
+
+    pub fn get(&self, index: usize) -> Option<EquipmentItem> {
+        self.slots.get(index).copied().flatten()
     }
 
     pub fn add(&mut self, item: EquipmentItem) -> Result<(), EquipmentError> {
-        if self.is_full() {
+        let Some(slot) = self.slots.iter_mut().find(|slot| slot.is_none()) else {
             return Err(EquipmentError::InventoryFull);
-        }
-        self.items.push(item);
+        };
+        *slot = Some(item);
         Ok(())
     }
 
     pub fn remove(&mut self, id: ItemInstanceId) -> Option<EquipmentItem> {
-        let position = self.items.iter().position(|item| item.id == id)?;
-        Some(self.items.swap_remove(position))
+        let index = self.find_slot(id)?;
+        self.slots[index].take()
     }
 
     pub fn find(&self, id: ItemInstanceId) -> Option<EquipmentItem> {
-        self.items.iter().copied().find(|item| item.id == id)
+        self.slots
+            .iter()
+            .copied()
+            .flatten()
+            .find(|item| item.id == id)
+    }
+
+    pub fn find_slot(&self, id: ItemInstanceId) -> Option<usize> {
+        self.slots
+            .iter()
+            .position(|slot| slot.is_some_and(|item| item.id == id))
+    }
+
+    pub fn place_at(
+        &mut self,
+        index: usize,
+        item: EquipmentItem,
+    ) -> Result<Option<EquipmentItem>, EquipmentError> {
+        let Some(slot) = self.slots.get_mut(index) else {
+            return Err(EquipmentError::InvalidSlot);
+        };
+        Ok(slot.replace(item))
+    }
+
+    pub fn swap_slots(&mut self, from: usize, to: usize) -> Result<(), EquipmentError> {
+        if from >= self.slots.len() || to >= self.slots.len() {
+            return Err(EquipmentError::InvalidSlot);
+        }
+        self.slots.swap(from, to);
+        Ok(())
+    }
+
+    pub fn sort_by_equipment_type(&mut self) {
+        let mut items = self.items();
+        items.sort_by_key(|item| {
+            (
+                item.category().index(),
+                item.slot().index(),
+                item.kind.display_name(),
+                std::cmp::Reverse(item.level),
+                item.id.0,
+            )
+        });
+        self.slots.fill(None);
+        for (slot, item) in self.slots.iter_mut().zip(items) {
+            *slot = Some(item);
+        }
     }
 }

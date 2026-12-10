@@ -168,3 +168,74 @@ fn drop_and_pickup_are_rejected_during_an_attack() {
     assert_eq!(simulation.player().inventory.items(), &[sword]);
     assert_eq!(simulation.ground_items().len(), 1);
 }
+
+#[test]
+fn dropping_equipped_item_unequips_to_ground_even_when_bag_is_full() {
+    let mut simulation = Simulation::new();
+    let sword = simulation
+        .player()
+        .loadout
+        .equipped(EquipmentSlot::Weapon)
+        .unwrap();
+    simulation.player_mut().inventory = Inventory::new(0);
+
+    let events = simulation.tick(&[PlayerCommand::DropEquipped {
+        slot: EquipmentSlot::Weapon,
+    }]);
+    let expected_position = GroundVector::new(0.0, DROP_DISTANCE);
+    assert_eq!(
+        events,
+        vec![
+            SimulationEvent::SlotUnequipped {
+                slot: EquipmentSlot::Weapon,
+                item: sword,
+            },
+            SimulationEvent::ItemDropped {
+                item: sword,
+                position: expected_position,
+            },
+        ]
+    );
+    assert!(
+        simulation
+            .player()
+            .loadout
+            .equipped(EquipmentSlot::Weapon)
+            .is_none()
+    );
+    assert_eq!(
+        simulation.ground_items(),
+        &[GroundItem {
+            item: sword,
+            position: expected_position,
+        }]
+    );
+
+    let empty_slot = simulation.tick(&[PlayerCommand::DropEquipped {
+        slot: EquipmentSlot::Head,
+    }]);
+    assert_eq!(
+        empty_slot,
+        vec![SimulationEvent::EquipmentActionRejected {
+            reason: EquipmentError::SlotEmpty,
+        }]
+    );
+
+    simulation.tick(&[PlayerCommand::Attack]);
+    let busy = simulation.tick(&[PlayerCommand::DropEquipped {
+        slot: EquipmentSlot::Torso,
+    }]);
+    assert_eq!(
+        busy,
+        vec![SimulationEvent::EquipmentActionRejected {
+            reason: EquipmentError::PlayerBusy,
+        }]
+    );
+    assert!(
+        simulation
+            .player()
+            .loadout
+            .equipped(EquipmentSlot::Torso)
+            .is_some()
+    );
+}

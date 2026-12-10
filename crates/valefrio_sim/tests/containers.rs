@@ -253,3 +253,380 @@ fn walking_out_of_range_closes_open_container() {
     assert!(closed);
     assert!(simulation.open_container_id().is_none());
 }
+
+#[test]
+fn depositing_equipped_item_moves_directly_to_container_even_when_bag_is_full() {
+    let mut simulation = Simulation::new();
+    let mut chest = Container::new(
+        ContainerId(60),
+        ContainerKind::Chest,
+        GroundVector::new(0.4, 0.0),
+    );
+    chest.inventory = Inventory::new(1);
+    simulation.spawn_container(chest);
+    simulation.player_mut().inventory = Inventory::new(0);
+
+    let sword = simulation
+        .player()
+        .loadout
+        .equipped(EquipmentSlot::Weapon)
+        .unwrap();
+
+    let not_open = simulation.tick(&[PlayerCommand::DepositEquippedToContainer {
+        container_id: ContainerId(60),
+        slot: EquipmentSlot::Weapon,
+    }]);
+    assert_eq!(
+        not_open,
+        vec![SimulationEvent::EquipmentActionRejected {
+            reason: EquipmentError::ContainerNotOpen,
+        }]
+    );
+
+    simulation.tick(&[PlayerCommand::OpenNearestContainer]);
+
+    let empty_slot = simulation.tick(&[PlayerCommand::DepositEquippedToContainer {
+        container_id: ContainerId(60),
+        slot: EquipmentSlot::Head,
+    }]);
+    assert_eq!(
+        empty_slot,
+        vec![SimulationEvent::EquipmentActionRejected {
+            reason: EquipmentError::SlotEmpty,
+        }]
+    );
+
+    let deposited = simulation.tick(&[PlayerCommand::DepositEquippedToContainer {
+        container_id: ContainerId(60),
+        slot: EquipmentSlot::Weapon,
+    }]);
+    assert_eq!(
+        deposited,
+        vec![
+            SimulationEvent::SlotUnequipped {
+                slot: EquipmentSlot::Weapon,
+                item: sword,
+            },
+            SimulationEvent::ItemDeposited {
+                container_id: ContainerId(60),
+                item: sword,
+            },
+        ]
+    );
+    assert!(
+        simulation
+            .player()
+            .loadout
+            .equipped(EquipmentSlot::Weapon)
+            .is_none()
+    );
+    assert_eq!(
+        simulation
+            .container(ContainerId(60))
+            .unwrap()
+            .inventory
+            .items(),
+        &[sword]
+    );
+
+    let full_container = simulation.tick(&[PlayerCommand::DepositEquippedToContainer {
+        container_id: ContainerId(60),
+        slot: EquipmentSlot::Torso,
+    }]);
+    assert_eq!(
+        full_container,
+        vec![SimulationEvent::EquipmentActionRejected {
+            reason: EquipmentError::ContainerFull,
+        }]
+    );
+    assert!(
+        simulation
+            .player()
+            .loadout
+            .equipped(EquipmentSlot::Torso)
+            .is_some()
+    );
+
+    simulation.tick(&[PlayerCommand::Attack]);
+    let busy = simulation.tick(&[PlayerCommand::DepositEquippedToContainer {
+        container_id: ContainerId(60),
+        slot: EquipmentSlot::Torso,
+    }]);
+    assert_eq!(
+        busy,
+        vec![SimulationEvent::EquipmentActionRejected {
+            reason: EquipmentError::PlayerBusy,
+        }]
+    );
+}
+
+#[test]
+fn equipping_from_container_swaps_with_full_container_and_validates_state() {
+    let mut simulation = Simulation::new();
+    let mut chest = Container::new(
+        ContainerId(70),
+        ContainerKind::Chest,
+        GroundVector::new(0.4, 0.0),
+    );
+    chest.inventory = Inventory::new(1);
+    let upgrade_sword = EquipmentItem::new(ItemInstanceId(800), ItemKind::GreatSword, 5);
+    chest.inventory.add(upgrade_sword).unwrap();
+    simulation.spawn_container(chest);
+
+    let starter_sword = simulation
+        .player()
+        .loadout
+        .equipped(EquipmentSlot::Weapon)
+        .unwrap();
+
+    let not_open = simulation.tick(&[PlayerCommand::EquipFromContainer {
+        container_id: ContainerId(70),
+        item_id: upgrade_sword.id,
+    }]);
+    assert_eq!(
+        not_open,
+        vec![SimulationEvent::EquipmentActionRejected {
+            reason: EquipmentError::ContainerNotOpen,
+        }]
+    );
+
+    simulation.tick(&[PlayerCommand::OpenNearestContainer]);
+
+    let missing = simulation.tick(&[PlayerCommand::EquipFromContainer {
+        container_id: ContainerId(70),
+        item_id: ItemInstanceId(999),
+    }]);
+    assert_eq!(
+        missing,
+        vec![SimulationEvent::EquipmentActionRejected {
+            reason: EquipmentError::ItemNotInContainer,
+        }]
+    );
+
+    let equipped = simulation.tick(&[PlayerCommand::EquipFromContainer {
+        container_id: ContainerId(70),
+        item_id: upgrade_sword.id,
+    }]);
+    assert_eq!(
+        equipped,
+        vec![SimulationEvent::ItemEquipped {
+            slot: EquipmentSlot::Weapon,
+            item: upgrade_sword,
+            replaced: Some(starter_sword),
+        }]
+    );
+    assert_eq!(
+        simulation.player().loadout.equipped(EquipmentSlot::Weapon),
+        Some(upgrade_sword)
+    );
+    assert_eq!(
+        simulation
+            .container(ContainerId(70))
+            .unwrap()
+            .inventory
+            .items(),
+        &[starter_sword]
+    );
+
+    simulation.tick(&[PlayerCommand::Attack]);
+    let busy = simulation.tick(&[PlayerCommand::EquipFromContainer {
+        container_id: ContainerId(70),
+        item_id: starter_sword.id,
+    }]);
+    assert_eq!(
+        busy,
+        vec![SimulationEvent::EquipmentActionRejected {
+            reason: EquipmentError::PlayerBusy,
+        }]
+    );
+    assert_eq!(
+        simulation.player().loadout.equipped(EquipmentSlot::Weapon),
+        Some(upgrade_sword)
+    );
+}
+
+#[test]
+fn moving_and_transferring_items_by_specific_slot_preserves_positions_and_swaps() {
+    let mut simulation = Simulation::new();
+    let mut chest = Container::new(
+        ContainerId(80),
+        ContainerKind::Chest,
+        GroundVector::new(0.4, 0.0),
+    );
+    chest.inventory = Inventory::new(4);
+    let chest_sword = EquipmentItem::new(ItemInstanceId(810), ItemKind::GreatSword, 3);
+    chest.inventory.place_at(2, chest_sword).unwrap();
+    simulation.spawn_container(chest);
+
+    simulation.player_mut().inventory = Inventory::new(4);
+    let bag_boots = EquipmentItem::new(ItemInstanceId(811), ItemKind::RustyBoots, 2);
+    simulation
+        .player_mut()
+        .inventory
+        .place_at(3, bag_boots)
+        .unwrap();
+
+    simulation.tick(&[PlayerCommand::OpenNearestContainer]);
+
+    let moved_inside_chest = simulation.tick(&[PlayerCommand::MoveContainerSlot {
+        container_id: ContainerId(80),
+        from: 2,
+        to: 0,
+    }]);
+    assert_eq!(
+        moved_inside_chest,
+        vec![SimulationEvent::ContainerSlotMoved {
+            container_id: ContainerId(80),
+            from: 2,
+            to: 0,
+        }]
+    );
+    assert_eq!(
+        simulation
+            .container(ContainerId(80))
+            .unwrap()
+            .inventory
+            .get(0),
+        Some(chest_sword)
+    );
+    assert_eq!(
+        simulation
+            .container(ContainerId(80))
+            .unwrap()
+            .inventory
+            .get(2),
+        None
+    );
+
+    let deposit_swap = simulation.tick(&[PlayerCommand::DepositToContainerSlot {
+        container_id: ContainerId(80),
+        item_id: bag_boots.id,
+        target_slot: 0,
+    }]);
+    assert_eq!(
+        deposit_swap,
+        vec![
+            SimulationEvent::ItemDeposited {
+                container_id: ContainerId(80),
+                item: bag_boots,
+            },
+            SimulationEvent::ItemWithdrawn {
+                container_id: ContainerId(80),
+                item: chest_sword,
+            },
+        ]
+    );
+    assert_eq!(
+        simulation
+            .container(ContainerId(80))
+            .unwrap()
+            .inventory
+            .get(0),
+        Some(bag_boots)
+    );
+    assert_eq!(simulation.player().inventory.get(3), Some(chest_sword));
+
+    let withdraw_to_empty = simulation.tick(&[PlayerCommand::WithdrawFromContainerSlot {
+        container_id: ContainerId(80),
+        item_id: bag_boots.id,
+        target_slot: 1,
+    }]);
+    assert_eq!(
+        withdraw_to_empty,
+        vec![SimulationEvent::ItemWithdrawn {
+            container_id: ContainerId(80),
+            item: bag_boots,
+        }]
+    );
+    assert_eq!(simulation.player().inventory.get(1), Some(bag_boots));
+    assert_eq!(
+        simulation
+            .container(ContainerId(80))
+            .unwrap()
+            .inventory
+            .get(0),
+        None
+    );
+
+    let starter_torso = simulation
+        .player()
+        .loadout
+        .equipped(EquipmentSlot::Torso)
+        .unwrap();
+    let deposit_equipped = simulation.tick(&[PlayerCommand::DepositEquippedToContainerSlot {
+        container_id: ContainerId(80),
+        slot: EquipmentSlot::Torso,
+        target_slot: 3,
+    }]);
+    assert_eq!(
+        deposit_equipped,
+        vec![
+            SimulationEvent::SlotUnequipped {
+                slot: EquipmentSlot::Torso,
+                item: starter_torso,
+            },
+            SimulationEvent::ItemDeposited {
+                container_id: ContainerId(80),
+                item: starter_torso,
+            },
+        ]
+    );
+    assert_eq!(
+        simulation
+            .container(ContainerId(80))
+            .unwrap()
+            .inventory
+            .get(3),
+        Some(starter_torso)
+    );
+
+    let upgrade_torso = EquipmentItem::new(ItemInstanceId(812), ItemKind::RustyTorso, 5);
+    simulation.tick(&[PlayerCommand::DepositToContainerSlot {
+        container_id: ContainerId(80),
+        item_id: chest_sword.id,
+        target_slot: 2,
+    }]);
+    simulation
+        .player_mut()
+        .inventory
+        .place_at(0, upgrade_torso)
+        .unwrap();
+    simulation.tick(&[PlayerCommand::EquipItem {
+        item_id: upgrade_torso.id,
+    }]);
+
+    let swap_equipped_with_container =
+        simulation.tick(&[PlayerCommand::DepositEquippedToContainerSlot {
+            container_id: ContainerId(80),
+            slot: EquipmentSlot::Torso,
+            target_slot: 3,
+        }]);
+    assert_eq!(
+        swap_equipped_with_container,
+        vec![SimulationEvent::ItemEquipped {
+            slot: EquipmentSlot::Torso,
+            item: starter_torso,
+            replaced: Some(upgrade_torso),
+        }]
+    );
+    assert_eq!(
+        simulation
+            .container(ContainerId(80))
+            .unwrap()
+            .inventory
+            .get(3),
+        Some(upgrade_torso)
+    );
+
+    let incompatible_slot = simulation.tick(&[PlayerCommand::DepositEquippedToContainerSlot {
+        container_id: ContainerId(80),
+        slot: EquipmentSlot::Torso,
+        target_slot: 2,
+    }]);
+    assert_eq!(
+        incompatible_slot,
+        vec![SimulationEvent::EquipmentActionRejected {
+            reason: EquipmentError::SlotOccupied,
+        }]
+    );
+}
