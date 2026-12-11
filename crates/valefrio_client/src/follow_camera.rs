@@ -4,7 +4,6 @@ use bevy::prelude::*;
 use crate::arena::PlayerAvatar;
 
 const CAMERA_OFFSET: Vec3 = Vec3::new(0.0, 5.5, 4.5);
-/// A câmera mira o peito do herói, não os pés.
 const FOCUS_HEIGHT: f32 = 0.9;
 const FOLLOW_SMOOTHING: f32 = 6.0;
 const FOG_COLOR: Color = Color::srgb(0.01, 0.01, 0.015);

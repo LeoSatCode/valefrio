@@ -25,7 +25,7 @@ Este projeto **não é mais** o protótipo em TypeScript/Three.js. Ele foi refei
   - `cargo test --workspace`
 - Toda mecânica nova da simulação ganha teste em `crates/valefrio_sim/tests/`.
 - Para ver o jogo, use o modo de captura descrito no `AGENTS.md` (`VALEFRIO_CAPTURE_DIR`) e **olhe os prints**. Compilar não prova que funciona.
-- Siga o estilo do código existente: nomes descritivos em inglês no código, constantes no topo do arquivo, um plugin por arquivo, comentários só quando explicam o porquê.
+- Siga o estilo do código existente: nomes descritivos em inglês no código, constantes no topo do arquivo, um plugin por arquivo e **nenhum comentário** no código. Em caso de divergência, o `AGENTS.md` prevalece.
 - Escreva com o usuário em português do Brasil.
 - Se a tarefa conflitar com estas regras ou com o `AGENTS.md`, **pare e pergunte** em vez de improvisar.
 - Se algo importante mudar (decisão de design, comando novo, armadilha da Bevy), atualize o `AGENTS.md`.

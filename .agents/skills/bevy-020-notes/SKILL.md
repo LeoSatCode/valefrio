@@ -36,8 +36,16 @@ Toolchain: Rust 1.100, Bevy 0.20.1 (`default-features = false`; features are lis
 - **`just_pressed` in `FixedUpdate` is unreliable:** the fixed step may run zero or several times per frame. Buffer presses in an `Update` system and consume them in `SimulationSet::GatherCommands` (see `AttackRequest` in `player_input.rs`).
 - **Tooling:** the bash heredoc breaks on Rust lifetimes such as `'w`. Write edit scripts to the scratchpad first, then run them.
 
+## Facts the code no longer explains
+The code has no comments, so the non-obvious reasons live here:
+- **Hero scale:** the hero model is about 3.9 units tall in Blender and must be about 1.8 m in the game, hence the scale constant in `hero.rs`.
+- **Torch light:** it is attached to the hero and carries `NotShadowCaster`; if the hero cast its shadow, it would cover the whole room.
+- **Follow camera:** it aims at the hero's chest, not the feet.
+- **Attack length:** 110 ticks match the `attack` animation (55 frames at 30 fps). No cancel is the cadenced-combat commitment.
+- **Sword in `GreatSword.fbx`:** tip at z=-0.1, guard at z~2.25, pommel at z~3.1; the grip sits between 2.3 and 3.0 (used by `tools/build_hero.py` to place it in the hand).
+
 ## Project conventions (non-negotiable)
-- Clean Code, self-documenting **English** identifiers, K&R braces, one Bevy plugin per concern. Comments (pt-BR is fine) only to explain *why*, never to restate the code.
+- Clean Code, self-documenting **English** identifiers, K&R braces, one Bevy plugin per concern. **No comments** in the code: names carry the meaning. `AGENTS.md` wins on any conflict.
 - **The simulation is authoritative.** Game rules live in `crates/valefrio_sim`, which does not depend on Bevy. The client sends `PlayerCommand`s in `SimulationSet::GatherCommands` and reacts to `SimulationOutput` messages. See the `add-mechanic` skill.
 - Zero warnings from `cargo build` and `cargo clippy`; every rule has a test in `crates/valefrio_sim/tests/`.
 - Phased delivery: wait for the user's OK between phases. Commit or push only when asked (see `git-and-release`).

@@ -24,7 +24,6 @@ CLIPS = [
     ("attack", "Great Sword Slash.fbx"),
 ]
 
-# Espada no arquivo: ponta em z=-0.1, guarda em z~2.25, pomo em z~3.1. O cabo fica entre 2.3 e 3.0.
 SWORD_GRIP_Z = 2.55
 RIGHT_HAND = "mixamorig:RightHand"
 LEFT_HAND = "mixamorig:LeftHand"

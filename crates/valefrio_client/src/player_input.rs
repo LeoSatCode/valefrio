@@ -24,14 +24,12 @@ impl Plugin for PlayerInputPlugin {
     }
 }
 
-/// Guarda o clique entre frames: `just_pressed` vive no `Update`, e o `FixedUpdate` pode não rodar naquele frame.
 #[derive(Resource, Default)]
 struct AttackRequest(bool);
 
 #[derive(Resource, Default)]
 struct InteractRequest(bool);
 
-/// O clique que abre um painel pelos botões do HUD não pode virar golpe.
 #[derive(SystemParam)]
 struct UiPointer<'w, 's> {
     hover_map: Res<'w, HoverMap>,

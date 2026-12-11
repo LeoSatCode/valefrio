@@ -1,6 +1,3 @@
-//! Visual do herói: o GLB com armadura e espada, e a animação que acompanha o movimento.
-//! A posição vem da simulação (ver `arena::apply_player_moves`); aqui só se escolhe a pose.
-
 use std::time::Duration;
 
 use bevy::gltf::Gltf;
@@ -13,7 +10,6 @@ use valefrio_sim::{EquipmentSlot, Loadout, SimulationEvent};
 use crate::simulation_bridge::{SimulationOutput, SimulationWorld};
 
 const HERO_MODEL: &str = "models/hero.glb";
-/// O modelo tem ~3,9 unidades de altura no Blender; o herói deve ter ~1,8 m.
 const HERO_SCALE: f32 = 0.46;
 const POSE_BLEND: Duration = Duration::from_millis(180);
 
@@ -55,7 +51,6 @@ impl HeroPose {
     }
 }
 
-/// Fica no modelo do herói. `wanted` é escrito por quem sabe se ele está andando.
 #[derive(Component)]
 pub struct HeroModel {
     pub wanted: HeroPose,
@@ -81,7 +76,6 @@ fn load_hero_assets(mut commands: Commands, asset_server: Res<AssetServer>) {
     });
 }
 
-/// Filho visual do jogador: o GLB escalado, que liga a animação quando a cena termina de carregar.
 pub fn hero_model_bundle(assets: &AssetServer) -> impl Bundle {
     (
         Name::new("HeroModel"),
@@ -117,7 +111,6 @@ pub fn prepare_hero_rig(
             hero.rig = Some(descendant);
         }
         if meshes.contains(descendant) {
-            // A tocha fica colada no herói: se ele projetasse sombra, cobriria a sala inteira.
             commands.entity(descendant).insert(NotShadowCaster);
         }
         if let Ok(name) = names.get(descendant)
