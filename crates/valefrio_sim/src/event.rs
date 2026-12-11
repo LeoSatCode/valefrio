@@ -46,6 +46,12 @@ pub enum SimulationEvent {
     ContainerClosed {
         container_id: ContainerId,
     },
+    ContainerUnlocked {
+        container_id: ContainerId,
+    },
+    ContainerOpening {
+        container_id: ContainerId,
+    },
     ItemDeposited {
         container_id: ContainerId,
         item: EquipmentItem,

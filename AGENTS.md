@@ -35,7 +35,7 @@ Equipamento ao morrer, recurso do combate (fôlego ou recarga), doenças, visão
     - `arena.rs`: sala de teste, personagem e tocha; aplica os eventos ao que aparece na tela;
     - `hero.rs`: modelo do herói (`hero.glb`), troca de poses (`idle`, `run`, `attack`) e visibilidade das peças equipadas;
     - `ground_items.rs`: modelos 3D estáticos dos itens no chão (`assets/models/items/*.glb`) e aviso contextual `[F]` no HUD;
-    - `containers.rs`: modelos 3D placeholder para baús e sacolas de saque na sala de teste;
+    - `containers.rs`: baú com o modelo do Matheus (`assets/models/containers/chest.glb`), animação e som da tranca caindo e da tampa abrindo e fechando (sons em `assets/audio/containers/`, do RPG Audio de Kenney, CC0, creditado em `CREDITS.md`); sacola de saque ainda placeholder;
     - `equipment_icons.rs`: ícones pixel-art 24×24 dos espaços, itens e contêineres;
     - `inventory_ui.rs`: janelas de Equipamento, Alforje e Baú/Sacola, transferência com `Shift + clique` e reposicionamento com `Shift + arrastar`;
     - `follow_camera.rs`: câmera de cima que segue o personagem, com neblina.
@@ -72,7 +72,7 @@ cargo dev
 ```
 - `cargo dev` abre o cliente com linkagem dinâmica. Rodar `target/debug/valefrio.exe` direto falha por falta de DLL.
 - **Controles do protótipo:** WASD ou setas, ou o analógico esquerdo do gamepad, andam por padrão (`Gait::Walk`, 1,6 m/s). `Shift`, ou o analógico empurrado até o fim, corre (`Gait::Run`, 3,2 m/s). Ataque: J, clique esquerdo ou o botão Oeste do gamepad (X no Xbox, quadrado no PlayStation). O golpe dura 110 ticks e não pode ser cancelado. Equipamento/Alforje: `E`, `I`/`B` ou `Tab` (clique direito equipa quando Equipamento está aberto ou transfere entre Alforje e Baú/Sacola quando fechado; `Shift + clique direito` larga no chão; `Shift + clique esquerdo` transfere entre Alforje e Baú/Sacola; arrastar e soltar com o botão esquerdo move entre espaços ou painéis, e soltar fora das janelas larga no chão; `Shift + arrastar` na barra de título move os quadros pela tela). Pegar item do chão ou abrir Baú/Sacola: `F` ou botão Sul do gamepad (A/Cruz).
-- **Modo de captura:** com `VALEFRIO_CAPTURE_DIR` apontando para uma pasta, o cliente tira `start.png`, anda sozinho por 2 segundos (tirando `moved.png` no meio), para, tira `stopped.png`, ataca, tira `attack.png` e fecha. **Sempre olhe os prints** antes de dizer que algo funciona.
+- **Modo de captura:** com `VALEFRIO_CAPTURE_DIR` apontando para uma pasta, o cliente tira `start.png`, anda sozinho por 2 segundos (tirando `moved.png` no meio), para, tira `stopped.png`, ataca, tira `attack.png`, corre até o baú, aperta `F`, tira `chest_shake.png`, `chest_lock_fall.png` e `chest_open.png` e fecha. **Sempre olhe os prints** antes de dizer que algo funciona.
 - **Herói (arte):** as fontes ficam em `assets/characters` (corpo e animações do Mixamo), `assets/equippments/StarterArmor` e `assets/weapons`. Todas usam o mesmo esqueleto Mixamo, de 28 ossos. `tools/build_hero.py` junta tudo em `assets/models/hero.glb`:
   - corrige vértices sem peso, aplica sombreamento chapado e materiais foscos;
   - prende a espada no osso da mão direita, alinhada pelas duas mãos da pose parada;
@@ -86,6 +86,10 @@ cargo dev
 
   Rode da raiz:
   `"C:\Program Files\Blender Foundation\Blender 5.2\blender.exe" -b --factory-startup --python tools/build_items.py -- assets/models/items screenshots/items`
+- **Baú (arte):** a fonte fica em `assets/containers/chest/` (`chest.fbx` e `textures/`), e o `.blend` em `Models/chest/`. `tools/build_containers.py` gera `assets/models/containers/chest.glb` com as peças `chest_body`, `chest_lid` (pivô na dobradiça) e `chest_lock` (pivô no centro), que o cliente anima pelo nome.
+
+  Rode da raiz, sempre com caminho absoluto para as prévias:
+  `"C:\Program Files\Blender Foundation\Blender 5.2\blender.exe" -b --factory-startup --python tools/build_containers.py -- assets/models/containers C:/Users/leona/Documents/Valefrio/screenshots/containers`
 - O Blender fica em `C:\Program Files\Blender Foundation\Blender 5.2\blender.exe`. Rode sempre com `-b --factory-startup --python <arquivo>`.
 - Feche o cliente antes de recompilar: o Windows trava o executável enquanto ele roda.
 
@@ -105,4 +109,4 @@ cargo dev
 ## 8. Próximo passo: protótipo de combate
 Uma sala, o personagem, um tipo de inimigo com ataque avisado e uma tocha como única luz. Sem vila, sem loot, sem menus. Ele responde se o motor aguenta e se o combate é divertido.
 
-**Estado atual:** a simulação e o cliente já contam com movimento, golpe cadenciado com a espada grande (110 ticks sem cancelamento, recusado com `AttackRejected` quando não há arma equipada), virada suave do herói no cliente, andar por padrão e correr no `Shift` com poses com e sem arma (`idle`, `walk`, `run`, `unarmed_idle`, `unarmed_walk`, `unarmed_run`), equipamento visual nas peças da `StarterArmor` + `GreatSword`, Alforje (`Inventory` de espaços fixos com alternância entre `Misto` e `Categorias` por `ItemCategory` e ordenação), drag-and-drop por espaço específico, itens 3D reais largados/recolhidos no chão, sistema genérico de contêineres/stash (`Baú` e `Sacola de Saque` com modelos placeholder na sala, clique direito contextual e transferência via `Shift + clique esquerdo`), ícones de cabeçalho e legenda de atalhos em linha única com tecla `SHIFT`, além de quadros de UI móveis com `Shift + arrastar`. Ainda não existem inimigos, dano, colisão nem pathfinding.
+**Estado atual:** a simulação e o cliente já contam com movimento, golpe cadenciado com a espada grande (110 ticks sem cancelamento, recusado com `AttackRejected` quando não há arma equipada), virada suave do herói no cliente, andar por padrão e correr no `Shift` com poses com e sem arma (`idle`, `walk`, `run`, `unarmed_idle`, `unarmed_walk`, `unarmed_run`), equipamento visual nas peças da `StarterArmor` + `GreatSword`, Alforje (`Inventory` de espaços fixos com alternância entre `Misto` e `Categorias` por `ItemCategory` e ordenação), drag-and-drop por espaço específico, itens 3D reais largados/recolhidos no chão, sistema genérico de contêineres/stash (`Baú` com tranca: na primeira abertura a tranca cai em `CONTAINER_UNLOCK_TICKS` e a tampa abre em `CHEST_LID_OPEN_TICKS`, com o jogador parado e a janela abrindo só no fim; `Sacola de Saque` ainda placeholder, clique direito contextual e transferência via `Shift + clique esquerdo`), ícones de cabeçalho e legenda de atalhos em linha única com tecla `SHIFT`, além de quadros de UI móveis com `Shift + arrastar`. Ainda não existem inimigos, dano, colisão nem pathfinding.

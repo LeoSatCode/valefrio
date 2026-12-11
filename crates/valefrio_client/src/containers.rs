@@ -1,14 +1,116 @@
-use bevy::prelude::*;
-use valefrio_sim::{Container, ContainerKind};
+use std::f32::consts::FRAC_PI_2;
 
-use crate::simulation_bridge::SimulationWorld;
+use bevy::audio::Volume;
+use bevy::prelude::*;
+use bevy::world_serialization::WorldInstanceReady;
+use valefrio_sim::{
+    CHEST_LID_OPEN_TICKS, CONTAINER_UNLOCK_TICKS, Container, ContainerId, ContainerKind,
+    SimulationEvent, TICK_SECONDS,
+};
+
+use crate::simulation_bridge::{SimulationOutput, SimulationWorld};
+
+const CHEST_MODEL: &str = "models/containers/chest.glb";
+const CHEST_LID_NODE: &str = "chest_lid";
+const CHEST_LOCK_NODE: &str = "chest_lock";
+const LID_OPEN_ANGLE: f32 = -1.85;
+const LID_CLOSE_SECONDS: f32 = 0.35;
+const LOCK_SHAKE_SHARE: f32 = 0.6;
+const LOCK_SHAKE_ANGLE: f32 = 0.28;
+const LOCK_SHAKE_FREQUENCY: f32 = 38.0;
+const LOCK_FALL_FORWARD: f32 = 0.22;
+const LOCK_FALL_SIDEWAYS: f32 = 0.08;
+const LOCK_RESTING_HEIGHT: f32 = 0.03;
+const CHEST_GROUND_LIFT: f32 = 0.04;
+const LOCK_RATTLE_SOUND: &str = "audio/containers/chest_lock_rattle.ogg";
+const LOCK_DROP_SOUND: &str = "audio/containers/chest_lock_drop.ogg";
+const LID_OPEN_SOUND: &str = "audio/containers/chest_lid_open.ogg";
+const LID_CLOSE_SOUND: &str = "audio/containers/chest_lid_close.ogg";
+const CHEST_SOUND_VOLUME: f32 = 0.8;
+const LOCK_RESTING_SPIN: f32 = 0.6;
 
 pub struct ContainersPlugin;
 
 impl Plugin for ContainersPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, spawn_container_placeholders);
+        app.add_systems(Startup, (load_chest_sounds, spawn_container_placeholders))
+            .add_systems(Update, (start_chest_animations, animate_chests).chain());
     }
+}
+
+#[derive(Resource)]
+struct ChestSounds {
+    lock_rattle: Handle<AudioSource>,
+    lock_drop: Handle<AudioSource>,
+    lid_open: Handle<AudioSource>,
+    lid_close: Handle<AudioSource>,
+}
+
+impl ChestSounds {
+    fn play(&self, commands: &mut Commands, sound: &Handle<AudioSource>) {
+        commands.spawn((
+            AudioPlayer::new(sound.clone()),
+            PlaybackSettings::DESPAWN.with_volume(Volume::Linear(CHEST_SOUND_VOLUME)),
+        ));
+    }
+}
+
+fn load_chest_sounds(mut commands: Commands, asset_server: Res<AssetServer>) {
+    commands.insert_resource(ChestSounds {
+        lock_rattle: asset_server.load(LOCK_RATTLE_SOUND),
+        lock_drop: asset_server.load(LOCK_DROP_SOUND),
+        lid_open: asset_server.load(LID_OPEN_SOUND),
+        lid_close: asset_server.load(LID_CLOSE_SOUND),
+    });
+}
+
+#[derive(Component)]
+struct ChestVisual {
+    container_id: ContainerId,
+    lid: Option<Entity>,
+    lock: Option<Entity>,
+    lock_rest: Transform,
+    lid_rest: Quat,
+    lid_motion: Motion,
+    lock_motion: LockMotion,
+    locked_at_spawn: bool,
+}
+
+#[derive(Clone, Copy)]
+struct Motion {
+    from: f32,
+    to: f32,
+    elapsed: f32,
+    duration: f32,
+}
+
+impl Motion {
+    const CLOSED: Motion = Motion {
+        from: 0.0,
+        to: 0.0,
+        elapsed: 0.0,
+        duration: 1.0,
+    };
+
+    fn current(&self) -> f32 {
+        let progress = (self.elapsed / self.duration).clamp(0.0, 1.0);
+        let eased = progress * progress * (3.0 - 2.0 * progress);
+        self.from + (self.to - self.from) * eased
+    }
+
+    fn retarget(&mut self, to: f32, duration: f32) {
+        self.from = self.current();
+        self.to = to;
+        self.elapsed = 0.0;
+        self.duration = duration;
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum LockMotion {
+    Hanging,
+    Dropping { elapsed: f32 },
+    Fallen,
 }
 
 struct ContainerMaterials {
@@ -21,6 +123,7 @@ struct ContainerMaterials {
 fn spawn_container_placeholders(
     mut commands: Commands,
     simulation: Res<SimulationWorld>,
+    asset_server: Res<AssetServer>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
@@ -48,17 +151,28 @@ fn spawn_container_placeholders(
     };
 
     for container in simulation.0.containers() {
-        spawn_container_mesh(&mut commands, &mut meshes, &palette, container);
+        spawn_container_mesh(
+            &mut commands,
+            &asset_server,
+            &mut meshes,
+            &palette,
+            container,
+        );
     }
 }
 
 fn spawn_container_mesh(
     commands: &mut Commands,
+    asset_server: &AssetServer,
     meshes: &mut Assets<Mesh>,
     palette: &ContainerMaterials,
     container: &Container,
 ) {
-    let position = Vec3::new(container.position.x, 0.0, container.position.z);
+    let lift = match container.kind {
+        ContainerKind::Chest => CHEST_GROUND_LIFT,
+        ContainerKind::LootBag | ContainerKind::Stash => 0.0,
+    };
+    let position = Vec3::new(container.position.x, lift, container.position.z);
     let yaw = match container.kind {
         ContainerKind::Chest | ContainerKind::Stash => -0.45,
         ContainerKind::LootBag => 0.35,
@@ -72,7 +186,27 @@ fn spawn_container_mesh(
         .id();
 
     match container.kind {
-        ContainerKind::Chest | ContainerKind::Stash => {
+        ContainerKind::Chest => {
+            commands
+                .entity(root)
+                .insert((
+                    ChestVisual {
+                        container_id: container.id,
+                        lid: None,
+                        lock: None,
+                        lock_rest: Transform::IDENTITY,
+                        lid_rest: Quat::IDENTITY,
+                        lid_motion: Motion::CLOSED,
+                        lock_motion: LockMotion::Hanging,
+                        locked_at_spawn: container.locked,
+                    },
+                    WorldAssetRoot(
+                        asset_server.load(GltfAssetLabel::Scene(0).from_asset(CHEST_MODEL)),
+                    ),
+                ))
+                .observe(find_chest_parts);
+        }
+        ContainerKind::Stash => {
             spawn_chest_parts(commands, root, meshes, palette);
         }
         ContainerKind::LootBag => {
@@ -145,4 +279,159 @@ fn spawn_loot_bag_parts(
             Transform::from_xyz(0.0, 0.45, 0.0),
         ));
     });
+}
+
+fn find_chest_parts(
+    ready: On<WorldInstanceReady>,
+    mut chests: Query<&mut ChestVisual>,
+    children: Query<&Children>,
+    names: Query<&Name>,
+    mut transforms: Query<&mut Transform>,
+) {
+    let chest_entity = ready.event_target();
+    let Ok(mut chest) = chests.get_mut(chest_entity) else {
+        return;
+    };
+    for descendant in children.iter_descendants(chest_entity) {
+        let Ok(name) = names.get(descendant) else {
+            continue;
+        };
+        match name.as_str() {
+            CHEST_LID_NODE => chest.lid = Some(descendant),
+            CHEST_LOCK_NODE => chest.lock = Some(descendant),
+            _ => {}
+        }
+    }
+    if let Some(lid) = chest.lid
+        && let Ok(transform) = transforms.get(lid)
+    {
+        chest.lid_rest = transform.rotation;
+    }
+    if let Some(lock) = chest.lock
+        && let Ok(mut transform) = transforms.get_mut(lock)
+    {
+        chest.lock_rest = *transform;
+        if !chest.locked_at_spawn {
+            chest.lock_motion = LockMotion::Fallen;
+            *transform = fallen_lock_transform(&chest.lock_rest);
+        }
+    }
+}
+
+fn start_chest_animations(
+    mut commands: Commands,
+    sounds: Res<ChestSounds>,
+    mut outputs: MessageReader<SimulationOutput>,
+    mut chests: Query<&mut ChestVisual>,
+) {
+    for SimulationOutput(event) in outputs.read() {
+        let (container_id, change, sound): (
+            ContainerId,
+            fn(&mut ChestVisual),
+            &Handle<AudioSource>,
+        ) = match *event {
+            SimulationEvent::ContainerUnlocked { container_id } => {
+                (container_id, drop_lock, &sounds.lock_rattle)
+            }
+            SimulationEvent::ContainerOpening { container_id } => {
+                (container_id, open_lid, &sounds.lid_open)
+            }
+            SimulationEvent::ContainerClosed { container_id } => {
+                (container_id, close_lid, &sounds.lid_close)
+            }
+            _ => continue,
+        };
+        for mut chest in &mut chests {
+            if chest.container_id == container_id {
+                change(&mut chest);
+                sounds.play(&mut commands, sound);
+            }
+        }
+    }
+}
+
+fn drop_lock(chest: &mut ChestVisual) {
+    if chest.lock_motion == LockMotion::Hanging {
+        chest.lock_motion = LockMotion::Dropping { elapsed: 0.0 };
+    }
+}
+
+fn open_lid(chest: &mut ChestVisual) {
+    chest
+        .lid_motion
+        .retarget(LID_OPEN_ANGLE, CHEST_LID_OPEN_TICKS as f32 * TICK_SECONDS);
+}
+
+fn close_lid(chest: &mut ChestVisual) {
+    chest.lid_motion.retarget(0.0, LID_CLOSE_SECONDS);
+}
+
+fn animate_chests(
+    mut commands: Commands,
+    sounds: Res<ChestSounds>,
+    time: Res<Time>,
+    mut chests: Query<&mut ChestVisual>,
+    mut transforms: Query<&mut Transform>,
+) {
+    let delta = time.delta_secs();
+    for mut chest in &mut chests {
+        chest.lid_motion.elapsed += delta;
+        if let Some(lid) = chest.lid
+            && let Ok(mut transform) = transforms.get_mut(lid)
+        {
+            transform.rotation = chest.lid_rest * Quat::from_rotation_x(chest.lid_motion.current());
+        }
+        let LockMotion::Dropping { elapsed } = chest.lock_motion else {
+            continue;
+        };
+        let elapsed = elapsed + delta;
+        let unlock_seconds = CONTAINER_UNLOCK_TICKS as f32 * TICK_SECONDS;
+        chest.lock_motion = if elapsed >= unlock_seconds {
+            sounds.play(&mut commands, &sounds.lock_drop);
+            LockMotion::Fallen
+        } else {
+            LockMotion::Dropping { elapsed }
+        };
+        let Some(lock) = chest.lock else {
+            continue;
+        };
+        let Ok(mut transform) = transforms.get_mut(lock) else {
+            continue;
+        };
+        *transform = dropping_lock_transform(&chest.lock_rest, elapsed / unlock_seconds);
+    }
+}
+
+fn dropping_lock_transform(rest: &Transform, progress: f32) -> Transform {
+    if progress < LOCK_SHAKE_SHARE {
+        let shake = progress / LOCK_SHAKE_SHARE;
+        let swing = (shake * LOCK_SHAKE_FREQUENCY).sin() * LOCK_SHAKE_ANGLE * shake;
+        return Transform {
+            rotation: rest.rotation * Quat::from_rotation_z(swing),
+            ..*rest
+        };
+    }
+    let fall = ((progress - LOCK_SHAKE_SHARE) / (1.0 - LOCK_SHAKE_SHARE)).min(1.0);
+    let fallen = fallen_lock_transform(rest);
+    let mut translation = rest.translation.lerp(fallen.translation, fall);
+    translation.y = rest.translation.y + (fallen.translation.y - rest.translation.y) * fall * fall;
+    Transform {
+        translation,
+        rotation: rest.rotation.slerp(fallen.rotation, fall),
+        scale: rest.scale,
+    }
+}
+
+fn fallen_lock_transform(rest: &Transform) -> Transform {
+    Transform {
+        translation: Vec3::new(
+            rest.translation.x + LOCK_FALL_SIDEWAYS,
+            LOCK_RESTING_HEIGHT - CHEST_GROUND_LIFT,
+            rest.translation.z + LOCK_FALL_FORWARD,
+        ),
+        rotation: Quat::from_rotation_y(LOCK_RESTING_SPIN)
+            * Quat::from_rotation_x(-FRAC_PI_2)
+            * rest.rotation,
+        scale: rest.scale,
+    }
 }

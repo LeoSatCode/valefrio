@@ -1,9 +1,9 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    CONTAINER_INTERACT_RANGE, Container, ContainerId, ContainerKind, EquipmentError, EquipmentItem,
-    EquipmentSlot, GroundItem, GroundVector, Inventory, ItemInstanceId, ItemKind, Loadout,
-    PlayerCommand, SimulationEvent,
+    CONTAINER_INTERACT_RANGE, CONTAINER_UNLOCK_TICKS, Container, ContainerId, ContainerKind,
+    EquipmentError, EquipmentItem, EquipmentSlot, GroundItem, GroundVector, Inventory,
+    ItemInstanceId, ItemKind, Loadout, PlayerCommand, SimulationEvent,
 };
 
 pub const TICK_SECONDS: f32 = 1.0 / 60.0;
@@ -65,12 +65,20 @@ impl Default for PlayerState {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct ContainerOpening {
+    container_id: ContainerId,
+    unlock_ticks_left: u32,
+    lid_ticks_left: u32,
+}
+
 #[derive(Debug)]
 pub struct Simulation {
     player: PlayerState,
     ground_items: Vec<GroundItem>,
     containers: Vec<Container>,
     open_container: Option<ContainerId>,
+    opening: Option<ContainerOpening>,
 }
 
 impl Default for Simulation {
@@ -110,8 +118,9 @@ impl Default for Simulation {
         Self {
             player: PlayerState::default(),
             ground_items: Vec::new(),
-            containers: vec![chest, loot_bag],
+            containers: vec![chest.with_lock(), loot_bag],
             open_container: None,
+            opening: None,
         }
     }
 }
@@ -167,7 +176,14 @@ impl Simulation {
             .map(|index| &self.containers[index])
     }
 
+    pub fn is_opening_container(&self) -> bool {
+        self.opening.is_some()
+    }
+
     pub fn interaction_target(&self) -> Option<InteractionTarget> {
+        if self.opening.is_some() {
+            return None;
+        }
         let position = self.player.position;
         let item = self.nearest_ground_item_in_range();
         let container = self.nearest_container_in_range();
@@ -187,34 +203,13 @@ impl Simulation {
     pub fn tick(&mut self, commands: &[PlayerCommand]) -> Vec<SimulationEvent> {
         let mut events = Vec::new();
         let (direction, gait) = requested_movement(commands);
+        if self.opening.is_some() {
+            reject_busy_commands(commands, &mut events);
+            self.advance_opening(&mut events);
+            return events;
+        }
         if self.player.attack_ticks_left > 0 {
-            for command in commands {
-                if matches!(
-                    command,
-                    PlayerCommand::EquipItem { .. }
-                        | PlayerCommand::UnequipSlot { .. }
-                        | PlayerCommand::DropItem { .. }
-                        | PlayerCommand::DropEquipped { .. }
-                        | PlayerCommand::PickupNearestItem
-                        | PlayerCommand::Interact
-                        | PlayerCommand::OpenNearestContainer
-                        | PlayerCommand::DepositToContainer { .. }
-                        | PlayerCommand::DepositEquippedToContainer { .. }
-                        | PlayerCommand::WithdrawFromContainer { .. }
-                        | PlayerCommand::EquipFromContainer { .. }
-                        | PlayerCommand::MoveInventorySlot { .. }
-                        | PlayerCommand::MoveContainerSlot { .. }
-                        | PlayerCommand::DepositToContainerSlot { .. }
-                        | PlayerCommand::WithdrawFromContainerSlot { .. }
-                        | PlayerCommand::UnequipToSlot { .. }
-                        | PlayerCommand::DepositEquippedToContainerSlot { .. }
-                        | PlayerCommand::SortInventory
-                ) {
-                    events.push(SimulationEvent::EquipmentActionRejected {
-                        reason: EquipmentError::PlayerBusy,
-                    });
-                }
-            }
+            reject_busy_commands(commands, &mut events);
             self.player.attack_ticks_left -= 1;
             if self.player.attack_ticks_left == 0 {
                 events.push(SimulationEvent::PlayerAttackFinished);
@@ -542,6 +537,55 @@ impl Simulation {
                 container_id: previous,
             });
         }
+        let unlock_ticks_left = if self.containers[index].locked {
+            self.containers[index].locked = false;
+            events.push(SimulationEvent::ContainerUnlocked { container_id });
+            CONTAINER_UNLOCK_TICKS
+        } else {
+            0
+        };
+        let lid_ticks_left = kind.lid_open_ticks();
+        if unlock_ticks_left == 0 && lid_ticks_left == 0 {
+            self.open_container = Some(container_id);
+            events.push(SimulationEvent::ContainerOpened { container_id, kind });
+            return;
+        }
+        if unlock_ticks_left == 0 {
+            events.push(SimulationEvent::ContainerOpening { container_id });
+        }
+        if self.player.moving {
+            self.player.moving = false;
+            events.push(SimulationEvent::PlayerStopped {
+                position: self.player.position,
+            });
+        }
+        self.opening = Some(ContainerOpening {
+            container_id,
+            unlock_ticks_left,
+            lid_ticks_left,
+        });
+    }
+
+    fn advance_opening(&mut self, events: &mut Vec<SimulationEvent>) {
+        let Some(opening) = self.opening.as_mut() else {
+            return;
+        };
+        let container_id = opening.container_id;
+        if opening.unlock_ticks_left > 0 {
+            opening.unlock_ticks_left -= 1;
+            if opening.unlock_ticks_left == 0 {
+                events.push(SimulationEvent::ContainerOpening { container_id });
+            }
+            return;
+        }
+        opening.lid_ticks_left = opening.lid_ticks_left.saturating_sub(1);
+        if opening.lid_ticks_left > 0 {
+            return;
+        }
+        self.opening = None;
+        let Some(kind) = self.container(container_id).map(|container| container.kind) else {
+            return;
+        };
         self.open_container = Some(container_id);
         events.push(SimulationEvent::ContainerOpened { container_id, kind });
     }
@@ -931,4 +975,34 @@ fn requested_movement(commands: &[PlayerCommand]) -> (GroundVector, Gait) {
         })
         .map(|(direction, gait)| (direction.clamped_to_unit_length(), gait))
         .unwrap_or((GroundVector::ZERO, Gait::Walk))
+}
+
+fn reject_busy_commands(commands: &[PlayerCommand], events: &mut Vec<SimulationEvent>) {
+    for command in commands {
+        if matches!(
+            command,
+            PlayerCommand::EquipItem { .. }
+                | PlayerCommand::UnequipSlot { .. }
+                | PlayerCommand::DropItem { .. }
+                | PlayerCommand::DropEquipped { .. }
+                | PlayerCommand::PickupNearestItem
+                | PlayerCommand::Interact
+                | PlayerCommand::OpenNearestContainer
+                | PlayerCommand::DepositToContainer { .. }
+                | PlayerCommand::DepositEquippedToContainer { .. }
+                | PlayerCommand::WithdrawFromContainer { .. }
+                | PlayerCommand::EquipFromContainer { .. }
+                | PlayerCommand::MoveInventorySlot { .. }
+                | PlayerCommand::MoveContainerSlot { .. }
+                | PlayerCommand::DepositToContainerSlot { .. }
+                | PlayerCommand::WithdrawFromContainerSlot { .. }
+                | PlayerCommand::UnequipToSlot { .. }
+                | PlayerCommand::DepositEquippedToContainerSlot { .. }
+                | PlayerCommand::SortInventory
+        ) {
+            events.push(SimulationEvent::EquipmentActionRejected {
+                reason: EquipmentError::PlayerBusy,
+            });
+        }
+    }
 }

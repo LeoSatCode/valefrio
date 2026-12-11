@@ -30,7 +30,8 @@ All gameplay rules MUST live in `crates/valefrio_sim` (no Bevy dependency). The 
   - `EquipmentError`: `ItemNotInInventory`, `SlotEmpty`, `InventoryFull`, `PlayerBusy`, `NoItemInRange`, `NoContainerInRange`, `ContainerNotOpen`, `ContainerFull`, `ItemNotInContainer`, `InvalidSlot`, `SlotOccupied`.
 - **`src/container.rs`**:
   - `CHEST_CAPACITY = 16`, `LOOT_BAG_CAPACITY = 8`, `CONTAINER_INTERACT_RANGE = 1.8`.
-  - `ContainerId(pub u32)`, `ContainerKind` (`Chest`, `LootBag`, `Stash`), `Container { id, kind, position, inventory }`.
+  - `ContainerId(pub u32)`, `ContainerKind` (`Chest`, `LootBag`, `Stash`), `Container { id, kind, position, locked, inventory }` (`Container::new(..).with_lock()` makes a locked one).
+  - `CONTAINER_UNLOCK_TICKS = 60`, `CHEST_LID_OPEN_TICKS = 30`, `ContainerKind::lid_open_ticks()` (only `Chest` has a lid).
 - **`src/command.rs`** (`PlayerCommand`):
   - Equipment & Bag: `EquipItem { item_id }`, `UnequipSlot { slot }`, `UnequipToSlot { slot, target_slot }`, `MoveInventorySlot { from, to }`, `SortInventory`.
   - Ground Items: `DropItem { item_id }`, `DropEquipped { slot }`, `PickupNearestItem`.
@@ -40,6 +41,7 @@ All gameplay rules MUST live in `crates/valefrio_sim` (no Bevy dependency). The 
   - `ItemEquipped { slot, item, replaced }`, `SlotUnequipped { slot, item }`.
   - `ItemDropped { item, position }`, `ItemPickedUp { item, position }`.
   - `ContainerOpened { container_id, kind }`, `ContainerClosed { container_id }`.
+  - `ContainerUnlocked { container_id }` (lock starts shaking and falling), `ContainerOpening { container_id }` (lid starts lifting).
   - `ItemDeposited { container_id, item }`, `ItemWithdrawn { container_id, item }`, `InventorySlotMoved { from, to }`, `ContainerSlotMoved { container_id, from, to }`, `InventorySorted`.
   - `EquipmentActionRejected { reason }`.
 - **`src/simulation.rs`** (`Simulation`):
@@ -47,6 +49,7 @@ All gameplay rules MUST live in `crates/valefrio_sim` (no Bevy dependency). The 
   - Test-room defaults in `Simulation::default()`: `ContainerId(1)` (`Chest` at `(2.2, -1.6)`) and `ContainerId(2)` (`LootBag` at `(-2.0, -1.4)`).
   - **Attack lock**: When `player.attack_ticks_left > 0`, all equipment, drop/pickup, `Interact`, and container open/deposit/withdraw commands are rejected with `EquipmentError::PlayerBusy`.
   - **Safe capacity checks**: Swapping into an occupied `Loadout` slot works even if `Inventory` is full. `DepositToContainer` and `WithdrawFromContainer` validate target capacity and item presence before removing from source.
+  - **Opening takes time**: opening a locked chest emits `ContainerUnlocked`, waits `CONTAINER_UNLOCK_TICKS`, emits `ContainerOpening`, waits `CHEST_LID_OPEN_TICKS` and only then emits `ContainerOpened` (the UI opens there). An unlocked chest skips the lock step; loot bags open at once. While opening, the player is rooted, busy commands get `PlayerBusy`, a moving player gets `PlayerStopped`, and `interaction_target()` returns `None`. Unlocking is permanent.
   - **Auto-close on movement**: Moving beyond `CONTAINER_INTERACT_RANGE` automatically clears `open_container` and emits `ContainerClosed`.
   - Read-only helpers for client prompts/rendering: `interaction_target()`, `ground_items()`, `nearest_ground_item_in_range()`, `containers()`, `open_container()`, `open_container_id()`, `nearest_container_in_range()`.
 
@@ -81,7 +84,7 @@ Each subsystem has its own Bevy plugin in `src/`:
   - Preloads `models/items/<kind>.glb#Scene0` via `WorldAssetRoot`.
   - Spawns/despawns `GroundItemVisual(ItemInstanceId)` entities on `ItemDropped` / `ItemPickedUp`.
   - Renders the bottom-center HUD interact prompt (`[F] Pegar ...`, `Alforje cheio`, `[F] Abrir ...`, `[F] Fechar ...`) from `Simulation::interaction_target()`. **Never recompute the target in the client:** the prompt would drift from what `F` actually does.
-- **`containers.rs` (`ContainersPlugin`)**: Spawns procedural 3D placeholder meshes for `Chest`/`Stash` and `LootBag` containers on `Startup`.
+- **`containers.rs` (`ContainersPlugin`)**: Spawns `assets/models/containers/chest.glb` for `Chest` (nodes `chest_lid` with its pivot on the hinge and `chest_lock`, found by name on `WorldInstanceReady`) and procedural placeholders for `Stash` and `LootBag`. `ContainerUnlocked` shakes the lock and drops it to the floor, where it stays; `ContainerOpening` lifts the lid; `ContainerClosed` lowers it. Each step plays a sound from `assets/audio/containers/` (`chest_lock_rattle`, `chest_lock_drop` when the lock lands, `chest_lid_open`, `chest_lid_close`), taken from Kenney's CC0 RPG Audio pack and credited in `CREDITS.md`. The chest art is exported by `tools/build_containers.py` from `assets/containers/chest/chest.fbx`.
 - **`player_input.rs` (`PlayerInputPlugin`)**:
   - Buffers `KeyCode::KeyF` / `GamepadButton::South` in `Update` (`InteractRequest`) and emits `PlayerCommand::Interact` in `FixedUpdate` (`SimulationSet::GatherCommands`). Choosing between item and container is a game rule, so it lives in the simulation.
   - Left-click attack is ignored while any panel or container is open **and** while the mouse hovers any UI `Node` (`UiPointer::is_over_ui`, reading `bevy::picking::hover::HoverMap`). Without the hover check, clicking the `[E] Equipamento` HUD button also swung the sword, because the attack fires on press and the panel opens on click release.

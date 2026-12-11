@@ -2,9 +2,9 @@ use std::path::PathBuf;
 
 use bevy::prelude::*;
 use bevy::render::view::screenshot::{Screenshot, save_to_disk};
-use valefrio_sim::{Gait, GroundVector, PlayerCommand};
+use valefrio_sim::{ContainerKind, Gait, GroundVector, PlayerCommand};
 
-use crate::simulation_bridge::{PendingCommands, SimulationSet};
+use crate::simulation_bridge::{PendingCommands, SimulationSet, SimulationWorld};
 
 const CAPTURE_DIRECTORY_ENV: &str = "VALEFRIO_CAPTURE_DIR";
 const START_FRAME: u32 = 60;
@@ -13,7 +13,13 @@ const MOVED_FRAME: u32 = 150;
 const STOPPED_FRAME: u32 = 240;
 const ATTACK_FRAME: u32 = 250;
 const ATTACK_SHOT_FRAME: u32 = 268;
-const EXIT_FRAME: u32 = 320;
+const CHEST_WALK_START_FRAME: u32 = 390;
+const CHEST_INTERACT_FRAME: u32 = 560;
+const CHEST_SHAKE_SHOT_FRAME: u32 = 585;
+const CHEST_FALL_SHOT_FRAME: u32 = 612;
+const CHEST_OPEN_SHOT_FRAME: u32 = 680;
+const EXIT_FRAME: u32 = 700;
+const CHEST_STOP_DISTANCE: f32 = 1.1;
 const SCRIPTED_WALK: GroundVector = GroundVector::new(1.0, 0.25);
 
 pub struct CapturePlugin;
@@ -27,6 +33,7 @@ impl Plugin for CapturePlugin {
             directory: PathBuf::from(directory),
             frame: 0,
             attack_sent: false,
+            interact_sent: false,
         })
         .add_systems(Update, run_capture_script)
         .add_systems(
@@ -41,6 +48,7 @@ struct CaptureScript {
     directory: PathBuf,
     frame: u32,
     attack_sent: bool,
+    interact_sent: bool,
 }
 
 impl CaptureScript {
@@ -65,6 +73,9 @@ fn run_capture_script(
         MOVED_FRAME => screenshot("moved.png"),
         STOPPED_FRAME => screenshot("stopped.png"),
         ATTACK_SHOT_FRAME => screenshot("attack.png"),
+        CHEST_SHAKE_SHOT_FRAME => screenshot("chest_shake.png"),
+        CHEST_FALL_SHOT_FRAME => screenshot("chest_lock_fall.png"),
+        CHEST_OPEN_SHOT_FRAME => screenshot("chest_open.png"),
         EXIT_FRAME => {
             exit.write(AppExit::Success);
         }
@@ -72,7 +83,11 @@ fn run_capture_script(
     }
 }
 
-fn walk_during_capture(mut script: ResMut<CaptureScript>, mut pending: ResMut<PendingCommands>) {
+fn walk_during_capture(
+    mut script: ResMut<CaptureScript>,
+    simulation: Res<SimulationWorld>,
+    mut pending: ResMut<PendingCommands>,
+) {
     if script.is_walking() {
         pending.0.push(PlayerCommand::Move {
             direction: SCRIPTED_WALK,
@@ -83,4 +98,27 @@ fn walk_during_capture(mut script: ResMut<CaptureScript>, mut pending: ResMut<Pe
         script.attack_sent = true;
         pending.0.push(PlayerCommand::Attack);
     }
+    if (CHEST_WALK_START_FRAME..CHEST_INTERACT_FRAME).contains(&script.frame)
+        && let Some(direction) = direction_to_chest(&simulation)
+    {
+        pending.0.push(PlayerCommand::Move {
+            direction,
+            gait: Gait::Run,
+        });
+    }
+    if script.frame >= CHEST_INTERACT_FRAME && !script.interact_sent {
+        script.interact_sent = true;
+        pending.0.push(PlayerCommand::Interact);
+    }
+}
+
+fn direction_to_chest(simulation: &SimulationWorld) -> Option<GroundVector> {
+    let player = simulation.0.player().position;
+    let chest = simulation
+        .0
+        .containers()
+        .iter()
+        .find(|container| container.kind == ContainerKind::Chest)?;
+    let offset = chest.position - player;
+    (offset.length() > CHEST_STOP_DISTANCE).then(|| offset.normalized())
 }

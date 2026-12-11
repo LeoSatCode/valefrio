@@ -5,6 +5,8 @@ use crate::{GroundVector, Inventory};
 pub const CHEST_CAPACITY: usize = 16;
 pub const LOOT_BAG_CAPACITY: usize = 8;
 pub const CONTAINER_INTERACT_RANGE: f32 = 1.8;
+pub const CONTAINER_UNLOCK_TICKS: u32 = 60;
+pub const CHEST_LID_OPEN_TICKS: u32 = 30;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct ContainerId(pub u32);
@@ -25,6 +27,13 @@ impl ContainerKind {
         }
     }
 
+    pub const fn lid_open_ticks(self) -> u32 {
+        match self {
+            Self::Chest => CHEST_LID_OPEN_TICKS,
+            Self::LootBag | Self::Stash => 0,
+        }
+    }
+
     pub const fn default_capacity(self) -> usize {
         match self {
             Self::Chest | Self::Stash => CHEST_CAPACITY,
@@ -38,6 +47,7 @@ pub struct Container {
     pub id: ContainerId,
     pub kind: ContainerKind,
     pub position: GroundVector,
+    pub locked: bool,
     pub inventory: Inventory,
 }
 
@@ -47,7 +57,13 @@ impl Container {
             id,
             kind,
             position,
+            locked: false,
             inventory: Inventory::new(kind.default_capacity()),
         }
+    }
+
+    pub fn with_lock(mut self) -> Self {
+        self.locked = true;
+        self
     }
 }

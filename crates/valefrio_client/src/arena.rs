@@ -157,6 +157,8 @@ fn apply_player_moves(
                 | SimulationEvent::ItemPickedUp { .. }
                 | SimulationEvent::ContainerOpened { .. }
                 | SimulationEvent::ContainerClosed { .. }
+                | SimulationEvent::ContainerUnlocked { .. }
+                | SimulationEvent::ContainerOpening { .. }
                 | SimulationEvent::ItemDeposited { .. }
                 | SimulationEvent::ItemWithdrawn { .. }
                 | SimulationEvent::InventorySlotMoved { .. }

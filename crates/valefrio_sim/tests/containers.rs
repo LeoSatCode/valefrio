@@ -1,9 +1,23 @@
 use valefrio_sim::{
-    ATTACK_DURATION_TICKS, CHEST_CAPACITY, CONTAINER_INTERACT_RANGE, Container, ContainerId,
-    ContainerKind, EquipmentError, EquipmentItem, EquipmentSlot, Gait, GroundVector, Inventory,
-    ItemInstanceId, ItemKind, LOOT_BAG_CAPACITY, PLAYER_RUN_SPEED, PlayerCommand, Simulation,
-    SimulationEvent, TICK_SECONDS,
+    ATTACK_DURATION_TICKS, CHEST_CAPACITY, CHEST_LID_OPEN_TICKS, CONTAINER_INTERACT_RANGE,
+    CONTAINER_UNLOCK_TICKS, Container, ContainerId, ContainerKind, EquipmentError, EquipmentItem,
+    EquipmentSlot, Gait, GroundVector, Inventory, ItemInstanceId, ItemKind, LOOT_BAG_CAPACITY,
+    PLAYER_RUN_SPEED, PlayerCommand, Simulation, SimulationEvent, TICK_SECONDS,
 };
+
+fn open_nearest_container(simulation: &mut Simulation) {
+    let mut events = simulation.tick(&[PlayerCommand::OpenNearestContainer]);
+    for _ in 0..CONTAINER_UNLOCK_TICKS + CHEST_LID_OPEN_TICKS {
+        if events
+            .iter()
+            .any(|event| matches!(event, SimulationEvent::ContainerOpened { .. }))
+        {
+            return;
+        }
+        events = simulation.tick(&[]);
+    }
+    panic!("the container never finished opening");
+}
 
 #[test]
 fn opening_nearest_container_selects_closest_and_toggles_closed() {
@@ -67,7 +81,7 @@ fn depositing_and_withdrawing_moves_items_between_inventory_and_container() {
     simulation.tick(&[PlayerCommand::UnequipSlot {
         slot: EquipmentSlot::Torso,
     }]);
-    simulation.tick(&[PlayerCommand::OpenNearestContainer]);
+    open_nearest_container(&mut simulation);
 
     let withdraw_events = simulation.tick(&[PlayerCommand::WithdrawFromContainer {
         container_id: ContainerId(20),
@@ -156,7 +170,7 @@ fn container_actions_reject_invalid_states() {
         }]
     );
 
-    simulation.tick(&[PlayerCommand::OpenNearestContainer]);
+    open_nearest_container(&mut simulation);
 
     let missing_item = simulation.tick(&[PlayerCommand::WithdrawFromContainer {
         container_id: ContainerId(30),
@@ -234,7 +248,7 @@ fn walking_out_of_range_closes_open_container() {
         ContainerKind::Chest,
         GroundVector::new(CONTAINER_INTERACT_RANGE - 0.1, 0.0),
     ));
-    simulation.tick(&[PlayerCommand::OpenNearestContainer]);
+    open_nearest_container(&mut simulation);
     assert_eq!(simulation.open_container_id(), Some(ContainerId(40)));
 
     let ticks_to_leave = ((0.5 / (PLAYER_RUN_SPEED * TICK_SECONDS)).ceil() as usize) + 1;
@@ -284,7 +298,7 @@ fn depositing_equipped_item_moves_directly_to_container_even_when_bag_is_full() 
         }]
     );
 
-    simulation.tick(&[PlayerCommand::OpenNearestContainer]);
+    open_nearest_container(&mut simulation);
 
     let empty_slot = simulation.tick(&[PlayerCommand::DepositEquippedToContainer {
         container_id: ContainerId(60),
@@ -391,7 +405,7 @@ fn equipping_from_container_swaps_with_full_container_and_validates_state() {
         }]
     );
 
-    simulation.tick(&[PlayerCommand::OpenNearestContainer]);
+    open_nearest_container(&mut simulation);
 
     let missing = simulation.tick(&[PlayerCommand::EquipFromContainer {
         container_id: ContainerId(70),
@@ -467,7 +481,7 @@ fn moving_and_transferring_items_by_specific_slot_preserves_positions_and_swaps(
         .place_at(3, bag_boots)
         .unwrap();
 
-    simulation.tick(&[PlayerCommand::OpenNearestContainer]);
+    open_nearest_container(&mut simulation);
 
     let moved_inside_chest = simulation.tick(&[PlayerCommand::MoveContainerSlot {
         container_id: ContainerId(80),
