@@ -5,6 +5,7 @@ use bevy::prelude::*;
 use valefrio_sim::{Gait, GroundVector, PlayerCommand};
 
 use crate::inventory_ui::InventoryUiState;
+use crate::pause_menu::pause_menu_closed;
 use crate::simulation_bridge::{PendingCommands, SimulationSet, SimulationWorld};
 
 const STICK_DEADZONE: f32 = 0.2;
@@ -16,10 +17,17 @@ impl Plugin for PlayerInputPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<AttackRequest>()
             .init_resource::<InteractRequest>()
-            .add_systems(Update, (buffer_attack_press, buffer_interact_press))
+            .add_systems(
+                Update,
+                (buffer_attack_press, buffer_interact_press).run_if(pause_menu_closed),
+            )
             .add_systems(
                 FixedUpdate,
-                (gather_movement, gather_attack, gather_interact)
+                (
+                    gather_movement.run_if(pause_menu_closed),
+                    gather_attack,
+                    gather_interact,
+                )
                     .in_set(SimulationSet::GatherCommands),
             );
     }

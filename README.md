@@ -16,3 +16,6 @@ Controles do protótipo:
 - **Atacar:** `J`, clique esquerdo ou o botão Oeste do gamepad.
 - **Pegar item ou abrir baú:** `F` ou o botão Sul do gamepad.
 - **Equipamento e Alforje:** `E`, `I`/`B` ou `Tab`. Os atalhos de mouse estão no [AGENTS.md](AGENTS.md).
+- **Menu e volume:** `Esc` fecha as janelas abertas; sem nenhuma, abre o menu de pausa, com as Configurações de Áudio. O jogo não pausa enquanto ele está aberto.
+
+Na sala de teste, o piso de tábuas à direita do início muda o som dos passos.

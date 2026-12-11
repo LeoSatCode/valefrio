@@ -1,0 +1,211 @@
+use bevy::animation::AnimationEvent;
+use bevy::platform::collections::HashMap;
+use bevy::prelude::*;
+use valefrio_sim::{ItemKind, SimulationEvent, SurfaceKind};
+
+use crate::audio_mixer::{AudioMixer, SoundCategory};
+use crate::simulation_bridge::{SimulationOutput, SimulationWorld};
+
+const HERO_CLIP_FRAMES_PER_SECOND: f32 = 24.0;
+const ATTACK_CLIP: &str = "attack";
+const WEAPON_SWING_FRAME: f32 = 17.0;
+const WEAPON_SWING_VOLUME: f32 = 0.9;
+const GREAT_SWORD_SWING_SOUND: &str = "audio/weapons/great_sword_swing.ogg";
+const SURFACES_WITH_FOOTSTEPS: [SurfaceKind; 2] = [SurfaceKind::Stone, SurfaceKind::Wood];
+const STONE_FOOTSTEP_SOUNDS: [&str; 5] = [
+    "audio/footsteps/stone_step_0.ogg",
+    "audio/footsteps/stone_step_1.ogg",
+    "audio/footsteps/stone_step_2.ogg",
+    "audio/footsteps/stone_step_3.ogg",
+    "audio/footsteps/stone_step_4.ogg",
+];
+const WOOD_FOOTSTEP_SOUNDS: [&str; 5] = [
+    "audio/footsteps/wood_step_0.ogg",
+    "audio/footsteps/wood_step_1.ogg",
+    "audio/footsteps/wood_step_2.ogg",
+    "audio/footsteps/wood_step_3.ogg",
+    "audio/footsteps/wood_step_4.ogg",
+];
+const FOOTSTEP_PLAYBACK_SPEEDS: [f32; 4] = [1.0, 0.94, 1.05, 0.97];
+const WALK_FOOTSTEP_VOLUME: f32 = 0.3;
+const RUN_FOOTSTEP_VOLUME: f32 = 0.45;
+const MIN_FOOTSTEP_CLIP_WEIGHT: f32 = 0.5;
+const FOOTSTEP_TIMINGS: [FootstepTiming; 4] = [
+    FootstepTiming {
+        clip: "walk",
+        contact_frames: [9.0, 26.0],
+        volume: WALK_FOOTSTEP_VOLUME,
+    },
+    FootstepTiming {
+        clip: "unarmed_walk",
+        contact_frames: [9.0, 25.0],
+        volume: WALK_FOOTSTEP_VOLUME,
+    },
+    FootstepTiming {
+        clip: "run",
+        contact_frames: [5.0, 13.0],
+        volume: RUN_FOOTSTEP_VOLUME,
+    },
+    FootstepTiming {
+        clip: "unarmed_run",
+        contact_frames: [7.0, 16.0],
+        volume: RUN_FOOTSTEP_VOLUME,
+    },
+];
+
+pub struct HeroSoundsPlugin;
+
+impl Plugin for HeroSoundsPlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<AttackingWeapon>()
+            .init_resource::<FootstepCycle>()
+            .add_systems(Startup, load_footstep_sounds)
+            .add_systems(Update, remember_attacking_weapon)
+            .add_observer(play_weapon_swing)
+            .add_observer(play_footstep);
+    }
+}
+
+#[derive(AnimationEvent, Clone)]
+struct WeaponSwing;
+
+#[derive(Resource, Default)]
+struct AttackingWeapon {
+    swing_sound: Option<Handle<AudioSource>>,
+}
+
+struct FootstepTiming {
+    clip: &'static str,
+    contact_frames: [f32; 2],
+    volume: f32,
+}
+
+#[derive(Event, Clone, Copy)]
+struct Footstep {
+    volume: f32,
+}
+
+#[derive(Resource)]
+struct FootstepSounds(HashMap<SurfaceKind, Vec<Handle<AudioSource>>>);
+
+#[derive(Resource, Default)]
+struct FootstepCycle(usize);
+
+pub fn add_hero_sound_events(clip_name: &str, clip: &mut AnimationClip) {
+    if clip_name == ATTACK_CLIP {
+        clip.add_event(clip_seconds(WEAPON_SWING_FRAME), WeaponSwing);
+    }
+    let Some(timing) = FOOTSTEP_TIMINGS
+        .iter()
+        .find(|timing| timing.clip == clip_name)
+    else {
+        return;
+    };
+    let footstep = Footstep {
+        volume: timing.volume,
+    };
+    for frame in timing.contact_frames {
+        clip.add_event_fn(
+            clip_seconds(frame),
+            move |commands, _player, _time, weight| {
+                if weight >= MIN_FOOTSTEP_CLIP_WEIGHT {
+                    commands.trigger(footstep);
+                }
+            },
+        );
+    }
+}
+
+fn clip_seconds(frame: f32) -> f32 {
+    frame / HERO_CLIP_FRAMES_PER_SECOND
+}
+
+fn weapon_swing_sound(weapon: ItemKind) -> Option<&'static str> {
+    match weapon {
+        ItemKind::GreatSword => Some(GREAT_SWORD_SWING_SOUND),
+        ItemKind::RustyTorso
+        | ItemKind::RustyShoulders
+        | ItemKind::RustyGloves
+        | ItemKind::OldPants
+        | ItemKind::RustyBoots => None,
+    }
+}
+
+fn remember_attacking_weapon(
+    mut outputs: MessageReader<SimulationOutput>,
+    asset_server: Res<AssetServer>,
+    mut attacking: ResMut<AttackingWeapon>,
+) {
+    for SimulationOutput(event) in outputs.read() {
+        if let SimulationEvent::PlayerAttacked { weapon, .. } = *event {
+            attacking.swing_sound = weapon_swing_sound(weapon).map(|path| asset_server.load(path));
+        }
+    }
+}
+
+fn play_weapon_swing(
+    _swing: On<WeaponSwing>,
+    attacking: Res<AttackingWeapon>,
+    mixer: Res<AudioMixer>,
+    mut commands: Commands,
+) {
+    let Some(sound) = &attacking.swing_sound else {
+        return;
+    };
+    commands.spawn(mixer.mixed_sound(
+        sound.clone(),
+        SoundCategory::Effects,
+        WEAPON_SWING_VOLUME,
+        PlaybackSettings::DESPAWN,
+    ));
+}
+
+fn footstep_sound_paths(surface: SurfaceKind) -> &'static [&'static str] {
+    match surface {
+        SurfaceKind::Stone => &STONE_FOOTSTEP_SOUNDS,
+        SurfaceKind::Wood => &WOOD_FOOTSTEP_SOUNDS,
+    }
+}
+
+fn load_footstep_sounds(mut commands: Commands, asset_server: Res<AssetServer>) {
+    commands.insert_resource(FootstepSounds(
+        SURFACES_WITH_FOOTSTEPS
+            .into_iter()
+            .map(|surface| {
+                let sounds = footstep_sound_paths(surface)
+                    .iter()
+                    .map(|path| asset_server.load(*path))
+                    .collect();
+                (surface, sounds)
+            })
+            .collect(),
+    ));
+}
+
+fn play_footstep(
+    footstep: On<Footstep>,
+    sounds: Res<FootstepSounds>,
+    simulation: Res<SimulationWorld>,
+    mixer: Res<AudioMixer>,
+    mut cycle: ResMut<FootstepCycle>,
+    mut commands: Commands,
+) {
+    let surface = simulation.0.surface_at(simulation.0.player().position);
+    let Some(variants) = sounds
+        .0
+        .get(&surface)
+        .filter(|variants| !variants.is_empty())
+    else {
+        return;
+    };
+    let step = cycle.0;
+    cycle.0 = cycle.0.wrapping_add(1);
+    let sound = &variants[step % variants.len()];
+    let speed = FOOTSTEP_PLAYBACK_SPEEDS[step % FOOTSTEP_PLAYBACK_SPEEDS.len()];
+    commands.spawn(mixer.mixed_sound(
+        sound.clone(),
+        SoundCategory::Effects,
+        footstep.volume,
+        PlaybackSettings::DESPAWN.with_speed(speed),
+    ));
+}

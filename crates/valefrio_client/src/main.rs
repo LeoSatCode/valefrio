@@ -1,24 +1,31 @@
 mod arena;
+mod audio_mixer;
 mod capture;
 mod containers;
 mod equipment_icons;
 mod follow_camera;
 mod ground_items;
 mod hero;
+mod hero_sounds;
 mod inventory_ui;
+mod pause_menu;
 mod player_input;
 mod simulation_bridge;
+mod ui_theme;
 
 use bevy::prelude::*;
 use bevy::window::WindowResolution;
 
 use arena::ArenaPlugin;
+use audio_mixer::AudioMixerPlugin;
 use capture::CapturePlugin;
 use containers::ContainersPlugin;
 use follow_camera::FollowCameraPlugin;
 use ground_items::GroundItemsPlugin;
 use hero::HeroPlugin;
+use hero_sounds::HeroSoundsPlugin;
 use inventory_ui::InventoryUiPlugin;
+use pause_menu::PauseMenuPlugin;
 use player_input::PlayerInputPlugin;
 use simulation_bridge::SimulationBridgePlugin;
 
@@ -38,10 +45,13 @@ fn main() -> AppExit {
             PlayerInputPlugin,
             ArenaPlugin,
             HeroPlugin,
+            HeroSoundsPlugin,
             ContainersPlugin,
             GroundItemsPlugin,
             FollowCameraPlugin,
             InventoryUiPlugin,
+            AudioMixerPlugin,
+            PauseMenuPlugin,
             CapturePlugin,
         ))
         .run()

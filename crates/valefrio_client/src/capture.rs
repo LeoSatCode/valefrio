@@ -4,6 +4,8 @@ use bevy::prelude::*;
 use bevy::render::view::screenshot::{Screenshot, save_to_disk};
 use valefrio_sim::{ContainerKind, Gait, GroundVector, PlayerCommand};
 
+use crate::audio_mixer::{AudioMixer, SoundCategory, VolumeControl};
+use crate::pause_menu::{PauseMenuScreen, PauseMenuState};
 use crate::simulation_bridge::{PendingCommands, SimulationSet, SimulationWorld};
 
 const CAPTURE_DIRECTORY_ENV: &str = "VALEFRIO_CAPTURE_DIR";
@@ -18,7 +20,15 @@ const CHEST_INTERACT_FRAME: u32 = 560;
 const CHEST_SHAKE_SHOT_FRAME: u32 = 585;
 const CHEST_FALL_SHOT_FRAME: u32 = 612;
 const CHEST_OPEN_SHOT_FRAME: u32 = 680;
-const EXIT_FRAME: u32 = 700;
+const CHEST_CLOSE_FRAME: u32 = 690;
+const PAUSE_MENU_OPEN_FRAME: u32 = 700;
+const PAUSE_MENU_SHOT_FRAME: u32 = 712;
+const AUDIO_SETTINGS_OPEN_FRAME: u32 = 720;
+const AUDIO_SETTINGS_SHOT_FRAME: u32 = 735;
+const EXIT_FRAME: u32 = 750;
+const CAPTURE_MASTER_LEVEL: f32 = 0.85;
+const CAPTURE_MUSIC_LEVEL: f32 = 0.7;
+const CAPTURE_EFFECTS_LEVEL: f32 = 0.4;
 const CHEST_STOP_DISTANCE: f32 = 1.1;
 const SCRIPTED_WALK: GroundVector = GroundVector::new(1.0, 0.25);
 
@@ -34,7 +44,9 @@ impl Plugin for CapturePlugin {
             frame: 0,
             attack_sent: false,
             interact_sent: false,
+            close_sent: false,
         })
+        .add_systems(Startup, keep_saved_audio_settings_untouched)
         .add_systems(Update, run_capture_script)
         .add_systems(
             FixedUpdate,
@@ -49,6 +61,7 @@ struct CaptureScript {
     frame: u32,
     attack_sent: bool,
     interact_sent: bool,
+    close_sent: bool,
 }
 
 impl CaptureScript {
@@ -57,9 +70,15 @@ impl CaptureScript {
     }
 }
 
+fn keep_saved_audio_settings_untouched(mut mixer: ResMut<AudioMixer>) {
+    mixer.forget_settings_file();
+}
+
 fn run_capture_script(
     mut commands: Commands,
     mut script: ResMut<CaptureScript>,
+    mut pause_menu: ResMut<PauseMenuState>,
+    mut mixer: ResMut<AudioMixer>,
     mut exit: MessageWriter<AppExit>,
 ) {
     script.frame += 1;
@@ -76,6 +95,21 @@ fn run_capture_script(
         CHEST_SHAKE_SHOT_FRAME => screenshot("chest_shake.png"),
         CHEST_FALL_SHOT_FRAME => screenshot("chest_lock_fall.png"),
         CHEST_OPEN_SHOT_FRAME => screenshot("chest_open.png"),
+        PAUSE_MENU_OPEN_FRAME => pause_menu.show(Some(PauseMenuScreen::Main)),
+        PAUSE_MENU_SHOT_FRAME => screenshot("pause_menu.png"),
+        AUDIO_SETTINGS_OPEN_FRAME => {
+            mixer.set_level(
+                VolumeControl::Category(SoundCategory::Music),
+                CAPTURE_MUSIC_LEVEL,
+            );
+            mixer.set_level(
+                VolumeControl::Category(SoundCategory::Effects),
+                CAPTURE_EFFECTS_LEVEL,
+            );
+            mixer.set_level(VolumeControl::Master, CAPTURE_MASTER_LEVEL);
+            pause_menu.show(Some(PauseMenuScreen::AudioSettings));
+        }
+        AUDIO_SETTINGS_SHOT_FRAME => screenshot("audio_settings.png"),
         EXIT_FRAME => {
             exit.write(AppExit::Success);
         }
@@ -109,6 +143,10 @@ fn walk_during_capture(
     if script.frame >= CHEST_INTERACT_FRAME && !script.interact_sent {
         script.interact_sent = true;
         pending.0.push(PlayerCommand::Interact);
+    }
+    if script.frame >= CHEST_CLOSE_FRAME && !script.close_sent {
+        script.close_sent = true;
+        pending.0.push(PlayerCommand::CloseContainer);
     }
 }
 

@@ -1,5 +1,6 @@
 use valefrio_sim::{
-    AttackError, EquipmentSlot, Gait, GroundVector, PlayerCommand, Simulation, SimulationEvent,
+    AttackError, EquipmentSlot, Gait, GroundVector, ItemKind, PlayerCommand, Simulation,
+    SimulationEvent,
 };
 
 fn unarmed_simulation() -> Simulation {
@@ -72,5 +73,20 @@ fn re_equipping_the_weapon_allows_attacking_again() {
     assert!(matches!(
         events.as_slice(),
         [SimulationEvent::PlayerAttacked { .. }]
+    ));
+}
+
+#[test]
+fn the_attack_reports_the_equipped_weapon() {
+    let mut simulation = Simulation::new();
+
+    let events = simulation.tick(&[PlayerCommand::Attack]);
+
+    assert!(matches!(
+        events.as_slice(),
+        [SimulationEvent::PlayerAttacked {
+            weapon: ItemKind::GreatSword,
+            ..
+        }]
     ));
 }

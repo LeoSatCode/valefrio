@@ -7,6 +7,7 @@ use bevy::prelude::*;
 use bevy::world_serialization::WorldInstanceReady;
 use valefrio_sim::{EquipmentSlot, Loadout, SimulationEvent};
 
+use crate::hero_sounds::add_hero_sound_events;
 use crate::simulation_bridge::{SimulationOutput, SimulationWorld};
 
 const HERO_MODEL: &str = "models/hero.glb";
@@ -227,6 +228,7 @@ fn build_hero_animations(
     assets: Res<HeroAssets>,
     gltfs: Res<Assets<Gltf>>,
     mut graphs: ResMut<Assets<AnimationGraph>>,
+    mut clips: ResMut<Assets<AnimationClip>>,
 ) {
     let Some(gltf) = gltfs.get(&assets.gltf) else {
         return;
@@ -238,6 +240,9 @@ fn build_hero_animations(
             error!("Hero animation clip '{}' is missing", hero_clip.name());
             continue;
         };
+        if let Some(mut animation) = clips.get_mut(clip) {
+            add_hero_sound_events(hero_clip.name(), &mut animation);
+        }
         nodes.insert(hero_clip, graph.add_clip(clip.clone(), 1.0, graph.root));
     }
     commands.insert_resource(HeroAnimations {

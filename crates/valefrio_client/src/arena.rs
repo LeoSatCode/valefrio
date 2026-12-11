@@ -1,5 +1,5 @@
 use bevy::prelude::*;
-use valefrio_sim::{Gait, GroundVector, SimulationEvent};
+use valefrio_sim::{Gait, GroundVector, SimulationEvent, SurfaceKind, SurfacePatch};
 
 use crate::hero::{HeroModel, HeroPose, hero_model_bundle, prepare_hero_rig};
 use crate::simulation_bridge::{SimulationOutput, SimulationSet, SimulationWorld};
@@ -14,6 +14,11 @@ const PILLAR_POSITIONS: [Vec3; 6] = [
     Vec3::new(-8.0, 1.5, 0.5),
 ];
 const PILLAR_SIZE: Vec3 = Vec3::new(1.0, 3.0, 1.0);
+const PLANK_WIDTH: f32 = 0.3;
+const PLANK_GAP: f32 = 0.02;
+const PLANK_THICKNESS: f32 = 0.03;
+const PLANK_COLORS: [Color; 2] = [Color::srgb(0.36, 0.24, 0.14), Color::srgb(0.3, 0.2, 0.12)];
+const STONE_COLOR: Color = Color::srgb(0.32, 0.3, 0.28);
 const TORCH_OFFSET: Vec3 = Vec3::new(0.3, 2.1, 0.3);
 const TORCH_INTENSITY: f32 = 260_000.0;
 const TORCH_RANGE: f32 = 11.0;
@@ -55,12 +60,12 @@ fn spawn_room(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    simulation: Res<SimulationWorld>,
 ) {
-    let stone = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.32, 0.3, 0.28),
-        perceptual_roughness: 0.95,
-        ..default()
-    });
+    let stone = materials.add(rough_material(STONE_COLOR));
+    for patch in simulation.0.surface_patches() {
+        spawn_surface_patch(&mut commands, &mut meshes, &mut materials, patch);
+    }
     commands.spawn((
         Name::new("Floor"),
         Mesh3d(meshes.add(Plane3d::default().mesh().size(FLOOR_SIZE, FLOOR_SIZE))),
@@ -73,6 +78,49 @@ fn spawn_room(
             Mesh3d(pillar_mesh.clone()),
             MeshMaterial3d(stone.clone()),
             Transform::from_translation(position),
+        ));
+    }
+}
+
+fn rough_material(color: Color) -> StandardMaterial {
+    StandardMaterial {
+        base_color: color,
+        perceptual_roughness: 0.95,
+        ..default()
+    }
+}
+
+fn spawn_surface_patch(
+    commands: &mut Commands,
+    meshes: &mut Assets<Mesh>,
+    materials: &mut Assets<StandardMaterial>,
+    patch: &SurfacePatch,
+) {
+    let width = patch.max.x - patch.min.x;
+    let depth = patch.max.z - patch.min.z;
+    let colors: &[Color] = match patch.kind {
+        SurfaceKind::Stone => &[STONE_COLOR],
+        SurfaceKind::Wood => &PLANK_COLORS,
+    };
+    let strip_width = match patch.kind {
+        SurfaceKind::Stone => width,
+        SurfaceKind::Wood => PLANK_WIDTH,
+    };
+    let strip_count = (width / strip_width).floor().max(1.0) as usize;
+    let strip_width = width / strip_count as f32;
+    let gap = if strip_count > 1 { PLANK_GAP } else { 0.0 };
+    let strip_mesh = meshes.add(Cuboid::new(strip_width - gap, PLANK_THICKNESS, depth));
+    let strip_materials: Vec<_> = colors
+        .iter()
+        .map(|&color| materials.add(rough_material(color)))
+        .collect();
+    for index in 0..strip_count {
+        let x = patch.min.x + strip_width * (index as f32 + 0.5);
+        commands.spawn((
+            Name::new("SurfacePatch"),
+            Mesh3d(strip_mesh.clone()),
+            MeshMaterial3d(strip_materials[index % strip_materials.len()].clone()),
+            Transform::from_xyz(x, PLANK_THICKNESS * 0.5, patch.min.z + depth * 0.5),
         ));
     }
 }
@@ -145,7 +193,7 @@ fn apply_player_moves(
                     interp.current = Vec3::new(position.x, 0.0, position.z);
                     HeroPose::Idle
                 }
-                SimulationEvent::PlayerAttacked { facing } => {
+                SimulationEvent::PlayerAttacked { facing, .. } => {
                     target_facing.0 = facing_rotation(facing);
                     HeroPose::Attack
                 }

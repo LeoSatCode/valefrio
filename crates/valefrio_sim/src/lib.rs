@@ -4,6 +4,7 @@ mod equipment;
 mod event;
 mod ground_vector;
 mod simulation;
+mod surface;
 
 pub use command::PlayerCommand;
 pub use container::{
@@ -20,3 +21,4 @@ pub use simulation::{
     ATTACK_DURATION_TICKS, AttackError, DROP_DISTANCE, Gait, InteractionTarget, PICKUP_RANGE,
     PLAYER_RUN_SPEED, PLAYER_WALK_SPEED, PlayerState, Simulation, TICK_SECONDS,
 };
+pub use surface::{SurfaceKind, SurfacePatch};

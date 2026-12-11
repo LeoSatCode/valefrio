@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     AttackError, ContainerId, ContainerKind, EquipmentError, EquipmentItem, EquipmentSlot, Gait,
-    GroundVector,
+    GroundVector, ItemKind,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -17,6 +17,7 @@ pub enum SimulationEvent {
     },
     PlayerAttacked {
         facing: GroundVector,
+        weapon: ItemKind,
     },
     PlayerAttackFinished,
     AttackRejected {

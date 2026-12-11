@@ -132,7 +132,7 @@ fn an_attack_roots_the_player_until_it_finishes() {
     let started = simulation.tick(&[PlayerCommand::Attack, move_command(-1.0, 0.0)]);
     assert!(matches!(
         started.as_slice(),
-        [SimulationEvent::PlayerAttacked { facing }] if (facing.x + 1.0).abs() < TOLERANCE
+        [SimulationEvent::PlayerAttacked { facing, .. }] if (facing.x + 1.0).abs() < TOLERANCE
     ));
 
     let mut finished = Vec::new();

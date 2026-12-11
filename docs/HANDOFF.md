@@ -51,16 +51,22 @@ Este arquivo resume o que aconteceu nas conversas que criaram o Valefrio em Rust
   - mapa e geração da masmorra;
   - estrutura da partida;
   - direção de arte.
-- **Baú e sacola de teste:** são criados dentro de `Simulation::default()`. Quando houver geração de masmorra, essa preparação sai da simulação.
+- **Baú, sacola e piso de madeira de teste:** são criados dentro de `Simulation::default()`. Quando houver geração de masmorra, essa preparação sai da simulação.
 - **Licenças:**
   - A fonte `assets/fonts/FiraSans-Regular.ttf` (licença OFL) precisa entrar em `THIRD_PARTY_LICENSES.txt` e nos créditos antes de qualquer lançamento.
   - As animações do Mixamo nunca podem ir soltas no jogo distribuído.
   - A Steam pede a declaração de conteúdo feito com IA.
 - **Print inicial do modo de captura:** logo depois de carregar, o herói aparece pequeno e estranho por um instante. Nos prints seguintes ele está normal. Parece ser só o carregamento, mas não foi investigado.
+- **Sons:** o golpe da espada grande foi gerado por script e é provisório; um som gravado pode substituir `assets/audio/weapons/great_sword_swing.ogg` sem mexer no código. Só a espada grande tem som de golpe. Os passos conhecem pedra e madeira.
+- **Som de impacto da espada:** foi pedido, mas fica para o protótipo de combate, porque ainda não existe acerto. O plano está na skill `valefrio-audio` (seção "Weapon impacts").
+- **Menu de pausa e áudio:**
+  - o `Esc` abre o menu e trava a entrada do jogador, mas o jogo **não pausa**: a simulação continua. Pausar de verdade mexe na simulação e no co-op, então ficou para o Leonardo e o Matheus decidirem;
+  - o gamepad ainda não abre nem navega o menu;
+  - os volumes ficam em `%APPDATA%\Valefrio\audio.cfg`. Detalhes na skill `valefrio-audio`.
 - **`Simulation::player_mut()` é público:** só os testes usam. Se o cliente passar a usá-lo, isso quebra a regra de que só a simulação muda o estado do jogo.
 
 ## Ferramentas e contas
-- **Blender 5.2:** `C:\Program Files\Blender Foundation\Blender 5.2\blender.exe`, sempre com `-b --factory-startup --python <script>`. Os scripts são `tools/build_hero.py` (herói), `tools/build_items.py` (itens no chão) e `tools/build_containers.py` (baú). Os comandos completos estão no `AGENTS.md`.
+- **Blender 5.2:** `C:\Program Files\Blender Foundation\Blender 5.2\blender.exe`, sempre com `-b --factory-startup --python <script>`. Os scripts são `tools/build_hero.py` (herói), `tools/build_items.py` (itens no chão), `tools/build_containers.py` (baú), `tools/build_sounds.py` (gera o som do golpe da espada grande) e `tools/measure_hero_timing.py` (mede os quadros em que os pés tocam o chão e a lâmina corta, para os sons do herói). Os comandos completos estão no `AGENTS.md`.
 - **Mixamo:**
   - usa a conta Adobe do Leonardo, no Chrome dele;
   - o personagem `CHARACTER_BASE` já está carregado lá;
@@ -69,9 +75,11 @@ Este arquivo resume o que aconteceu nas conversas que criaram o Valefrio em Rust
   - depois, acrescente o arquivo em `CLIPS` no `tools/build_hero.py` e remonte o GLB.
 - **Modo de captura:**
   - rode o cliente com `VALEFRIO_CAPTURE_DIR` apontando para uma pasta;
-  - ele tira `start.png`, `moved.png`, `stopped.png` e `attack.png`, anda até o baú e o abre (`chest_shake.png`, `chest_lock_fall.png`, `chest_open.png`), e fecha sozinho;
+  - ele tira `start.png`, `moved.png` (já sobre o piso de madeira), `stopped.png` e `attack.png`, anda até o baú e o abre (`chest_shake.png`, `chest_lock_fall.png`, `chest_open.png`), fecha o baú, abre o menu de pausa (`pause_menu.png`) e a tela de áudio (`audio_settings.png`), e fecha sozinho;
+  - ele não grava o `audio.cfg` de quem está testando;
   - **olhe os prints** antes de dizer que algo funciona.
 - **Windows:** feche o jogo antes de recompilar, porque o Windows trava o executável enquanto ele roda (`taskkill /IM valefrio.exe /F`).
+- **Sons da Kenney (CC0):** os pacotes RPG Audio e Impact Sounds, baixados do kenney.nl, ficam em `tools/.cache/kenney/` (fora do git e do jogo). Só os arquivos usados são copiados para `assets/audio/`, com nome descritivo, e cada um aparece no `CREDITS.md` com o nome original. O site recusa download automático: o pacote tem que ser baixado à mão.
 - **`gh`:** não está instalado. Os pushes usam o git direto, com a credencial já salva na máquina.
 
 ## Como o Leonardo gosta de trabalhar

@@ -1,6 +1,5 @@
 use std::f32::consts::FRAC_PI_2;
 
-use bevy::audio::Volume;
 use bevy::prelude::*;
 use bevy::world_serialization::WorldInstanceReady;
 use valefrio_sim::{
@@ -8,6 +7,7 @@ use valefrio_sim::{
     SimulationEvent, TICK_SECONDS,
 };
 
+use crate::audio_mixer::{AudioMixer, SoundCategory};
 use crate::simulation_bridge::{SimulationOutput, SimulationWorld};
 
 const CHEST_MODEL: &str = "models/containers/chest.glb";
@@ -27,14 +27,30 @@ const LOCK_DROP_SOUND: &str = "audio/containers/chest_lock_drop.ogg";
 const LID_OPEN_SOUND: &str = "audio/containers/chest_lid_open.ogg";
 const LID_CLOSE_SOUND: &str = "audio/containers/chest_lid_close.ogg";
 const CHEST_SOUND_VOLUME: f32 = 0.8;
+const LOOT_BAG_OPEN_SOUND: &str = "audio/containers/loot_bag_open.ogg";
+const LOOT_BAG_CLOSE_SOUND: &str = "audio/containers/loot_bag_close.ogg";
+const LOOT_BAG_SOUND_VOLUME: f32 = 0.8;
 const LOCK_RESTING_SPIN: f32 = 0.6;
 
 pub struct ContainersPlugin;
 
 impl Plugin for ContainersPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, (load_chest_sounds, spawn_container_placeholders))
-            .add_systems(Update, (start_chest_animations, animate_chests).chain());
+        app.add_systems(
+            Startup,
+            (
+                load_chest_sounds,
+                load_loot_bag_sounds,
+                spawn_container_placeholders,
+            ),
+        )
+        .add_systems(
+            Update,
+            (
+                (start_chest_animations, animate_chests).chain(),
+                play_loot_bag_sounds,
+            ),
+        );
     }
 }
 
@@ -47,10 +63,12 @@ struct ChestSounds {
 }
 
 impl ChestSounds {
-    fn play(&self, commands: &mut Commands, sound: &Handle<AudioSource>) {
-        commands.spawn((
-            AudioPlayer::new(sound.clone()),
-            PlaybackSettings::DESPAWN.with_volume(Volume::Linear(CHEST_SOUND_VOLUME)),
+    fn play(&self, commands: &mut Commands, mixer: &AudioMixer, sound: &Handle<AudioSource>) {
+        commands.spawn(mixer.mixed_sound(
+            sound.clone(),
+            SoundCategory::Effects,
+            CHEST_SOUND_VOLUME,
+            PlaybackSettings::DESPAWN,
         ));
     }
 }
@@ -62,6 +80,51 @@ fn load_chest_sounds(mut commands: Commands, asset_server: Res<AssetServer>) {
         lid_open: asset_server.load(LID_OPEN_SOUND),
         lid_close: asset_server.load(LID_CLOSE_SOUND),
     });
+}
+
+#[derive(Resource)]
+struct LootBagSounds {
+    open: Handle<AudioSource>,
+    close: Handle<AudioSource>,
+}
+
+fn load_loot_bag_sounds(mut commands: Commands, asset_server: Res<AssetServer>) {
+    commands.insert_resource(LootBagSounds {
+        open: asset_server.load(LOOT_BAG_OPEN_SOUND),
+        close: asset_server.load(LOOT_BAG_CLOSE_SOUND),
+    });
+}
+
+fn play_loot_bag_sounds(
+    mut commands: Commands,
+    sounds: Res<LootBagSounds>,
+    mixer: Res<AudioMixer>,
+    simulation: Res<SimulationWorld>,
+    mut outputs: MessageReader<SimulationOutput>,
+) {
+    for SimulationOutput(event) in outputs.read() {
+        let sound = match *event {
+            SimulationEvent::ContainerOpened {
+                kind: ContainerKind::LootBag,
+                ..
+            } => &sounds.open,
+            SimulationEvent::ContainerClosed { container_id }
+                if simulation
+                    .0
+                    .container(container_id)
+                    .is_some_and(|container| container.kind == ContainerKind::LootBag) =>
+            {
+                &sounds.close
+            }
+            _ => continue,
+        };
+        commands.spawn(mixer.mixed_sound(
+            sound.clone(),
+            SoundCategory::Effects,
+            LOOT_BAG_SOUND_VOLUME,
+            PlaybackSettings::DESPAWN,
+        ));
+    }
 }
 
 #[derive(Component)]
@@ -321,6 +384,7 @@ fn find_chest_parts(
 fn start_chest_animations(
     mut commands: Commands,
     sounds: Res<ChestSounds>,
+    mixer: Res<AudioMixer>,
     mut outputs: MessageReader<SimulationOutput>,
     mut chests: Query<&mut ChestVisual>,
 ) {
@@ -344,7 +408,7 @@ fn start_chest_animations(
         for mut chest in &mut chests {
             if chest.container_id == container_id {
                 change(&mut chest);
-                sounds.play(&mut commands, sound);
+                sounds.play(&mut commands, &mixer, sound);
             }
         }
     }
@@ -369,6 +433,7 @@ fn close_lid(chest: &mut ChestVisual) {
 fn animate_chests(
     mut commands: Commands,
     sounds: Res<ChestSounds>,
+    mixer: Res<AudioMixer>,
     time: Res<Time>,
     mut chests: Query<&mut ChestVisual>,
     mut transforms: Query<&mut Transform>,
@@ -387,7 +452,7 @@ fn animate_chests(
         let elapsed = elapsed + delta;
         let unlock_seconds = CONTAINER_UNLOCK_TICKS as f32 * TICK_SECONDS;
         chest.lock_motion = if elapsed >= unlock_seconds {
-            sounds.play(&mut commands, &sounds.lock_drop);
+            sounds.play(&mut commands, &mixer, &sounds.lock_drop);
             LockMotion::Fallen
         } else {
             LockMotion::Dropping { elapsed }

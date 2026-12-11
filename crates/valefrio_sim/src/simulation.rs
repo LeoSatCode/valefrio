@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     CONTAINER_INTERACT_RANGE, CONTAINER_UNLOCK_TICKS, Container, ContainerId, ContainerKind,
     EquipmentError, EquipmentItem, EquipmentSlot, GroundItem, GroundVector, Inventory,
-    ItemInstanceId, ItemKind, Loadout, PlayerCommand, SimulationEvent,
+    ItemInstanceId, ItemKind, Loadout, PlayerCommand, SimulationEvent, SurfaceKind, SurfacePatch,
 };
 
 pub const TICK_SECONDS: f32 = 1.0 / 60.0;
@@ -79,6 +79,7 @@ pub struct Simulation {
     containers: Vec<Container>,
     open_container: Option<ContainerId>,
     opening: Option<ContainerOpening>,
+    surfaces: Vec<SurfacePatch>,
 }
 
 impl Default for Simulation {
@@ -121,6 +122,11 @@ impl Default for Simulation {
             containers: vec![chest.with_lock(), loot_bag],
             open_container: None,
             opening: None,
+            surfaces: vec![SurfacePatch::new(
+                SurfaceKind::Wood,
+                GroundVector::new(2.5, -0.5),
+                GroundVector::new(5.5, 2.5),
+            )],
         }
     }
 }
@@ -174,6 +180,22 @@ impl Simulation {
     pub fn nearest_container_in_range(&self) -> Option<&Container> {
         self.nearest_container_index_in_range()
             .map(|index| &self.containers[index])
+    }
+
+    pub fn surface_patches(&self) -> &[SurfacePatch] {
+        &self.surfaces
+    }
+
+    pub fn spawn_surface_patch(&mut self, patch: SurfacePatch) {
+        self.surfaces.push(patch);
+    }
+
+    pub fn surface_at(&self, position: GroundVector) -> SurfaceKind {
+        self.surfaces
+            .iter()
+            .rev()
+            .find(|patch| patch.contains(position))
+            .map_or(SurfaceKind::default(), |patch| patch.kind)
     }
 
     pub fn is_opening_container(&self) -> bool {
@@ -317,18 +339,14 @@ impl Simulation {
             }
         }
         if commands.contains(&PlayerCommand::Attack) {
-            if self
-                .player
-                .loadout
-                .equipped(EquipmentSlot::Weapon)
-                .is_none()
-            {
-                events.push(SimulationEvent::AttackRejected {
+            match self.player.loadout.equipped(EquipmentSlot::Weapon) {
+                Some(weapon) => {
+                    self.start_attack(direction, weapon.kind, &mut events);
+                    return events;
+                }
+                None => events.push(SimulationEvent::AttackRejected {
                     reason: AttackError::NoWeaponEquipped,
-                });
-            } else {
-                self.start_attack(direction, &mut events);
-                return events;
+                }),
             }
         }
         if direction.is_zero() {
@@ -461,7 +479,12 @@ impl Simulation {
         }
     }
 
-    fn start_attack(&mut self, direction: GroundVector, events: &mut Vec<SimulationEvent>) {
+    fn start_attack(
+        &mut self,
+        direction: GroundVector,
+        weapon: ItemKind,
+        events: &mut Vec<SimulationEvent>,
+    ) {
         if !direction.is_zero() {
             self.player.facing = direction.normalized();
         }
@@ -469,6 +492,7 @@ impl Simulation {
         self.player.attack_ticks_left = ATTACK_DURATION_TICKS;
         events.push(SimulationEvent::PlayerAttacked {
             facing: self.player.facing,
+            weapon,
         });
     }
 

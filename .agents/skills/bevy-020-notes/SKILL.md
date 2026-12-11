@@ -20,6 +20,9 @@ Toolchain: Rust 1.100, Bevy 0.20.1 (`default-features = false`; features are lis
 | `TextFont { font_size: f32 }` | `FontSize::Px(..)`, `FontSource::Handle(..)` |
 | `Camera { target }` | `RenderTarget` component |
 | `materials.get_mut(h)` returning `&mut` | `if let Some(mut material) = materials.get_mut(&h)` |
+| `On<Pointer<Click>>`, `Pointer<Over>`, `Pointer<Out>` | `On<PointerClick>`, `On<PointerOver>`, `On<PointerOut>` (also `PointerDragStart`, `PointerDrag`), with `event_target()` |
+| `on_event::<T>` condition | `on_message::<T>` |
+| Building a slider by hand from `Interaction` | `bevy::ui_widgets::{Slider, SliderValue, SliderRange, SliderStep, SliderPrecision, SliderThumb, SliderDragState, ValueChange}`, already in the `default` feature |
 
 ## Pitfalls
 - **Startup order is not guaranteed** between plugins. Spawn dependent entities in response to `Added<T>`.
@@ -34,6 +37,13 @@ Toolchain: Rust 1.100, Bevy 0.20.1 (`default-features = false`; features are lis
 - **UI clicks leak into world input.** Picking observers fire `PointerClick` on button *release*, while world actions usually read `just_pressed` on *press*. Before a mouse press becomes a game command, check `HoverMap` for a hovered `Node` (see `UiPointer` in `player_input.rs`).
 - **Clippy's 7-argument limit on systems:** group related params in a `#[derive(SystemParam)]` struct with a helper method instead of `#[allow(clippy::too_many_arguments)]`.
 - **`just_pressed` in `FixedUpdate` is unreliable:** the fixed step may run zero or several times per frame. Buffer presses in an `Update` system and consume them in `SimulationSet::GatherCommands` (see `AttackRequest` in `player_input.rs`).
+- **`ui_widgets::Slider` is headless and does not update itself.** It emits `ValueChange<f32>`; an observer must insert the new `SliderValue` (or use `slider_self_update`), and a system must move the thumb from `SliderRange::thumb_position`. Put the thumb in an absolute container whose `right` equals the thumb width so it never overhangs.
+- **`ValueChange::is_final` is not a reliable "done" signal:** a click on the track (`TrackClick::Snap`) only sends `is_final: false`. To persist a value, save when the screen closes or the app exits, not on `is_final`.
+- **Saving on exit:** closing the window writes `AppExit` from `exit_on_all_closed` in `Last` (in `ExitSystems`). A system in `Last` with `.after(ExitSystems).run_if(on_message::<AppExit>)` still runs before the app stops.
+- **Animation events:** `AnimationClip::add_event(seconds, event)` triggers an `#[derive(AnimationEvent, Clone)]` on the `AnimationPlayer` entity when the clip passes that time; `add_event_fn(seconds, |commands, player, time, weight| ..)` also gives the clip's blend weight. Add them by editing the clip asset (`Assets<AnimationClip>::get_mut`) once, before the clip plays. During an `AnimationTransitions` blend, the clip fading out still fires its events, so check `weight` when a duplicate matters (footsteps).
+- **Frames of a glTF clip:** Blender imports `hero.glb` at 24 frames per second, so a frame number read there is `frame / 24` seconds in Bevy. The 110-tick attack is 44 frames: `44 / 24 = 110 / 60`.
+- **Volume of a playing sound:** `PlaybackSettings` volume is read only at spawn. To change it later, query `&mut AudioSink` and call `set_volume` (trait `bevy::audio::AudioSinkPlayback`). Valefrio does this for every sound through `AudioMixer` (skill `valefrio-audio`).
+- **Same key, two systems:** when two plugins react to `Esc`, order them explicitly (`toggle_pause_menu.before(handle_hotkeys)`) and gate the other with a run condition. Otherwise one key press closes a panel and opens the menu in the same frame.
 - **Tooling:** the bash heredoc breaks on Rust lifetimes such as `'w`. Write edit scripts to the scratchpad first, then run them.
 
 ## Facts the code no longer explains
