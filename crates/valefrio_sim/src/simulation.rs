@@ -1,3 +1,5 @@
+use serde::{Deserialize, Serialize};
+
 use crate::{
     CONTAINER_INTERACT_RANGE, Container, ContainerId, ContainerKind, EquipmentError, EquipmentItem,
     EquipmentSlot, GroundItem, GroundVector, Inventory, ItemInstanceId, ItemKind, Loadout,
@@ -6,13 +8,15 @@ use crate::{
 
 pub const TICK_SECONDS: f32 = 1.0 / 60.0;
 pub const PLAYER_MOVE_SPEED: f32 = 3.2;
-/// Duração do golpe, igual à animação `attack` (55 frames a 30 fps). Sem cancelamento: é o compromisso do combate cadenciado.
 pub const ATTACK_DURATION_TICKS: u32 = 110;
 pub const PICKUP_RANGE: f32 = 1.5;
 pub const DROP_DISTANCE: f32 = 0.65;
 
-/// O que a tecla de interação alcançaria agora. Único lugar que decide o alvo:
-/// `PlayerCommand::Interact` e o aviso `[F]` do cliente usam esta mesma resposta.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum AttackError {
+    NoWeaponEquipped,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum InteractionTarget {
     GroundItem(GroundItem),
@@ -24,7 +28,6 @@ pub struct PlayerState {
     pub position: GroundVector,
     pub facing: GroundVector,
     pub moving: bool,
-    /// Ticks que faltam para o golpe atual terminar. Zero quando não está atacando.
     pub attack_ticks_left: u32,
     pub inventory: Inventory,
     pub loadout: Loadout,
@@ -300,15 +303,19 @@ impl Simulation {
             }
         }
         if commands.contains(&PlayerCommand::Attack) {
-            if !direction.is_zero() {
-                self.player.facing = direction.normalized();
+            if self
+                .player
+                .loadout
+                .equipped(EquipmentSlot::Weapon)
+                .is_none()
+            {
+                events.push(SimulationEvent::AttackRejected {
+                    reason: AttackError::NoWeaponEquipped,
+                });
+            } else {
+                self.start_attack(direction, &mut events);
+                return events;
             }
-            self.player.moving = false;
-            self.player.attack_ticks_left = ATTACK_DURATION_TICKS;
-            events.push(SimulationEvent::PlayerAttacked {
-                facing: self.player.facing,
-            });
-            return events;
         }
         if direction.is_zero() {
             if !self.player.moving {
@@ -436,6 +443,17 @@ impl Simulation {
             item: ground_item.item,
             position: ground_item.position,
         }
+    }
+
+    fn start_attack(&mut self, direction: GroundVector, events: &mut Vec<SimulationEvent>) {
+        if !direction.is_zero() {
+            self.player.facing = direction.normalized();
+        }
+        self.player.moving = false;
+        self.player.attack_ticks_left = ATTACK_DURATION_TICKS;
+        events.push(SimulationEvent::PlayerAttacked {
+            facing: self.player.facing,
+        });
     }
 
     fn interact_with_nearest(&mut self, events: &mut Vec<SimulationEvent>) {

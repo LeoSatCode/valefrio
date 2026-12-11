@@ -17,6 +17,6 @@ pub use equipment::{
 pub use event::SimulationEvent;
 pub use ground_vector::GroundVector;
 pub use simulation::{
-    ATTACK_DURATION_TICKS, DROP_DISTANCE, InteractionTarget, PICKUP_RANGE, PLAYER_MOVE_SPEED,
-    PlayerState, Simulation, TICK_SECONDS,
+    ATTACK_DURATION_TICKS, AttackError, DROP_DISTANCE, InteractionTarget, PICKUP_RANGE,
+    PLAYER_MOVE_SPEED, PlayerState, Simulation, TICK_SECONDS,
 };

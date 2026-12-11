@@ -1,8 +1,8 @@
 use valefrio_sim::{
-    CHEST_CAPACITY, CONTAINER_INTERACT_RANGE, Container, ContainerId, ContainerKind,
-    EquipmentError, EquipmentItem, EquipmentSlot, GroundVector, Inventory, ItemInstanceId,
-    ItemKind, LOOT_BAG_CAPACITY, PLAYER_MOVE_SPEED, PlayerCommand, Simulation, SimulationEvent,
-    TICK_SECONDS,
+    ATTACK_DURATION_TICKS, CHEST_CAPACITY, CONTAINER_INTERACT_RANGE, Container, ContainerId,
+    ContainerKind, EquipmentError, EquipmentItem, EquipmentSlot, GroundVector, Inventory,
+    ItemInstanceId, ItemKind, LOOT_BAG_CAPACITY, PLAYER_MOVE_SPEED, PlayerCommand, Simulation,
+    SimulationEvent, TICK_SECONDS,
 };
 
 #[test]
@@ -347,7 +347,7 @@ fn depositing_equipped_item_moves_directly_to_container_even_when_bag_is_full() 
             .is_some()
     );
 
-    simulation.tick(&[PlayerCommand::Attack]);
+    simulation.player_mut().attack_ticks_left = ATTACK_DURATION_TICKS;
     let busy = simulation.tick(&[PlayerCommand::DepositEquippedToContainer {
         container_id: ContainerId(60),
         slot: EquipmentSlot::Torso,

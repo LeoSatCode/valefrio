@@ -18,6 +18,8 @@ const TORCH_OFFSET: Vec3 = Vec3::new(0.3, 2.1, 0.3);
 const TORCH_INTENSITY: f32 = 260_000.0;
 const TORCH_RANGE: f32 = 11.0;
 const TORCH_COLOR: Color = Color::srgb(1.0, 0.62, 0.3);
+const TURN_SHARPNESS: f32 = 24.0;
+const MAX_TURN_SPEED_RADIANS_PER_SECOND: f32 = 11.0;
 
 pub struct ArenaPlugin;
 
@@ -30,12 +32,18 @@ impl Plugin for ArenaPlugin {
         })
         .add_systems(Startup, (spawn_room, spawn_player))
         .add_systems(FixedUpdate, apply_player_moves.after(SimulationSet::Step))
-        .add_systems(Update, interpolate_player_transform);
+        .add_systems(
+            Update,
+            (interpolate_player_transform, turn_player_toward_facing),
+        );
     }
 }
 
 #[derive(Component)]
 pub struct PlayerAvatar;
+
+#[derive(Component)]
+struct TargetFacing(Quat);
 
 #[derive(Component, Default)]
 struct InterpolatedPosition {
@@ -76,6 +84,7 @@ fn spawn_player(
 ) {
     let start = simulation.0.player().position;
     let initial = Vec3::new(start.x, 0.0, start.z);
+    let initial_rotation = facing_rotation(simulation.0.player().facing);
     commands
         .spawn((
             Name::new("Player"),
@@ -84,7 +93,8 @@ fn spawn_player(
                 previous: initial,
                 current: initial,
             },
-            Transform::from_translation(initial),
+            TargetFacing(initial_rotation),
+            Transform::from_translation(initial).with_rotation(initial_rotation),
             Visibility::default(),
         ))
         .with_children(|player| {
@@ -107,18 +117,21 @@ fn spawn_player(
 
 fn apply_player_moves(
     mut outputs: MessageReader<SimulationOutput>,
-    mut avatars: Query<(&mut InterpolatedPosition, &mut Transform, &Children), With<PlayerAvatar>>,
+    mut avatars: Query<
+        (&mut InterpolatedPosition, &mut TargetFacing, &Children),
+        With<PlayerAvatar>,
+    >,
     mut models: Query<&mut HeroModel>,
 ) {
     for (mut interp, _, _) in &mut avatars {
         interp.previous = interp.current;
     }
     for SimulationOutput(event) in outputs.read() {
-        for (mut interp, mut transform, children) in &mut avatars {
+        for (mut interp, mut target_facing, children) in &mut avatars {
             let pose = match *event {
                 SimulationEvent::PlayerMoved { position, facing } => {
                     interp.current = Vec3::new(position.x, 0.0, position.z);
-                    transform.rotation = facing_rotation(facing);
+                    target_facing.0 = facing_rotation(facing);
                     HeroPose::Run
                 }
                 SimulationEvent::PlayerStopped { position } => {
@@ -126,10 +139,11 @@ fn apply_player_moves(
                     HeroPose::Idle
                 }
                 SimulationEvent::PlayerAttacked { facing } => {
-                    transform.rotation = facing_rotation(facing);
+                    target_facing.0 = facing_rotation(facing);
                     HeroPose::Attack
                 }
                 SimulationEvent::PlayerAttackFinished => HeroPose::Idle,
+                SimulationEvent::AttackRejected { .. } => continue,
                 SimulationEvent::ItemEquipped { .. }
                 | SimulationEvent::SlotUnequipped { .. }
                 | SimulationEvent::ItemDropped { .. }
@@ -159,6 +173,20 @@ fn interpolate_player_transform(
     let alpha = fixed_time.overstep_fraction();
     for (interp, mut transform) in &mut avatars {
         transform.translation = interp.previous.lerp(interp.current, alpha);
+    }
+}
+
+fn turn_player_toward_facing(
+    time: Res<Time>,
+    mut avatars: Query<(&TargetFacing, &mut Transform), With<PlayerAvatar>>,
+) {
+    let delta = time.delta_secs();
+    let blend = 1.0 - (-TURN_SHARPNESS * delta).exp();
+    let max_step = MAX_TURN_SPEED_RADIANS_PER_SECOND * delta;
+    for (target, mut transform) in &mut avatars {
+        let remaining = transform.rotation.angle_between(target.0);
+        let step = (remaining * blend).min(max_step);
+        transform.rotation = transform.rotation.rotate_towards(target.0, step);
     }
 }
 
