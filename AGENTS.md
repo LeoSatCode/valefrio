@@ -7,7 +7,8 @@ Leia este arquivo inteiro antes de mexer em qualquer coisa. Ele resume o projeto
 ## 1. O jogo
 **Valefrio** (nome de trabalho) é um dungeon crawler punitivo de fantasia sombria, com combate cadenciado e masmorras geradas aleatoriamente, para a Steam. Reaproveita o mundo do protótipo antigo em TypeScript (Montenegro, a praga, o refúgio da Última Luz) e a base técnica do Vat4.
 
-- **Documento de design:** https://claude.ai/artifact/LCvM8DzEVfjq3g6NiD6SRm. Pilares, referência, decisões tomadas e em aberto.
+- **Documento de design:** `docs/Documento de Design - Novo Dungeon Crawler.docx` (cópia oficial). O original fica em https://claude.ai/artifact/LCvM8DzEVfjq3g6NiD6SRm, que pode não abrir fora da conta antiga.
+- **Passagem de contexto:** `docs/HANDOFF.md` explica o porquê das escolhas, quem é quem, o que está pendente e como trabalhar com o Leonardo e o Matheus. Leia ao começar numa conta ou sessão nova.
 - **Lore:** `docs/LORE.md`, copiado do protótipo antigo.
 
 ### Pilares (filtram toda decisão)
