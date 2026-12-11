@@ -31,21 +31,57 @@ impl Plugin for HeroPlugin {
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum HeroPose {
     Idle,
+    Walk,
     Run,
     Attack,
 }
 
-impl HeroPose {
-    const ALL: [HeroPose; 3] = [HeroPose::Idle, HeroPose::Run, HeroPose::Attack];
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+struct HeroClip {
+    pose: HeroPose,
+    armed: bool,
+}
 
-    fn clip_name(self) -> &'static str {
-        match self {
-            HeroPose::Idle => "idle",
-            HeroPose::Run => "run",
-            HeroPose::Attack => "attack",
+impl HeroClip {
+    const ALL: [HeroClip; 7] = [
+        HeroClip::armed(HeroPose::Idle),
+        HeroClip::armed(HeroPose::Walk),
+        HeroClip::armed(HeroPose::Run),
+        HeroClip::armed(HeroPose::Attack),
+        HeroClip::unarmed(HeroPose::Idle),
+        HeroClip::unarmed(HeroPose::Walk),
+        HeroClip::unarmed(HeroPose::Run),
+    ];
+
+    const fn armed(pose: HeroPose) -> Self {
+        Self { pose, armed: true }
+    }
+
+    const fn unarmed(pose: HeroPose) -> Self {
+        Self { pose, armed: false }
+    }
+
+    fn for_pose(pose: HeroPose, armed: bool) -> Self {
+        Self {
+            pose,
+            armed: armed || pose == HeroPose::Attack,
         }
     }
 
+    fn name(self) -> &'static str {
+        match (self.pose, self.armed) {
+            (HeroPose::Idle, true) => "idle",
+            (HeroPose::Walk, true) => "walk",
+            (HeroPose::Run, true) => "run",
+            (HeroPose::Attack, _) => "attack",
+            (HeroPose::Idle, false) => "unarmed_idle",
+            (HeroPose::Walk, false) => "unarmed_walk",
+            (HeroPose::Run, false) => "unarmed_run",
+        }
+    }
+}
+
+impl HeroPose {
     fn loops(self) -> bool {
         self != HeroPose::Attack
     }
@@ -54,7 +90,8 @@ impl HeroPose {
 #[derive(Component)]
 pub struct HeroModel {
     pub wanted: HeroPose,
-    current: Option<HeroPose>,
+    armed: bool,
+    current: Option<HeroClip>,
     rig: Option<Entity>,
     equipment_meshes: HashMap<EquipmentSlot, Vec<Entity>>,
 }
@@ -67,7 +104,7 @@ struct HeroAssets {
 #[derive(Resource)]
 struct HeroAnimations {
     graph: Handle<AnimationGraph>,
-    nodes: HashMap<HeroPose, AnimationNodeIndex>,
+    nodes: HashMap<HeroClip, AnimationNodeIndex>,
 }
 
 fn load_hero_assets(mut commands: Commands, asset_server: Res<AssetServer>) {
@@ -81,6 +118,7 @@ pub fn hero_model_bundle(assets: &AssetServer) -> impl Bundle {
         Name::new("HeroModel"),
         HeroModel {
             wanted: HeroPose::Idle,
+            armed: true,
             current: None,
             rig: None,
             equipment_meshes: HashMap::new(),
@@ -122,11 +160,13 @@ pub fn prepare_hero_rig(
                 .push(descendant);
         }
     }
-    apply_loadout_visibility(
-        &hero.equipment_meshes,
-        &simulation.0.player().loadout,
-        &mut visibilities,
-    );
+    let loadout = &simulation.0.player().loadout;
+    hero.armed = is_armed(loadout);
+    apply_loadout_visibility(&hero.equipment_meshes, loadout, &mut visibilities);
+}
+
+fn is_armed(loadout: &Loadout) -> bool {
+    loadout.equipped(EquipmentSlot::Weapon).is_some()
 }
 
 fn slot_for_mesh_name(name: &str) -> Option<EquipmentSlot> {
@@ -163,7 +203,7 @@ fn apply_loadout_visibility(
 fn sync_hero_equipment(
     simulation: Res<SimulationWorld>,
     mut outputs: MessageReader<SimulationOutput>,
-    heroes: Query<&HeroModel>,
+    mut heroes: Query<&mut HeroModel>,
     mut visibilities: Query<&mut Visibility>,
 ) {
     let changed = outputs.read().any(|SimulationOutput(event)| {
@@ -176,7 +216,8 @@ fn sync_hero_equipment(
         return;
     }
     let loadout = &simulation.0.player().loadout;
-    for hero in &heroes {
+    for mut hero in &mut heroes {
+        hero.armed = is_armed(loadout);
         apply_loadout_visibility(&hero.equipment_meshes, loadout, &mut visibilities);
     }
 }
@@ -192,12 +233,12 @@ fn build_hero_animations(
     };
     let mut graph = AnimationGraph::new();
     let mut nodes = HashMap::new();
-    for pose in HeroPose::ALL {
-        let Some(clip) = gltf.named_animations.get(pose.clip_name()) else {
-            error!("Hero animation clip '{}' is missing", pose.clip_name());
+    for hero_clip in HeroClip::ALL {
+        let Some(clip) = gltf.named_animations.get(hero_clip.name()) else {
+            error!("Hero animation clip '{}' is missing", hero_clip.name());
             continue;
         };
-        nodes.insert(pose, graph.add_clip(clip.clone(), 1.0, graph.root));
+        nodes.insert(hero_clip, graph.add_clip(clip.clone(), 1.0, graph.root));
     }
     commands.insert_resource(HeroAnimations {
         graph: graphs.add(graph),
@@ -215,7 +256,8 @@ fn update_hero_pose(
         let Some(rig) = hero.rig else {
             continue;
         };
-        if hero.current == Some(hero.wanted) {
+        let wanted = HeroClip::for_pose(hero.wanted, hero.armed);
+        if hero.current == Some(wanted) {
             continue;
         }
         let Ok((mut player, transitions)) = rigs.get_mut(rig) else {
@@ -228,13 +270,13 @@ fn update_hero_pose(
             ));
             continue;
         };
-        let Some(&node) = animations.nodes.get(&hero.wanted) else {
+        let Some(&node) = animations.nodes.get(&wanted) else {
             continue;
         };
         let animation = transitions.into_inner().play(&mut player, node, POSE_BLEND);
         if hero.wanted.loops() {
             animation.repeat();
         }
-        hero.current = Some(hero.wanted);
+        hero.current = Some(wanted);
     }
 }

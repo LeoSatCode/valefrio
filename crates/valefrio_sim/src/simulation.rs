@@ -7,10 +7,27 @@ use crate::{
 };
 
 pub const TICK_SECONDS: f32 = 1.0 / 60.0;
-pub const PLAYER_MOVE_SPEED: f32 = 3.2;
+pub const PLAYER_WALK_SPEED: f32 = 1.6;
+pub const PLAYER_RUN_SPEED: f32 = 3.2;
 pub const ATTACK_DURATION_TICKS: u32 = 110;
 pub const PICKUP_RANGE: f32 = 1.5;
 pub const DROP_DISTANCE: f32 = 0.65;
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Gait {
+    #[default]
+    Walk,
+    Run,
+}
+
+impl Gait {
+    pub fn speed(self) -> f32 {
+        match self {
+            Gait::Walk => PLAYER_WALK_SPEED,
+            Gait::Run => PLAYER_RUN_SPEED,
+        }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum AttackError {
@@ -28,6 +45,7 @@ pub struct PlayerState {
     pub position: GroundVector,
     pub facing: GroundVector,
     pub moving: bool,
+    pub gait: Gait,
     pub attack_ticks_left: u32,
     pub inventory: Inventory,
     pub loadout: Loadout,
@@ -39,6 +57,7 @@ impl Default for PlayerState {
             position: GroundVector::ZERO,
             facing: GroundVector::new(0.0, 1.0),
             moving: false,
+            gait: Gait::Walk,
             attack_ticks_left: 0,
             inventory: Inventory::default(),
             loadout: Loadout::starter(),
@@ -167,7 +186,7 @@ impl Simulation {
 
     pub fn tick(&mut self, commands: &[PlayerCommand]) -> Vec<SimulationEvent> {
         let mut events = Vec::new();
-        let direction = requested_direction(commands);
+        let (direction, gait) = requested_movement(commands);
         if self.player.attack_ticks_left > 0 {
             for command in commands {
                 if matches!(
@@ -328,12 +347,14 @@ impl Simulation {
             return events;
         }
         self.player.moving = true;
-        self.player.position =
-            self.player.position + direction * (PLAYER_MOVE_SPEED * TICK_SECONDS);
+        self.player.gait = gait;
         self.player.facing = direction.normalized();
+        self.player.position =
+            self.player.position + self.player.facing * (gait.speed() * TICK_SECONDS);
         events.push(SimulationEvent::PlayerMoved {
             position: self.player.position,
             facing: self.player.facing,
+            gait,
         });
         if let Some(container_id) = self.open_container
             && self.is_container_open_and_in_range(container_id).is_none()
@@ -881,12 +902,12 @@ impl Simulation {
     }
 }
 
-fn requested_direction(commands: &[PlayerCommand]) -> GroundVector {
+fn requested_movement(commands: &[PlayerCommand]) -> (GroundVector, Gait) {
     commands
         .iter()
         .rev()
         .find_map(|command| match command {
-            PlayerCommand::Move { direction } => Some(*direction),
+            PlayerCommand::Move { direction, gait } => Some((*direction, *gait)),
             PlayerCommand::Attack
             | PlayerCommand::EquipItem { .. }
             | PlayerCommand::UnequipSlot { .. }
@@ -908,6 +929,6 @@ fn requested_direction(commands: &[PlayerCommand]) -> GroundVector {
             | PlayerCommand::DepositEquippedToContainerSlot { .. }
             | PlayerCommand::SortInventory => None,
         })
-        .unwrap_or(GroundVector::ZERO)
-        .clamped_to_unit_length()
+        .map(|(direction, gait)| (direction.clamped_to_unit_length(), gait))
+        .unwrap_or((GroundVector::ZERO, Gait::Walk))
 }

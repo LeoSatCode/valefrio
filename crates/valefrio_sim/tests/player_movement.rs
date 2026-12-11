@@ -1,6 +1,6 @@
 use valefrio_sim::{
-    ATTACK_DURATION_TICKS, GroundVector, PLAYER_MOVE_SPEED, PlayerCommand, Simulation,
-    SimulationEvent, TICK_SECONDS,
+    ATTACK_DURATION_TICKS, Gait, GroundVector, PLAYER_RUN_SPEED, PLAYER_WALK_SPEED, PlayerCommand,
+    Simulation, SimulationEvent, TICK_SECONDS,
 };
 
 const ONE_SECOND_OF_TICKS: usize = 60;
@@ -9,6 +9,14 @@ const TOLERANCE: f32 = 1e-3;
 fn move_command(x: f32, z: f32) -> PlayerCommand {
     PlayerCommand::Move {
         direction: GroundVector::new(x, z),
+        gait: Gait::Walk,
+    }
+}
+
+fn run_command(x: f32, z: f32) -> PlayerCommand {
+    PlayerCommand::Move {
+        direction: GroundVector::new(x, z),
+        gait: Gait::Run,
     }
 }
 
@@ -19,12 +27,52 @@ fn run_ticks(simulation: &mut Simulation, command: PlayerCommand, ticks: usize) 
 }
 
 #[test]
-fn one_second_of_movement_covers_the_move_speed() {
+fn one_second_of_walking_covers_the_walk_speed() {
     let mut simulation = Simulation::new();
     run_ticks(&mut simulation, move_command(1.0, 0.0), ONE_SECOND_OF_TICKS);
     let travelled = simulation.player().position.x;
-    let expected = PLAYER_MOVE_SPEED * TICK_SECONDS * ONE_SECOND_OF_TICKS as f32;
+    let expected = PLAYER_WALK_SPEED * TICK_SECONDS * ONE_SECOND_OF_TICKS as f32;
     assert!((travelled - expected).abs() < TOLERANCE);
+}
+
+#[test]
+fn one_second_of_running_covers_the_run_speed() {
+    let mut simulation = Simulation::new();
+    run_ticks(&mut simulation, run_command(1.0, 0.0), ONE_SECOND_OF_TICKS);
+    let travelled = simulation.player().position.x;
+    let expected = PLAYER_RUN_SPEED * TICK_SECONDS * ONE_SECOND_OF_TICKS as f32;
+    assert!((travelled - expected).abs() < TOLERANCE);
+}
+
+#[test]
+fn a_partial_stick_walks_at_full_walk_speed() {
+    let mut simulation = Simulation::new();
+    run_ticks(&mut simulation, move_command(0.3, 0.0), ONE_SECOND_OF_TICKS);
+    let travelled = simulation.player().position.x;
+    let expected = PLAYER_WALK_SPEED * TICK_SECONDS * ONE_SECOND_OF_TICKS as f32;
+    assert!((travelled - expected).abs() < TOLERANCE);
+}
+
+#[test]
+fn each_step_reports_the_gait_used() {
+    let mut simulation = Simulation::new();
+    let walked = simulation.tick(&[move_command(1.0, 0.0)]);
+    assert!(matches!(
+        walked.as_slice(),
+        [SimulationEvent::PlayerMoved {
+            gait: Gait::Walk,
+            ..
+        }]
+    ));
+    let ran = simulation.tick(&[run_command(1.0, 0.0)]);
+    assert!(matches!(
+        ran.as_slice(),
+        [SimulationEvent::PlayerMoved {
+            gait: Gait::Run,
+            ..
+        }]
+    ));
+    assert_eq!(simulation.player().gait, Gait::Run);
 }
 
 #[test]

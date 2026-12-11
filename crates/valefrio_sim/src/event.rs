@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    AttackError, ContainerId, ContainerKind, EquipmentError, EquipmentItem, EquipmentSlot,
+    AttackError, ContainerId, ContainerKind, EquipmentError, EquipmentItem, EquipmentSlot, Gait,
     GroundVector,
 };
 
@@ -10,6 +10,7 @@ pub enum SimulationEvent {
     PlayerMoved {
         position: GroundVector,
         facing: GroundVector,
+        gait: Gait,
     },
     PlayerStopped {
         position: GroundVector,

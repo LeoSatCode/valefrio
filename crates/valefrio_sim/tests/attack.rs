@@ -1,5 +1,5 @@
 use valefrio_sim::{
-    AttackError, EquipmentSlot, GroundVector, PlayerCommand, Simulation, SimulationEvent,
+    AttackError, EquipmentSlot, Gait, GroundVector, PlayerCommand, Simulation, SimulationEvent,
 };
 
 fn unarmed_simulation() -> Simulation {
@@ -37,7 +37,13 @@ fn a_rejected_attack_does_not_stop_the_player_from_walking() {
     let mut simulation = unarmed_simulation();
     let direction = GroundVector::new(1.0, 0.0);
 
-    let events = simulation.tick(&[PlayerCommand::Attack, PlayerCommand::Move { direction }]);
+    let events = simulation.tick(&[
+        PlayerCommand::Attack,
+        PlayerCommand::Move {
+            direction,
+            gait: Gait::Walk,
+        },
+    ]);
 
     assert!(matches!(
         events.as_slice(),

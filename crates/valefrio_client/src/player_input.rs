@@ -2,12 +2,13 @@ use bevy::ecs::system::SystemParam;
 use bevy::picking::hover::HoverMap;
 use bevy::picking::pointer::PointerId;
 use bevy::prelude::*;
-use valefrio_sim::{GroundVector, PlayerCommand};
+use valefrio_sim::{Gait, GroundVector, PlayerCommand};
 
 use crate::inventory_ui::InventoryUiState;
 use crate::simulation_bridge::{PendingCommands, SimulationSet, SimulationWorld};
 
 const STICK_DEADZONE: f32 = 0.2;
+const RUN_STICK_THRESHOLD: f32 = 0.85;
 
 pub struct PlayerInputPlugin;
 
@@ -97,12 +98,33 @@ fn gather_movement(
     gamepads: Query<&Gamepad>,
     mut pending: ResMut<PendingCommands>,
 ) {
-    let direction = gamepad_direction(&gamepads).unwrap_or_else(|| keyboard_direction(&keys));
+    let (direction, gait) = gamepad_movement(&gamepads).unwrap_or_else(|| keyboard_movement(&keys));
     if direction != Vec2::ZERO {
         pending.0.push(PlayerCommand::Move {
             direction: GroundVector::new(direction.x, direction.y),
+            gait,
         });
     }
+}
+
+fn keyboard_movement(keys: &ButtonInput<KeyCode>) -> (Vec2, Gait) {
+    let gait = if keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]) {
+        Gait::Run
+    } else {
+        Gait::Walk
+    };
+    (keyboard_direction(keys), gait)
+}
+
+fn gamepad_movement(gamepads: &Query<&Gamepad>) -> Option<(Vec2, Gait)> {
+    gamepad_direction(gamepads).map(|direction| {
+        let gait = if direction.length() >= RUN_STICK_THRESHOLD {
+            Gait::Run
+        } else {
+            Gait::Walk
+        };
+        (direction, gait)
+    })
 }
 
 fn keyboard_direction(keys: &ButtonInput<KeyCode>) -> Vec2 {

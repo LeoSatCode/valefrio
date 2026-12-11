@@ -1,9 +1,3 @@
-"""Monta o GLB do herói: corpo base + armadura inicial + espada na mão + animações do Mixamo.
-
-Uso (Blender headless, a partir da raiz do repositório):
-    blender -b --factory-startup --python tools/build_hero.py -- assets/models/hero.glb [pasta_de_previews]
-"""
-
 import sys
 from pathlib import Path
 
@@ -20,8 +14,12 @@ SWORD = ASSETS / "weapons/GreatSword.fbx"
 BASE_CLIP = "idle"
 CLIPS = [
     ("idle", "Great Sword Idle.fbx"),
+    ("walk", "Great Sword Walk.fbx"),
     ("run", "Great Sword Run.fbx"),
     ("attack", "Great Sword Slash.fbx"),
+    ("unarmed_idle", "Unarmed Idle.fbx"),
+    ("unarmed_walk", "Unarmed Walk Forward.fbx"),
+    ("unarmed_run", "Unarmed Run Forward.fbx"),
 ]
 
 SWORD_GRIP_Z = 2.55

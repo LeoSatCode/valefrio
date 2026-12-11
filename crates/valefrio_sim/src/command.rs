@@ -1,11 +1,12 @@
 use serde::{Deserialize, Serialize};
 
-use crate::{ContainerId, EquipmentSlot, GroundVector, ItemInstanceId};
+use crate::{ContainerId, EquipmentSlot, Gait, GroundVector, ItemInstanceId};
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub enum PlayerCommand {
     Move {
         direction: GroundVector,
+        gait: Gait,
     },
     Attack,
     EquipItem {

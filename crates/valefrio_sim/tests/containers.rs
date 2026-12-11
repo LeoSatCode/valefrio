@@ -1,7 +1,7 @@
 use valefrio_sim::{
     ATTACK_DURATION_TICKS, CHEST_CAPACITY, CONTAINER_INTERACT_RANGE, Container, ContainerId,
-    ContainerKind, EquipmentError, EquipmentItem, EquipmentSlot, GroundVector, Inventory,
-    ItemInstanceId, ItemKind, LOOT_BAG_CAPACITY, PLAYER_MOVE_SPEED, PlayerCommand, Simulation,
+    ContainerKind, EquipmentError, EquipmentItem, EquipmentSlot, Gait, GroundVector, Inventory,
+    ItemInstanceId, ItemKind, LOOT_BAG_CAPACITY, PLAYER_RUN_SPEED, PlayerCommand, Simulation,
     SimulationEvent, TICK_SECONDS,
 };
 
@@ -237,11 +237,12 @@ fn walking_out_of_range_closes_open_container() {
     simulation.tick(&[PlayerCommand::OpenNearestContainer]);
     assert_eq!(simulation.open_container_id(), Some(ContainerId(40)));
 
-    let ticks_to_leave = ((0.5 / (PLAYER_MOVE_SPEED * TICK_SECONDS)).ceil() as usize) + 1;
+    let ticks_to_leave = ((0.5 / (PLAYER_RUN_SPEED * TICK_SECONDS)).ceil() as usize) + 1;
     let mut closed = false;
     for _ in 0..ticks_to_leave {
         let events = simulation.tick(&[PlayerCommand::Move {
             direction: GroundVector::new(-1.0, 0.0),
+            gait: Gait::Run,
         }]);
         if events.contains(&SimulationEvent::ContainerClosed {
             container_id: ContainerId(40),

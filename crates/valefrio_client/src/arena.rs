@@ -1,5 +1,5 @@
 use bevy::prelude::*;
-use valefrio_sim::{GroundVector, SimulationEvent};
+use valefrio_sim::{Gait, GroundVector, SimulationEvent};
 
 use crate::hero::{HeroModel, HeroPose, hero_model_bundle, prepare_hero_rig};
 use crate::simulation_bridge::{SimulationOutput, SimulationSet, SimulationWorld};
@@ -129,10 +129,17 @@ fn apply_player_moves(
     for SimulationOutput(event) in outputs.read() {
         for (mut interp, mut target_facing, children) in &mut avatars {
             let pose = match *event {
-                SimulationEvent::PlayerMoved { position, facing } => {
+                SimulationEvent::PlayerMoved {
+                    position,
+                    facing,
+                    gait,
+                } => {
                     interp.current = Vec3::new(position.x, 0.0, position.z);
                     target_facing.0 = facing_rotation(facing);
-                    HeroPose::Run
+                    match gait {
+                        Gait::Walk => HeroPose::Walk,
+                        Gait::Run => HeroPose::Run,
+                    }
                 }
                 SimulationEvent::PlayerStopped { position } => {
                     interp.current = Vec3::new(position.x, 0.0, position.z);

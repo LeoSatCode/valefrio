@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use bevy::prelude::*;
 use bevy::render::view::screenshot::{Screenshot, save_to_disk};
-use valefrio_sim::{GroundVector, PlayerCommand};
+use valefrio_sim::{Gait, GroundVector, PlayerCommand};
 
 use crate::simulation_bridge::{PendingCommands, SimulationSet};
 
@@ -76,6 +76,7 @@ fn walk_during_capture(mut script: ResMut<CaptureScript>, mut pending: ResMut<Pe
     if script.is_walking() {
         pending.0.push(PlayerCommand::Move {
             direction: SCRIPTED_WALK,
+            gait: Gait::Run,
         });
     }
     if script.frame >= ATTACK_FRAME && !script.attack_sent {
