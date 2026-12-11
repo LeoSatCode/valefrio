@@ -33,9 +33,14 @@ Este arquivo resume o que aconteceu nas conversas que criaram o Valefrio em Rust
 | `e618fdf` | Skills movidas para `.agents/skills/`, para todos os agentes enxergarem |
 | `b56f9a2` | Revisão do trabalho do Matheus: `Interact` decidido pela simulação, clique no HUD não golpeia mais, textura da espada versionada |
 | `56b251c`, `8d1a7e5` | Matheus: arrastar e soltar entre posições, ordenação e visão por categoria no inventário |
+| `e2895b5` | Este arquivo de passagem de contexto |
+| `2017fc7` | Comentários removidos do código e regras dos agentes alinhadas ao `AGENTS.md` |
+| `04bc35c` | Ataque recusado sem arma (`AttackRejected`) e virada suave do herói no cliente |
+| `8afc64b` | Andar por padrão e correr com `Shift` (`Gait`), mais poses sem arma (`unarmed_idle`, `unarmed_walk`, `unarmed_run`) |
+| `9cfb1c3` | Baú com o modelo do Matheus: tranca que cai, tampa animada, sons do Kenney (`CREDITS.md`) e `tools/build_containers.py` |
 
 ## Pendências
-- **Próximo passo de jogo:** um inimigo com ataque avisado e dano, tanto do herói quanto no herói. É o "protótipo de combate" da seção 8 do `AGENTS.md`. Hoje o golpe não acerta nada.
+- **Próximo passo de jogo:** um inimigo com ataque avisado e dano, tanto do herói quanto no herói. É o "protótipo de combate" da seção 8 do `AGENTS.md`. Hoje o golpe não acerta nada. Ele depende de duas decisões em aberto: o aviso prévio dos ataques (o protótipo pede um ataque avisado) e a punição na morte, que o documento de design manda fechar antes do protótipo.
 - **Decisões em aberto:** nada disso deve ser implementado antes de o Leonardo e o Matheus decidirem.
   - fôlego ou recarga como recurso do combate;
   - o que acontece com o equipamento ao morrer;
@@ -55,7 +60,7 @@ Este arquivo resume o que aconteceu nas conversas que criaram o Valefrio em Rust
 - **`Simulation::player_mut()` é público:** só os testes usam. Se o cliente passar a usá-lo, isso quebra a regra de que só a simulação muda o estado do jogo.
 
 ## Ferramentas e contas
-- **Blender 5.2:** `C:\Program Files\Blender Foundation\Blender 5.2\blender.exe`, sempre com `-b --factory-startup --python <script>`. Os scripts são `tools/build_hero.py` (herói) e `tools/build_items.py` (itens no chão).
+- **Blender 5.2:** `C:\Program Files\Blender Foundation\Blender 5.2\blender.exe`, sempre com `-b --factory-startup --python <script>`. Os scripts são `tools/build_hero.py` (herói), `tools/build_items.py` (itens no chão) e `tools/build_containers.py` (baú). Os comandos completos estão no `AGENTS.md`.
 - **Mixamo:**
   - usa a conta Adobe do Leonardo, no Chrome dele;
   - o personagem `CHARACTER_BASE` já está carregado lá;
@@ -64,7 +69,7 @@ Este arquivo resume o que aconteceu nas conversas que criaram o Valefrio em Rust
   - depois, acrescente o arquivo em `CLIPS` no `tools/build_hero.py` e remonte o GLB.
 - **Modo de captura:**
   - rode o cliente com `VALEFRIO_CAPTURE_DIR` apontando para uma pasta;
-  - ele tira `start.png`, `moved.png`, `stopped.png` e `attack.png`, e fecha sozinho;
+  - ele tira `start.png`, `moved.png`, `stopped.png` e `attack.png`, anda até o baú e o abre (`chest_shake.png`, `chest_lock_fall.png`, `chest_open.png`), e fecha sozinho;
   - **olhe os prints** antes de dizer que algo funciona.
 - **Windows:** feche o jogo antes de recompilar, porque o Windows trava o executável enquanto ele roda (`taskkill /IM valefrio.exe /F`).
 - **`gh`:** não está instalado. Os pushes usam o git direto, com a credencial já salva na máquina.

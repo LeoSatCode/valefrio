@@ -88,8 +88,8 @@ cargo dev
   `"C:\Program Files\Blender Foundation\Blender 5.2\blender.exe" -b --factory-startup --python tools/build_items.py -- assets/models/items screenshots/items`
 - **Baú (arte):** a fonte fica em `assets/containers/chest/` (`chest.fbx` e `textures/`), e o `.blend` em `Models/chest/`. `tools/build_containers.py` gera `assets/models/containers/chest.glb` com as peças `chest_body`, `chest_lid` (pivô na dobradiça) e `chest_lock` (pivô no centro), que o cliente anima pelo nome.
 
-  Rode da raiz, sempre com caminho absoluto para as prévias:
-  `"C:\Program Files\Blender Foundation\Blender 5.2\blender.exe" -b --factory-startup --python tools/build_containers.py -- assets/models/containers C:/Users/leona/Documents/Valefrio/screenshots/containers`
+  Rode da raiz no PowerShell, sempre com caminho absoluto para as prévias (o `$PWD` resolve isso em qualquer máquina):
+  `& "C:\Program Files\Blender Foundation\Blender 5.2\blender.exe" -b --factory-startup --python tools/build_containers.py -- assets/models/containers "$PWD\screenshots\containers"`
 - O Blender fica em `C:\Program Files\Blender Foundation\Blender 5.2\blender.exe`. Rode sempre com `-b --factory-startup --python <arquivo>`.
 - Feche o cliente antes de recompilar: o Windows trava o executável enquanto ele roda.
 
