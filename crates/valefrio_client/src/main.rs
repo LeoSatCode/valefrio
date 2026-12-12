@@ -5,6 +5,7 @@ mod capture;
 mod containers;
 mod creature_sounds;
 mod creatures;
+mod dungeon_art;
 mod equipment_icons;
 mod follow_camera;
 mod ground_items;
@@ -28,6 +29,7 @@ use capture::CapturePlugin;
 use containers::ContainersPlugin;
 use creature_sounds::CreatureSoundsPlugin;
 use creatures::CreaturesPlugin;
+use dungeon_art::DungeonArtPlugin;
 use follow_camera::FollowCameraPlugin;
 use ground_items::GroundItemsPlugin;
 use hero::HeroPlugin;
@@ -53,7 +55,7 @@ fn main() -> AppExit {
         .add_plugins((
             SimulationBridgePlugin,
             PlayerInputPlugin,
-            ArenaPlugin,
+            (ArenaPlugin, DungeonArtPlugin),
             HeroPlugin,
             HeroSoundsPlugin,
             ContainersPlugin,

@@ -28,3 +28,6 @@ assets/**/*.fbx
 assets/**/*.blend
 assets/**/*.blend1
 assets/**/*.fbm/
+
+# Fontes das texturas do cenário: o jogo carrega só o que tools/build_environment_textures.py gera.
+assets/environment/source/

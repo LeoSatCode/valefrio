@@ -11,7 +11,7 @@ description: Valefrio's map, collision and camera occlusion - the DungeonLayout 
 | Layout: rooms, corridors, walls, start | `crates/valefrio_sim/src/dungeon.rs` (`DungeonLayout`, `FloorArea`, `AreaKind`, `WALL_CELL_SIZE`) |
 | Colliders | `crates/valefrio_sim/src/collision.rs` (`Collider`, `Obstacle::push_out`) |
 | Player collision, pillars | `crates/valefrio_sim/src/simulation.rs` (`PLAYER_RADIUS`, `TEST_LEVEL_PILLARS`, `resolve_collisions`) |
-| Drawing floor, walls, pillars | `crates/valefrio_client/src/arena.rs` (`spawn_room`) |
+| Drawing floor, walls, pillars, cracks | `crates/valefrio_client/src/dungeon_art.rs` (`DungeonArtPlugin`, skill `valefrio-environment-art`) |
 | Transparent walls | `crates/valefrio_client/src/occlusion_fade.rs` (`CameraOccluder`, `OcclusionFadePlugin`) |
 | Capture route | `crates/valefrio_client/src/capture.rs` (`SCRIPT`) |
 | Tests | `tests/dungeon.rs`, `tests/collision.rs`, helper `tests/common/mod.rs` |
@@ -38,7 +38,7 @@ Changing the start breaks every test that assumes the hero is in the hall next t
 ## Triggers and scripted events (`trigger.rs`)
 - A `Trigger { id, condition, action, fired }` fires once, the first tick its `TriggerCondition` holds: `TriggerFired`, then its `TriggerAction`. Conditions: `PlayerEnters { min, max }` (built with `TriggerCondition::player_enters(corner, corner)`, which orders the corners) and `ContainerOpening { container_id }` (this tick's `ContainerOpening` or `ContainerOpened` event of that container, so it also fires for a container with no lid). A new condition is a variant plus its arm in `fire_triggers`. `Simulation::tick` runs the player first, then the triggers, then the moving creatures, so scripted events keep going while the player is busy (opening a chest, attacking).
 - Triggers are world data like walls: they live in the simulation (`triggers()`, `spawn_trigger`), the client never decides when one fires. This is how the user's "an area that fires an event" survives procedural maps: a generator will place `Trigger`s with the rooms.
-- `WallCrack { position, facing }` (`wall_cracks()`) marks a crack on a wall face, facing into the floor; `every_wall_crack_opens_from_a_wall_onto_the_floor` checks it. `arena.rs` draws each as a few unlit black shards on the wall. Cracks are where creatures come out and escape to.
+- `WallCrack { position, facing }` (`wall_cracks()`) marks a crack on a wall face, facing into the floor; `every_wall_crack_opens_from_a_wall_onto_the_floor` checks it. `dungeon_art.rs` draws each as a crack decal on the wall. Cracks are where creatures come out and escape to.
 - Current triggers: the **lurker crossing** (x 21..23, z 7..8.5, in the corridor a few steps before the middle room: the user wants only a glimpse through the corridor's mouth, not a full view) the **running unlock** (`TriggerId(3)`, `TriggerAction::UnlockRunning`, the same area as the crossing: the player cannot run until he has seen the lurker; it sets `PlayerState::running_unlocked` and sends `RunningUnlocked`; a trigger has one action, so a second effect on the same spot is a second trigger with the same area) and the **prowl** (when the hall chest lid starts to lift; see `valefrio-creatures`). Cracks: middle room east wall (25, 1) and hall east wall (10, -2.5), beside the corridor.
 - A new scripted event: add a `TriggerAction` variant, handle it in `fire_triggers`, give it events and tests (`tests/scripted_events.rs`, `tests/prowl.rs`), and make the client react to the events.
 
@@ -49,8 +49,8 @@ Changing the start breaks every test that assumes the hero is in the hall next t
 - **Something new that blocks movement** gets an `obstacle()` and joins the chain in `resolve_collisions`, plus a test in `tests/collision.rs` that walks into it and checks the hero stops outside. A blocker farther than `COLLISION_REACH` from its centre is skipped, so a single obstacle bigger than about 4 m across must be split, or the reach raised.
 - Collision tests: walk with `Move` for a fixed number of ticks and assert on the distance to the obstacle. Aim straight at it or along its long axis; a diagonal approach can slide past the shape and pass for the wrong reason.
 
-## Drawing (`arena.rs`)
-- One floor plane per `FloorArea`, one 1 x 2.5 x 1 m cuboid per wall, one cuboid or cylinder per pillar, rotated by `yaw`.
+## Drawing (`dungeon_art.rs`)
+- Textured quads per walkable cell for the floor, one 1 x 2.5 x 1 m textured box per wall, one 1 x 3 x 1 m box per pillar, rotated by `yaw`. Textures, atlases and UVs are in the skill `valefrio-environment-art`.
 - **Each wall and pillar gets its own material** (`materials.add(..)` per entity), because the fade changes the material's alpha and a shared material would fade every wall at once.
 
 ## Occlusion fade (`occlusion_fade.rs`)

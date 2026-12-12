@@ -32,7 +32,8 @@ Equipamento ao morrer, recurso do combate (fôlego ou recarga), doenças, visão
   - `crates/valefrio_client` (binário `valefrio`): a Bevy. Principais arquivos:
     - `simulation_bridge.rs`: guarda a `Simulation`, roda um tick por `FixedUpdate` e publica cada evento como a mensagem `SimulationOutput`;
     - `player_input.rs`: teclado e gamepad viram `PlayerCommand` no conjunto `SimulationSet::GatherCommands` (movimento, ataque e interação `F`/gamepad Sul);
-    - `arena.rs`: sala de teste, personagem e tocha; desenha o chão e as paredes do mapa (`layout()`, paredes de 2,5 m), as áreas de superfície (`surface_patches()`; madeira em tábuas) e as pilastras (`obstacles()`) da simulação e aplica os eventos ao que aparece na tela;
+    - `arena.rs`: personagem e tocha, e aplica os eventos do herói ao que aparece na tela;
+    - `dungeon_art.rs`: desenha o mapa da simulação com texturas de pixel art: chão por célula com variações sorteadas por bloco de 2 m, paredes de 2,5 m com rodapé e topo (atlas), pilastras, o piso de madeira (`surface_patches()`) e as fendas; amostragem "nearest" com mipmaps gerados na CPU;
     - `hero.rs`: modelo do herói (`hero.glb`), troca de poses (`idle`, `run`, `attack`) e visibilidade das peças equipadas;
     - `ground_items.rs`: modelos 3D estáticos dos itens no chão (`assets/models/items/*.glb`) e aviso contextual `[F]` no HUD;
     - `containers.rs`: baú com o modelo do Matheus (`assets/models/containers/chest.glb`), animação e som da tranca caindo e da tampa abrindo e fechando (sons em `assets/audio/containers/`, do RPG Audio de Kenney, CC0, creditado em `CREDITS.md`); sacola de saque ainda placeholder, mas com som de abrir e fechar (`loot_bag_open`/`loot_bag_close`);
@@ -55,6 +56,7 @@ Equipamento ao morrer, recurso do combate (fôlego ou recarga), doenças, visão
   - `valefrio-inventory-items`: equipamento, alforje, itens no chão, baús/sacolas, exportação no Blender e UI arrastável.
   - `valefrio-audio`: volume geral e por categoria (`AudioMixer`), como tocar um som novo, menu do `Esc` com os sliders e o `audio.cfg` salvo entre as sessões.
   - `valefrio-creatures`: criaturas do começo ao fim: rig por script no Blender, animações procedurais, contato das mãos e pés com o chão, exportação com a IK assada, `Creature` e colisor do corpo na simulação, modelo e animação no cliente.
+  - `valefrio-environment-art`: texturas do cenário (chão, paredes, rodapé, topo, pilastras, fendas), o estilo dos prompts, o script que as prepara e como o `dungeon_art.rs` as aplica.
   - `valefrio-dungeon-collision`: mapa de salas e corredores (`DungeonLayout`), paredes geradas na grade de 1 m, início do jogador, colisão (`Obstacle`), transparência das paredes que escondem o herói (`CameraOccluder`) e o roteiro do modo de captura.
 
   **Ao terminar uma feature**, antes do commit, crie uma skill nova se ela abriu uma área própria (arquivos, pipeline, armadilhas) ou atualize a skill existente que a cobre. Detalhes em `add-mechanic`, seção "keep the skills current".
@@ -115,6 +117,8 @@ cargo dev
      `& "C:\Program Files\Blender Foundation\Blender 5.2\blender.exe" -b Models/the_thing/the_thing_rigged.blend --python tools/measure_creature_contact.py`
   3. `tools/export_creature.py` exporta `assets/models/creatures/the_thing.glb` só com os ossos que deformam, com a IK assada nas animações, sombreamento chapado e materiais foscos.
      `& "C:\Program Files\Blender Foundation\Blender 5.2\blender.exe" -b Models/the_thing/the_thing_rigged.blend --python tools/export_creature.py -- assets/models/creatures/the_thing.glb`
+- **Cenário (texturas):** as imagens geradas no ChatGPT ficam em `assets/environment/source/` (fora do build), e `tools/build_environment_textures.py` gera as texturas do jogo em `assets/environment/` (128 px por metro, atlas das paredes e das pilastras, fenda sem o fundo verde). Sem `source/wall/wall_base_1.png`, o rodapé é improvisado a partir da parede; para trocar, coloque o arquivo e rode de novo:
+  `python tools/build_environment_textures.py assets/environment`
 - **Sons gravados (Freesound):** as gravações originais, todas CC0, ficam em `tools/sound_sources/freesound/`, e `tools/cut_sounds.py` recorta cada pisada, limpa o chiado, muda o tom, monta as camadas da criatura e grava os `.ogg` em `assets/audio/` (`footsteps/boot_stone_*`, `footsteps/barefoot_*` `creatures/lurker_*`, `ambience/*` e `hero/panting_0`; os loops do ambiente se fecham com uma transição cruzada, as pedrinhas saem com o mesmo volume médio, e os passos na pedra ganham uma reverberação curta de sala de pedra, porque passo seco soa como chão de casa). Precisa do ffmpeg, no PATH ou passado como segundo argumento. Os tempos de cada recorte ficam no próprio script:
   `python tools/cut_sounds.py assets/audio`
   O volume de cada som no jogo segue a tabela de mixagem da skill `valefrio-audio`; `tools/measure_sound_levels.py` mede a intensidade de cada arquivo:
