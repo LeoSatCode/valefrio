@@ -69,10 +69,13 @@ fn each_step_reports_the_gait_used() {
     let ran = simulation.tick(&[run_command(1.0, 0.0)]);
     assert!(matches!(
         ran.as_slice(),
-        [SimulationEvent::PlayerMoved {
-            gait: Gait::Run,
+        [
+            SimulationEvent::PlayerMoved {
+                gait: Gait::Run,
+                ..
+            },
             ..
-        }]
+        ]
     ));
     assert_eq!(simulation.player().gait, Gait::Run);
 }

@@ -20,8 +20,8 @@ const DASH_STEP_SOUNDS: [&str; 4] = [
     "audio/creatures/lurker_dash_step_3.ogg",
 ];
 const STEP_PLAYBACK_SPEEDS: [f32; 4] = [1.0, 0.94, 1.06, 0.97];
-const CRAWL_STEP_VOLUME: f32 = 0.9;
-const DASH_STEP_VOLUME: f32 = 1.0;
+const CRAWL_STEP_VOLUME: f32 = 0.6;
+const DASH_STEP_VOLUME: f32 = 0.7;
 const CLIP_FRAMES_PER_SECOND: f32 = 24.0;
 const CRAWL_CONTACT_FRAMES: [f32; 4] = [0.0, 10.0, 20.0, 30.0];
 const DASH_CONTACT_FRAMES: [f32; 3] = [1.0, 8.0, 13.0];
@@ -30,6 +30,8 @@ const PAD_GAPS: [f32; 2] = [0.25, 0.6];
 const SOUND_HEIGHT: f32 = 0.2;
 const EAR_GAP: f32 = 4.0;
 const HEARING_SCALE: f32 = 0.25;
+const REVEAL_SOUND: &str = "audio/creatures/lurker_reveal_0.ogg";
+const REVEAL_VOLUME: f32 = 0.35;
 
 pub struct CreatureSoundsPlugin;
 
@@ -39,7 +41,11 @@ impl Plugin for CreatureSoundsPlugin {
             .add_systems(Startup, (load_step_sounds, spawn_listener))
             .add_systems(
                 Update,
-                (follow_player_with_listener, play_unseen_creature_steps),
+                (
+                    follow_player_with_listener,
+                    play_unseen_creature_steps,
+                    play_first_sighting_sting,
+                ),
             )
             .add_observer(play_animated_step);
     }
@@ -238,4 +244,33 @@ fn play_step(
 
 fn sound_point(position: GroundVector) -> Vec3 {
     Vec3::new(position.x, SOUND_HEIGHT, position.z)
+}
+
+fn play_first_sighting_sting(
+    mut outputs: MessageReader<SimulationOutput>,
+    mut already_seen: Local<bool>,
+    mut commands: Commands,
+    asset_server: Res<AssetServer>,
+    mixer: Res<AudioMixer>,
+) {
+    for SimulationOutput(event) in outputs.read() {
+        if *already_seen
+            || !matches!(
+                event,
+                SimulationEvent::CreatureAppeared { hidden: false, .. }
+            )
+        {
+            continue;
+        }
+        *already_seen = true;
+        commands.spawn((
+            Name::new("LurkerRevealSting"),
+            mixer.mixed_sound(
+                asset_server.load(REVEAL_SOUND),
+                SoundCategory::Effects,
+                REVEAL_VOLUME,
+                PlaybackSettings::DESPAWN,
+            ),
+        ));
+    }
 }

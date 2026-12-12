@@ -273,6 +273,8 @@ fn apply_player_moves(
                 | SimulationEvent::InventorySorted
                 | SimulationEvent::EquipmentActionRejected { .. }
                 | SimulationEvent::TriggerFired { .. }
+                | SimulationEvent::RunningUnlocked
+                | SimulationEvent::StaminaChanged { .. }
                 | SimulationEvent::CreatureAppeared { .. }
                 | SimulationEvent::CreatureMoved { .. }
                 | SimulationEvent::CreatureVanished { .. } => continue,

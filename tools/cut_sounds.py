@@ -9,7 +9,9 @@ SAMPLE_RATE = 48000
 PEAK_DBFS = -1.0
 PRE_ROLL = 0.01
 FADE_IN = 0.003
-SOURCES = Path(__file__).resolve().parent / "sound_sources" / "freesound"
+SOUND_SOURCES = Path(__file__).resolve().parent / "sound_sources"
+SOURCES = SOUND_SOURCES / "freesound"
+LOOP_LOUDNESS_DBFS = -20.0
 
 WOOD = "635054__sillygrizzlies__barefoot-walking-footsteps-on-wood.wav"
 CRAWL_SLAPS = "260824__iccleste__baby-crawling-on-laminate.wav"
@@ -19,9 +21,21 @@ BOOTS_ON_STONE = "521590__fission9__hiking-boot-footsteps-on-stone.wav"
 BOOTS_ON_CONCRETE = "813622__securesubset__footsteps-stone-rock-concrete-cement.wav"
 BARE_FEET_ON_STONE = "245938__sophiehall3535__bare-feet-light.wav"
 BARE_FEET_RUNNING = "272287__sturmankin__concrete_01c_barefeet_run.wav"
+DUNGEON_AIR = "530161__flamiffer__dungeon-air_60s-115s.flac"
+WIND_DRONE = "454356__kyles__wind-drone-howl-tunnel-stairwell5-eerie.flac"
+CAVE_DRIPS = "177958__sclolex__water-dripping-in-cave.wav"
+GRAVEL_DEBRIS = "569746__sheyvan__gravel-stone-dirt-debris-falling-small-1-13.wav"
+STONE_CRUMBLE = "521956__kastenfrosch__stone-crumble-2.ogg"
+STONES_FALLING = "567251__iwanplays__stones-falling.wav"
+MAPLE_FIRE = "519520__nivatius__maple-fire.mp3"
+PANTING = "395563__soundsforhim__panting.mp3"
+LURKER_REVEAL_CAPTURE = "../screen_recordings/lurker_reveal_capture.wav"
 
-DENOISED_SOURCES = {
+SOURCE_FILTERS = {
     BARE_FEET_RUNNING: "afftdn=nf=-45,highpass=f=80",
+    GRAVEL_DEBRIS: "lowpass=f=3000",
+    STONE_CRUMBLE: "lowpass=f=3000",
+    STONES_FALLING: "lowpass=f=2200",
 }
 STONE_ROOM_REFLECTIONS = ((0.007, 0.35), (0.013, 0.27), (0.021, 0.2), (0.031, 0.15), (0.043, 0.1))
 STONE_ROOM_TAIL_SECONDS = 0.4
@@ -79,6 +93,7 @@ BAREFOOT_STONE_TAKES = [
     (BARE_FEET_ON_STONE, 2.477),
 ]
 STONE_ROOM_SOUNDS = {"footsteps/boot_stone_step", "footsteps/barefoot_stone_step"}
+LOUDNESS_MATCHED_SOUNDS = {"ambience/pebbles": -30.0}
 
 SOUNDS = {
     "footsteps/boot_stone_step": single_hits(BOOT_STONE_TAKES, 0.25),
@@ -86,13 +101,39 @@ SOUNDS = {
     "footsteps/barefoot_wood_step": single_hits([(WOOD, start) for start in [3.186, 43.701, 19.82, 28.414, 35.419]], 0.25),
     "creatures/lurker_crawl_step": crawl_pads(),
     "creatures/lurker_dash_step": dash_strides(),
+    "creatures/lurker_reveal": [[layer(LURKER_REVEAL_CAPTURE, 0.15, 4.0)]],
+    "ambience/drip": single_hits([(CAVE_DRIPS, start) for start in [1.39, 5.84, 20.14, 25.15, 34.88, 56.74]], 2.5),
+    "ambience/pebbles": [
+        [layer(GRAVEL_DEBRIS, 0.04, 4.4)],
+        [layer(STONE_CRUMBLE, 0.19, 3.7)],
+        [layer(STONES_FALLING, 0.32, 3.8, pitch=0.8)],
+    ],
+    "hero/panting": [[layer(PANTING, 0.15, 5.0)]],
+}
+
+
+def loop_layer(source, start, gain=1.0):
+    return {"source": source, "start": start, "gain": gain}
+
+
+LOOPS = {
+    "ambience/dungeon_air_loop": {
+        "layers": [loop_layer(DUNGEON_AIR, 2.0), loop_layer(WIND_DRONE, 8.0, gain=0.35)],
+        "length": 48.0,
+        "crossfade": 4.0,
+    },
+    "ambience/torch_loop": {
+        "layers": [loop_layer(MAPLE_FIRE, 24.0)],
+        "length": 30.0,
+        "crossfade": 3.0,
+    },
 }
 
 
 def decode(ffmpeg, name):
-    command = [ffmpeg, "-v", "error", "-i", str(SOURCES / name), "-ac", "1", "-ar", str(SAMPLE_RATE)]
-    if name in DENOISED_SOURCES:
-        command += ["-af", DENOISED_SOURCES[name]]
+    command = [ffmpeg, "-v", "error", "-i", str((SOURCES / name).resolve()), "-ac", "1", "-ar", str(SAMPLE_RATE)]
+    if name in SOURCE_FILTERS:
+        command += ["-af", SOURCE_FILTERS[name]]
     command += ["-f", "f32le", "-"]
     return np.frombuffer(subprocess.run(command, capture_output=True, check=True).stdout, dtype=np.float32)
 
@@ -147,6 +188,28 @@ def in_stone_room(signal):
     return np.clip(wet, -peak_limit, peak_limit)
 
 
+def render_loop(loop, sources):
+    length = int(loop["length"] * SAMPLE_RATE)
+    crossfade = int(loop["crossfade"] * SAMPLE_RATE)
+    mix = np.zeros(length + crossfade)
+    for spec in loop["layers"]:
+        first = int(spec["start"] * SAMPLE_RATE)
+        piece = sources[spec["source"]][first:first + length + crossfade].astype(np.float64)
+        mix += piece / np.sqrt(np.mean(piece * piece)) * spec["gain"]
+    ramp = np.linspace(0.0, np.pi / 2.0, crossfade)
+    looped = mix[:length].copy()
+    looped[:crossfade] = mix[:crossfade] * np.sin(ramp) + mix[length:] * np.cos(ramp)
+    looped *= 10.0 ** (LOOP_LOUDNESS_DBFS / 20.0) / np.sqrt(np.mean(looped * looped))
+    peak_limit = 10.0 ** (PEAK_DBFS / 20.0)
+    return np.clip(looped, -peak_limit, peak_limit)
+
+
+def at_loudness(signal, loudness_dbfs):
+    loudness_gain = 10.0 ** (loudness_dbfs / 20.0) / np.sqrt(np.mean(signal * signal))
+    peak_gain = 10.0 ** (PEAK_DBFS / 20.0) / np.max(np.abs(signal))
+    return signal * min(loudness_gain, peak_gain)
+
+
 def encode(ffmpeg, signal, path):
     path.parent.mkdir(parents=True, exist_ok=True)
     command = [ffmpeg, "-v", "error", "-y", "-f", "f32le", "-ar", str(SAMPLE_RATE), "-ac", "1", "-i", "-",
@@ -161,6 +224,7 @@ def main():
     if ffmpeg is None:
         sys.exit("ffmpeg not found: pass its path as the second argument")
     names = {spec["source"] for variants in SOUNDS.values() for layers in variants for spec in layers}
+    names |= {spec["source"] for loop in LOOPS.values() for spec in loop["layers"]}
     sources = {name: decode(ffmpeg, name) for name in names}
     for prefix, variants in SOUNDS.items():
         for index, layers in enumerate(variants):
@@ -168,8 +232,14 @@ def main():
             signal = render(layers, sources)
             if prefix in STONE_ROOM_SOUNDS:
                 signal = in_stone_room(signal)
+            if prefix in LOUDNESS_MATCHED_SOUNDS:
+                signal = at_loudness(signal, LOUDNESS_MATCHED_SOUNDS[prefix])
             encode(ffmpeg, signal, path)
             print(f"EXPORTED {path}")
+    for name, loop in LOOPS.items():
+        path = output_dir / f"{name}.ogg"
+        encode(ffmpeg, render_loop(loop, sources), path)
+        print(f"EXPORTED {path}")
 
 
 main()

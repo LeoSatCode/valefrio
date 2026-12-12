@@ -20,6 +20,11 @@ pub enum SimulationEvent {
         weapon: ItemKind,
     },
     PlayerAttackFinished,
+    RunningUnlocked,
+    StaminaChanged {
+        stamina: f32,
+        exhausted: bool,
+    },
     AttackRejected {
         reason: AttackError,
     },

@@ -26,7 +26,10 @@ const LOCK_RATTLE_SOUND: &str = "audio/containers/chest_lock_rattle.ogg";
 const LOCK_DROP_SOUND: &str = "audio/containers/chest_lock_drop.ogg";
 const LID_OPEN_SOUND: &str = "audio/containers/chest_lid_open.ogg";
 const LID_CLOSE_SOUND: &str = "audio/containers/chest_lid_close.ogg";
-const CHEST_SOUND_VOLUME: f32 = 0.8;
+const LOCK_RATTLE_VOLUME: f32 = 0.7;
+const LOCK_DROP_VOLUME: f32 = 0.16;
+const LID_OPEN_VOLUME: f32 = 0.75;
+const LID_CLOSE_VOLUME: f32 = 0.36;
 const LOOT_BAG_OPEN_SOUND: &str = "audio/containers/loot_bag_open.ogg";
 const LOOT_BAG_CLOSE_SOUND: &str = "audio/containers/loot_bag_close.ogg";
 const LOOT_BAG_SOUND_VOLUME: f32 = 0.8;
@@ -56,29 +59,38 @@ impl Plugin for ContainersPlugin {
 
 #[derive(Resource)]
 struct ChestSounds {
-    lock_rattle: Handle<AudioSource>,
-    lock_drop: Handle<AudioSource>,
-    lid_open: Handle<AudioSource>,
-    lid_close: Handle<AudioSource>,
+    lock_rattle: ChestSound,
+    lock_drop: ChestSound,
+    lid_open: ChestSound,
+    lid_close: ChestSound,
 }
 
-impl ChestSounds {
-    fn play(&self, commands: &mut Commands, mixer: &AudioMixer, sound: &Handle<AudioSource>) {
+struct ChestSound {
+    handle: Handle<AudioSource>,
+    volume: f32,
+}
+
+impl ChestSound {
+    fn play(&self, commands: &mut Commands, mixer: &AudioMixer) {
         commands.spawn(mixer.mixed_sound(
-            sound.clone(),
+            self.handle.clone(),
             SoundCategory::Effects,
-            CHEST_SOUND_VOLUME,
+            self.volume,
             PlaybackSettings::DESPAWN,
         ));
     }
 }
 
 fn load_chest_sounds(mut commands: Commands, asset_server: Res<AssetServer>) {
+    let sound = |path: &'static str, volume: f32| ChestSound {
+        handle: asset_server.load(path),
+        volume,
+    };
     commands.insert_resource(ChestSounds {
-        lock_rattle: asset_server.load(LOCK_RATTLE_SOUND),
-        lock_drop: asset_server.load(LOCK_DROP_SOUND),
-        lid_open: asset_server.load(LID_OPEN_SOUND),
-        lid_close: asset_server.load(LID_CLOSE_SOUND),
+        lock_rattle: sound(LOCK_RATTLE_SOUND, LOCK_RATTLE_VOLUME),
+        lock_drop: sound(LOCK_DROP_SOUND, LOCK_DROP_VOLUME),
+        lid_open: sound(LID_OPEN_SOUND, LID_OPEN_VOLUME),
+        lid_close: sound(LID_CLOSE_SOUND, LID_CLOSE_VOLUME),
     });
 }
 
@@ -386,26 +398,23 @@ fn start_chest_animations(
     mut chests: Query<&mut ChestVisual>,
 ) {
     for SimulationOutput(event) in outputs.read() {
-        let (container_id, change, sound): (
-            ContainerId,
-            fn(&mut ChestVisual),
-            &Handle<AudioSource>,
-        ) = match *event {
-            SimulationEvent::ContainerUnlocked { container_id } => {
-                (container_id, drop_lock, &sounds.lock_rattle)
-            }
-            SimulationEvent::ContainerOpening { container_id } => {
-                (container_id, open_lid, &sounds.lid_open)
-            }
-            SimulationEvent::ContainerClosed { container_id } => {
-                (container_id, close_lid, &sounds.lid_close)
-            }
-            _ => continue,
-        };
+        let (container_id, change, sound): (ContainerId, fn(&mut ChestVisual), &ChestSound) =
+            match *event {
+                SimulationEvent::ContainerUnlocked { container_id } => {
+                    (container_id, drop_lock, &sounds.lock_rattle)
+                }
+                SimulationEvent::ContainerOpening { container_id } => {
+                    (container_id, open_lid, &sounds.lid_open)
+                }
+                SimulationEvent::ContainerClosed { container_id } => {
+                    (container_id, close_lid, &sounds.lid_close)
+                }
+                _ => continue,
+            };
         for mut chest in &mut chests {
             if chest.container_id == container_id {
                 change(&mut chest);
-                sounds.play(&mut commands, &mixer, sound);
+                sound.play(&mut commands, &mixer);
             }
         }
     }
@@ -449,7 +458,7 @@ fn animate_chests(
         let elapsed = elapsed + delta;
         let unlock_seconds = CONTAINER_UNLOCK_TICKS as f32 * TICK_SECONDS;
         chest.lock_motion = if elapsed >= unlock_seconds {
-            sounds.play(&mut commands, &mixer, &sounds.lock_drop);
+            sounds.lock_drop.play(&mut commands, &mixer);
             LockMotion::Fallen
         } else {
             LockMotion::Dropping { elapsed }

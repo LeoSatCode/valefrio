@@ -7,6 +7,7 @@ mod equipment;
 mod event;
 mod ground_vector;
 mod simulation;
+mod stamina;
 mod surface;
 mod trigger;
 
@@ -30,6 +31,10 @@ pub use simulation::{
     ATTACK_DURATION_TICKS, AttackError, DROP_DISTANCE, Gait, InteractionTarget, PICKUP_RANGE,
     PILLAR_HALF_EXTENTS, PLAYER_RADIUS, PLAYER_RUN_SPEED, PLAYER_WALK_SPEED, PlayerState,
     Simulation, TICK_SECONDS,
+};
+pub use stamina::{
+    EXHAUSTION_RECOVERY_PERCENT, SPRINT_DURATION_TICKS, STAMINA_RECOVERY_DELAY_TICKS,
+    STAMINA_REFILL_TICKS, Stamina,
 };
 pub use surface::{SurfaceKind, SurfacePatch};
 pub use trigger::{

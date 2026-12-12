@@ -1,3 +1,4 @@
+mod ambience;
 mod arena;
 mod audio_mixer;
 mod capture;
@@ -14,11 +15,13 @@ mod occlusion_fade;
 mod pause_menu;
 mod player_input;
 mod simulation_bridge;
+mod stamina_bar;
 mod ui_theme;
 
 use bevy::prelude::*;
 use bevy::window::WindowResolution;
 
+use ambience::AmbiencePlugin;
 use arena::ArenaPlugin;
 use audio_mixer::AudioMixerPlugin;
 use capture::CapturePlugin;
@@ -34,6 +37,7 @@ use occlusion_fade::OcclusionFadePlugin;
 use pause_menu::PauseMenuPlugin;
 use player_input::PlayerInputPlugin;
 use simulation_bridge::SimulationBridgePlugin;
+use stamina_bar::StaminaBarPlugin;
 
 fn main() -> AppExit {
     App::new()
@@ -55,7 +59,7 @@ fn main() -> AppExit {
             ContainersPlugin,
             CreaturesPlugin,
             CreatureSoundsPlugin,
-            GroundItemsPlugin,
+            (GroundItemsPlugin, StaminaBarPlugin, AmbiencePlugin),
             FollowCameraPlugin,
             OcclusionFadePlugin,
             InventoryUiPlugin,

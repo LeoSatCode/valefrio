@@ -13,7 +13,7 @@ Every mechanic follows the same road, so the game stays ready for co-op: **comma
    - punishing but fair (punish with resources, never with waiting);
    - progression (behaviour-changing modifiers, not raw +X%);
    - asymmetry (each class plays differently).
-2. If the mechanic depends on an **open decision** listed in `AGENTS.md` (stamina vs cooldowns, death penalty, diseases, vision, traps, telegraphs, map), stop and ask the user. Never pick one silently.
+2. If the mechanic depends on an **open decision** listed in `AGENTS.md` (stamina vs cooldowns, death penalty, diseases, vision, traps, telegraphs, map), stop and ask the user. Never pick one silently. Stamina for **running** is decided (December 2026): `Stamina` in `crates/valefrio_sim/src/stamina.rs`, 4 s of running, recovery 1 s after the last running tick, refilled in 5 s, and an exhausted player runs again only at 40% (tests in `tests/stamina.rs`, the bar in the client's `stamina_bar.rs`). Whether attacks also spend it is still the open combat-resource decision; if the user chooses stamina, reuse this one.
 3. Ruled out for good: item durability or breakage, losing levels on death.
 
 ## The road

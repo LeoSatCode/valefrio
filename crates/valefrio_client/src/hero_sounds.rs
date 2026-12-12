@@ -9,7 +9,9 @@ use crate::simulation_bridge::{SimulationOutput, SimulationWorld};
 const HERO_CLIP_FRAMES_PER_SECOND: f32 = 24.0;
 const ATTACK_CLIP: &str = "attack";
 const WEAPON_SWING_FRAME: f32 = 17.0;
-const WEAPON_SWING_VOLUME: f32 = 0.9;
+const WEAPON_SWING_VOLUME: f32 = 0.6;
+const PANTING_SOUND: &str = "audio/hero/panting_0.ogg";
+const PANTING_VOLUME: f32 = 0.28;
 const GREAT_SWORD_SWING_SOUND: &str = "audio/weapons/great_sword_swing.ogg";
 const SURFACES_WITH_FOOTSTEPS: [SurfaceKind; 2] = [SurfaceKind::Stone, SurfaceKind::Wood];
 const STONE_FOOTSTEP_SOUNDS: [&str; 8] = [
@@ -46,7 +48,7 @@ const BAREFOOT_WOOD_FOOTSTEP_SOUNDS: [&str; 5] = [
     "audio/footsteps/barefoot_wood_step_3.ogg",
     "audio/footsteps/barefoot_wood_step_4.ogg",
 ];
-const BAREFOOT_VOLUME_SCALE: f32 = 0.8;
+const BAREFOOT_VOLUME_SCALE: f32 = 1.0;
 const FOOTSTEP_PLAYBACK_SPEEDS: [f32; 4] = [1.0, 0.94, 1.05, 0.97];
 const WALK_FOOTSTEP_VOLUME: f32 = 0.3;
 const RUN_FOOTSTEP_VOLUME: f32 = 0.45;
@@ -81,7 +83,7 @@ impl Plugin for HeroSoundsPlugin {
         app.init_resource::<AttackingWeapon>()
             .init_resource::<FootstepCycle>()
             .add_systems(Startup, load_footstep_sounds)
-            .add_systems(Update, remember_attacking_weapon)
+            .add_systems(Update, (remember_attacking_weapon, pant_when_exhausted))
             .add_observer(play_weapon_swing)
             .add_observer(play_footstep);
     }
@@ -252,4 +254,30 @@ fn play_footstep(
         volume,
         PlaybackSettings::DESPAWN.with_speed(speed),
     ));
+}
+
+fn pant_when_exhausted(
+    mut outputs: MessageReader<SimulationOutput>,
+    mut was_exhausted: Local<bool>,
+    mut commands: Commands,
+    asset_server: Res<AssetServer>,
+    mixer: Res<AudioMixer>,
+) {
+    for SimulationOutput(event) in outputs.read() {
+        let SimulationEvent::StaminaChanged { exhausted, .. } = *event else {
+            continue;
+        };
+        if exhausted && !*was_exhausted {
+            commands.spawn((
+                Name::new("HeroPanting"),
+                mixer.mixed_sound(
+                    asset_server.load(PANTING_SOUND),
+                    SoundCategory::Effects,
+                    PANTING_VOLUME,
+                    PlaybackSettings::DESPAWN,
+                ),
+            ));
+        }
+        *was_exhausted = exhausted;
+    }
 }

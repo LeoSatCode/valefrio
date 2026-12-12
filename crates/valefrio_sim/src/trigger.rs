@@ -27,6 +27,7 @@ pub enum TriggerAction {
         route: Vec<GroundVector>,
         speed: f32,
     },
+    UnlockRunning,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]

@@ -6,7 +6,8 @@ use crate::{
     ContainerKind, Creature, CreatureId, CreatureKind, DungeonLayout, EquipmentError,
     EquipmentItem, EquipmentSlot, GroundItem, GroundVector, Inventory, ItemInstanceId, ItemKind,
     LURKER_DASH_SPEED, LURKER_PROWL_SPEED, Loadout, Obstacle, PlayerCommand, SimulationEvent,
-    SurfaceKind, SurfacePatch, Trigger, TriggerAction, TriggerCondition, TriggerId, WallCrack,
+    Stamina, SurfaceKind, SurfacePatch, Trigger, TriggerAction, TriggerCondition, TriggerId,
+    WallCrack,
 };
 
 pub const TICK_SECONDS: f32 = 1.0 / 60.0;
@@ -90,6 +91,8 @@ pub struct PlayerState {
     pub facing: GroundVector,
     pub moving: bool,
     pub gait: Gait,
+    pub running_unlocked: bool,
+    pub stamina: Stamina,
     pub attack_ticks_left: u32,
     pub inventory: Inventory,
     pub loadout: Loadout,
@@ -102,6 +105,8 @@ impl Default for PlayerState {
             facing: GroundVector::new(0.0, 1.0),
             moving: false,
             gait: Gait::Walk,
+            running_unlocked: false,
+            stamina: Stamina::default(),
             attack_ticks_left: 0,
             inventory: Inventory::default(),
             loadout: Loadout::default(),
@@ -176,7 +181,7 @@ impl Default for Simulation {
             )],
             creatures: Vec::new(),
             wall_cracks: vec![MIDDLE_ROOM_CRACK, HALL_CRACK],
-            triggers: vec![lurker_crossing(), lurker_prowl()],
+            triggers: vec![lurker_crossing(), running_unlock(), lurker_prowl()],
             dashes: Vec::new(),
             layout,
             obstacles: TEST_LEVEL_PILLARS
@@ -320,6 +325,7 @@ impl Simulation {
 
     pub fn tick(&mut self, commands: &[PlayerCommand]) -> Vec<SimulationEvent> {
         let mut events = self.tick_player(commands);
+        self.update_stamina(&mut events);
         self.fire_triggers(&mut events);
         self.advance_dashes(&mut events);
         events
@@ -361,7 +367,50 @@ impl Simulation {
                     route,
                     speed,
                 } => self.start_dash(creature, route, speed, events),
+                TriggerAction::UnlockRunning => self.unlock_running(events),
             }
+        }
+    }
+
+    fn unlock_running(&mut self, events: &mut Vec<SimulationEvent>) {
+        if self.player.running_unlocked {
+            return;
+        }
+        self.player.running_unlocked = true;
+        events.push(SimulationEvent::RunningUnlocked);
+    }
+
+    fn update_stamina(&mut self, events: &mut Vec<SimulationEvent>) {
+        let before = self.player.stamina;
+        let running = events.iter().any(|event| {
+            matches!(
+                event,
+                SimulationEvent::PlayerMoved {
+                    gait: Gait::Run,
+                    ..
+                }
+            )
+        });
+        if running {
+            self.player.stamina.spend_running_tick();
+        } else {
+            self.player.stamina.recover_tick();
+        }
+        let after = self.player.stamina;
+        if after.fraction() != before.fraction() || after.is_exhausted() != before.is_exhausted() {
+            events.push(SimulationEvent::StaminaChanged {
+                stamina: after.fraction(),
+                exhausted: after.is_exhausted(),
+            });
+        }
+    }
+
+    fn permitted_gait(&self, requested: Gait) -> Gait {
+        match requested {
+            Gait::Run if self.player.running_unlocked && self.player.stamina.allows_running() => {
+                Gait::Run
+            }
+            _ => Gait::Walk,
         }
     }
 
@@ -441,7 +490,8 @@ impl Simulation {
 
     fn tick_player(&mut self, commands: &[PlayerCommand]) -> Vec<SimulationEvent> {
         let mut events = Vec::new();
-        let (direction, gait) = requested_movement(commands);
+        let (direction, requested_gait) = requested_movement(commands);
+        let gait = self.permitted_gait(requested_gait);
         if self.opening.is_some() {
             reject_busy_commands(commands, &mut events);
             self.advance_opening(&mut events);
@@ -1294,6 +1344,15 @@ fn lurker_crossing() -> Trigger {
             route: LURKER_CROSSING_ROUTE.to_vec(),
             speed: LURKER_DASH_SPEED,
         },
+    )
+}
+
+fn running_unlock() -> Trigger {
+    let [corner, opposite_corner] = LURKER_CROSSING_TRIGGER;
+    Trigger::new(
+        TriggerId(3),
+        TriggerCondition::player_enters(corner, opposite_corner),
+        TriggerAction::UnlockRunning,
     )
 }
 

@@ -37,6 +37,7 @@ fn crossing_area(simulation: &Simulation) -> Area {
 fn crossing_route(simulation: &Simulation) -> Vec<GroundVector> {
     match &crossing_trigger(simulation).action {
         TriggerAction::CreatureDash { route, .. } => route.clone(),
+        TriggerAction::UnlockRunning => panic!("the crossing sends the lurker"),
     }
 }
 
