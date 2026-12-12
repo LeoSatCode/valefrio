@@ -1,6 +1,6 @@
 ---
 name: valefrio-audio
-description: Valefrio's audio - every sound in the game (footsteps, weapon swings, chest, loot bag), sounds tied to hero animation frames, generated sounds, the volume system - the AudioMixer with master and per-category levels (Música, Som Ambiente, Efeitos Sonoros), how to play any new sound through it, the Esc pause menu with its volume sliders built on bevy::ui_widgets::Slider, and the audio.cfg file that keeps the levels between sessions. Use when adding or changing a sound, footsteps, weapon sounds, music, ambience, a volume category, the pause menu or its screens, or the saved audio settings.
+description: Valefrio's audio - every sound in the game (footsteps shod and barefoot, creature steps, weapon swings, chest, loot bag), recorded Freesound sources cut by tools/cut_sounds.py, positional sounds, sounds tied to hero animation frames, generated sounds, the volume system - the AudioMixer with master and per-category levels (Música, Som Ambiente, Efeitos Sonoros), how to play any new sound through it, the Esc pause menu with its volume sliders built on bevy::ui_widgets::Slider, and the audio.cfg file that keeps the levels between sessions. Use when adding or changing a sound, footsteps, weapon sounds, music, ambience, a volume category, the pause menu or its screens, or the saved audio settings.
 ---
 
 # Valefrio audio: mixer, pause menu and saved volumes
@@ -15,6 +15,9 @@ Audio is presentation, so all of it lives in `crates/valefrio_client`. The simul
 | `src/ui_theme.rs` | Shared palette, `UI_FONT_PATH` and `ui_text_font`, used by the pause menu and `inventory_ui.rs` so every window looks the same |
 | `src/hero_sounds.rs` (`HeroSoundsPlugin`) | Footsteps and weapon swings, fired by animation events on the hero's clips; per-weapon sound table |
 | `src/containers.rs` | Chest lock and lid sounds, loot bag open and close sounds |
+| `src/creature_sounds.rs` (`CreatureSoundsPlugin`) | Creature steps: animation events on `crawl` and `dash` for visible creatures, distance walked for hidden ones; the only `SpatialListener` |
+| `tools/cut_sounds.py` | Cuts, denoises, pitches and layers the recorded Freesound sources in `tools/sound_sources/freesound/` into `.ogg` files (needs ffmpeg) |
+| `tools/measure_creature_timing.py` | Prints the frames where each hand and foot of the creature touches the floor in `crawl` and `dash` |
 | `tools/build_sounds.py` | Synthesizes generated sounds (today the great sword swing) and converts them to `.ogg` through Blender |
 | `tools/measure_hero_timing.py` | Prints foot heights and right-hand speed per frame of `hero.glb`, to find the frames where sounds belong |
 | `src/capture.rs` | Opens the menu, sets test levels and saves `pause_menu.png` and `audio_settings.png` |
@@ -27,8 +30,10 @@ All of them are `SoundCategory::Effects`.
 | Lock rattle and drop | `audio/containers/chest_lock_rattle.ogg`, `chest_lock_drop.ogg` | `ContainerUnlocked`, then when the lock lands | `CHEST_SOUND_VOLUME` 0.8 | Kenney RPG Audio |
 | Chest lid | `audio/containers/chest_lid_open.ogg`, `chest_lid_close.ogg` | `ContainerOpening`, `ContainerClosed` of a chest | 0.8 | Kenney RPG Audio |
 | Loot bag | `audio/containers/loot_bag_open.ogg` (`clothBelt`), `loot_bag_close.ogg` (`cloth2`) | `ContainerOpened` / `ContainerClosed` of a `LootBag` | `LOOT_BAG_SOUND_VOLUME` 0.8 | Kenney RPG Audio |
-| Footsteps | `audio/footsteps/stone_step_0..4.ogg` (`footstep_concrete_000..004`), `wood_step_0..4.ogg` (`footstep_wood_000..004`) | Foot contact frames of `walk`, `unarmed_walk`, `run`, `unarmed_run`, chosen by the surface under the hero | 0.3 walking, 0.45 running | Kenney Impact Sounds |
-| Unseen creature pads | `audio/footsteps/stone_step_0..4.ogg`, pitched 0.58-0.7x | Every 0.25 / 0.6 m of a hidden creature's `CreatureMoved` (`creature_sounds.rs`), spatial | `PAD_VOLUME` 0.9 | Kenney Impact Sounds |
+| Footsteps (shod) | `audio/footsteps/boot_stone_step_0..7.ogg` (Freesound 521590, 813622, with stone-room reverb), `wood_step_0..4.ogg` (Kenney `footstep_wood_000..004`) | Foot contact frames of `walk`, `unarmed_walk`, `run`, `unarmed_run`, chosen by the surface under the hero | 0.3 walking, 0.45 running | Freesound (CC0), Kenney Impact Sounds |
+| Barefoot footsteps | `audio/footsteps/barefoot_stone_step_0..7.ogg`, `barefoot_wood_step_0..4.ogg` | Same frames as the shod steps, when nothing is in `EquipmentSlot::Feet` | shod volume x `BAREFOOT_VOLUME_SCALE` 0.8 | Freesound 245938, 272287 (stone, with stone-room reverb), 635054 (wood), CC0, cut by `tools/cut_sounds.py` |
+| Lurker crawl steps | `audio/creatures/lurker_crawl_step_0..4.ogg` (palm slap pitched 0.6x + claw click) | `crawl` frames 0, 10, 20, 30; hidden creature every 0.25 / 0.6 m; spatial | `CRAWL_STEP_VOLUME` 0.9 | Freesound 260824, 406662 (CC0) |
+| Lurker dash steps | `audio/creatures/lurker_dash_step_0..3.ogg` (dog claws skittering 0.8x + low slap) | `dash` frames 1, 8, 13; spatial | `DASH_STEP_VOLUME` 1.0 | Freesound 208654, 260824 (CC0) |
 | Great sword swing | `audio/weapons/great_sword_swing.ogg` | Frame 17 of `attack`, when `PlayerAttacked { weapon: GreatSword }` started it | `WEAPON_SWING_VOLUME` 0.9 | Generated by `tools/build_sounds.py` |
 
 Licenses: `assets/audio/KENNEY_RPG_AUDIO_LICENSE.txt`, `assets/audio/KENNEY_IMPACT_SOUNDS_LICENSE.txt`, and every file listed in `CREDITS.md`. When adding a sound from a pack, copy only the files used into `assets/audio/<area>/` with a descriptive name and record the original name in `CREDITS.md`. Never leave a whole pack or its `.zip` inside `assets/`: everything there ships to players.
@@ -50,7 +55,7 @@ Licenses: `assets/audio/KENNEY_RPG_AUDIO_LICENSE.txt`, `assets/audio/KENNEY_IMPA
 - **The floor is world data, so it lives in the simulation:** `valefrio_sim::SurfaceKind` (`Stone` by default, `Wood`) and `SurfacePatch` (an axis-aligned rectangle with a kind). `Simulation::surface_at(position)` returns the kind of the most recently added patch that contains the position (edges included), or `Stone` where no patch covers it. `surface_patches()` and `spawn_surface_patch()` expose and add patches. Tests are in `crates/valefrio_sim/tests/surfaces.rs`.
 - **Test room:** `Simulation::default()` adds one wooden patch from (2.5, −0.5) to (5.5, 2.5), right of the start and clear of the chest and pillars. Capture mode runs onto it, so its first steps are stone and the last ones wood. It leaves `Simulation::default()` together with the test chest when dungeon generation exists; the generator will add patches (or replace them with its own floor data behind the same `surface_at`).
 - **Drawing:** `arena.rs::spawn_surface_patch` draws each patch from the simulation: wood as 0.3 m planks in two alternating browns, stone as one slab.
-- **Sound:** `play_footstep` asks `surface_at(player position)` when the animation event fires and plays that surface's variants (`footstep_sound_paths`). The same counter cycles files and playback speeds on every surface.
+- **Sound:** `play_footstep` asks `surface_at(player position)` and whether `EquipmentSlot::Feet` holds anything when the animation event fires, and plays the variants for that `(SurfaceKind, Footwear)` pair (`footstep_sound_paths`). Barefoot steps play 20% quieter. A new surface needs both a shod and a barefoot set. The same counter cycles files and playback speeds on every surface.
 - **Adding a surface** (for example dirt, water or metal grates for the sewers and furnaces):
   1. add the `SurfaceKind` variant and a surface test;
   2. add its sounds to `assets/audio/footsteps/` and `CREDITS.md`, and their paths in `footstep_sound_paths`;
@@ -68,6 +73,14 @@ The user wants the sword to sound different when it hits an enemy's body, wood, 
   - wood: `impactWood_heavy`;
   - stone wall: `impactMining`;
   - metal or hard surface: `impactMetal_heavy` or `impactPlate_heavy`.
+
+## Recorded sounds (`tools/cut_sounds.py`)
+- **Where sounds come from:** Kenney first (CC0, already in `tools/.cache/kenney/`). When Kenney has nothing that fits (barefoot steps, a creature), Freesound with the CC0 filter (CC-BY is acceptable with a credit line; never NC, the game is sold). Downloading the originals needs a logged-in account: the user signs in and saves the files, since the browser's save dialog is theirs.
+- Keep each original untouched in `tools/sound_sources/freesound/` (shipped never: `tools/` is in `.releaseignore`), with the Freesound id in the file name, and credit it in `CREDITS.md` with the id.
+- `tools/cut_sounds.py` decodes with ffmpeg to 48 kHz mono, optionally denoises a source (`DENOISED_SOURCES`, the quiet tile recording gets `afftdn`), cuts each hit from 10 ms before its onset, resamples for pitch (lower and longer together, like slowing a tape), fades the tail, mixes layers with a delay and gain, peaks every file at -1 dBFS (the level of the Kenney steps) and writes Vorbis `.ogg`. Every cut is a start time in seconds in `SOUNDS`.
+- **Stone needs a room.** The user heard both the Kenney concrete steps and a dry barefoot-on-tile recording as wood: a dry thump with no hard attack reads as a house floor. Stone steps now come from real stone or concrete recordings and pass through `in_stone_room` (`STONE_ROOM_SOUNDS`): a convolution with five early reflections (7 to 43 ms) and a dark noise tail (decay 85 ms, low-passed at 3.5 kHz, 0.4 s), then every file is matched to the same average loudness (`STONE_STEP_LOUDNESS_DBFS`, -23 dB RMS, peaks capped at -1 dB) instead of the same peak, because long soft barefoot pads would otherwise play 7 dB louder than boots. Wood steps stay dry.
+- **Choosing the hits:** find onsets on the RMS envelope, then reject hits that are tonal or periodic (a voice, a creak, a dog's panting) and look at the waveforms of the results before shipping. Takes rejected so far: baby slaps with ripples at 4.864 s and 7.767 s, the wood step at 6.563 s (creak).
+- **The creature is layered**, because no recording of a monster crawling on stone was good: a crawling child's palm slap pitched to 0.6x is the heavy pad, a fingernail tap at half volume 15 ms later is the claw; the dash uses a dog's claws skittering on concrete at 0.8x over a slap at 0.5x.
 
 ## Generated sounds (`tools/build_sounds.py`)
 - Blender's Python ships with numpy, and Blender can write `.ogg` (the `sound.mixdown` operator). The script therefore needs no extra tool: it writes a temporary `.wav`, converts it and deletes the `.wav`. Bevy here only decodes `.ogg` (the `vorbis` feature); do not ship `.wav`.

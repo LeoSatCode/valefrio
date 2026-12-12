@@ -4,6 +4,7 @@ use bevy::world_serialization::WorldInstanceReady;
 use valefrio_sim::{Creature, CreatureId, CreatureKind, GroundVector, SimulationEvent};
 
 use crate::arena::facing_rotation;
+use crate::creature_sounds::{LurkerGait, add_lurker_step_events};
 use crate::simulation_bridge::{SimulationOutput, SimulationWorld};
 
 const LURKER_MODEL: &str = "models/creatures/the_thing.glb";
@@ -137,6 +138,7 @@ fn build_lurker_animations(
     assets: Res<LurkerAssets>,
     gltfs: Res<Assets<Gltf>>,
     mut graphs: ResMut<Assets<AnimationGraph>>,
+    mut clips: ResMut<Assets<AnimationClip>>,
 ) {
     let Some(gltf) = gltfs.get(&assets.gltf) else {
         return;
@@ -155,6 +157,11 @@ fn build_lurker_animations(
     ) else {
         return;
     };
+    for (handle, gait) in [(&crawl, LurkerGait::Crawl), (&dash, LurkerGait::Dash)] {
+        if let Some(mut animation) = clips.get_mut(handle) {
+            add_lurker_step_events(gait, &mut animation);
+        }
+    }
     let (graph, nodes) = AnimationGraph::from_clips([idle, crawl, dash]);
     commands.insert_resource(LurkerAnimations {
         graph: graphs.add(graph),

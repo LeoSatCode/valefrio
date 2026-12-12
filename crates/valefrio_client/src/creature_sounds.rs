@@ -6,15 +6,26 @@ use crate::arena::PlayerAvatar;
 use crate::audio_mixer::{AudioMixer, SoundCategory};
 use crate::simulation_bridge::SimulationOutput;
 
-const PAD_SOUNDS: [&str; 5] = [
-    "audio/footsteps/stone_step_0.ogg",
-    "audio/footsteps/stone_step_1.ogg",
-    "audio/footsteps/stone_step_2.ogg",
-    "audio/footsteps/stone_step_3.ogg",
-    "audio/footsteps/stone_step_4.ogg",
+const CRAWL_STEP_SOUNDS: [&str; 5] = [
+    "audio/creatures/lurker_crawl_step_0.ogg",
+    "audio/creatures/lurker_crawl_step_1.ogg",
+    "audio/creatures/lurker_crawl_step_2.ogg",
+    "audio/creatures/lurker_crawl_step_3.ogg",
+    "audio/creatures/lurker_crawl_step_4.ogg",
 ];
-const PAD_PLAYBACK_SPEEDS: [f32; 4] = [0.62, 0.7, 0.58, 0.66];
-const PAD_VOLUME: f32 = 0.9;
+const DASH_STEP_SOUNDS: [&str; 4] = [
+    "audio/creatures/lurker_dash_step_0.ogg",
+    "audio/creatures/lurker_dash_step_1.ogg",
+    "audio/creatures/lurker_dash_step_2.ogg",
+    "audio/creatures/lurker_dash_step_3.ogg",
+];
+const STEP_PLAYBACK_SPEEDS: [f32; 4] = [1.0, 0.94, 1.06, 0.97];
+const CRAWL_STEP_VOLUME: f32 = 0.9;
+const DASH_STEP_VOLUME: f32 = 1.0;
+const CLIP_FRAMES_PER_SECOND: f32 = 24.0;
+const CRAWL_CONTACT_FRAMES: [f32; 4] = [0.0, 10.0, 20.0, 30.0];
+const DASH_CONTACT_FRAMES: [f32; 3] = [1.0, 8.0, 13.0];
+const MIN_STEP_CLIP_WEIGHT: f32 = 0.5;
 const PAD_GAPS: [f32; 2] = [0.25, 0.6];
 const SOUND_HEIGHT: f32 = 0.2;
 const EAR_GAP: f32 = 4.0;
@@ -24,16 +35,36 @@ pub struct CreatureSoundsPlugin;
 
 impl Plugin for CreatureSoundsPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, (load_pad_sounds, spawn_listener))
+        app.init_resource::<StepCycle>()
+            .add_systems(Startup, (load_step_sounds, spawn_listener))
             .add_systems(
                 Update,
-                (follow_player_with_listener, play_unseen_creature_pads),
-            );
+                (follow_player_with_listener, play_unseen_creature_steps),
+            )
+            .add_observer(play_animated_step);
     }
 }
 
+#[derive(Clone, Copy)]
+pub enum LurkerGait {
+    Crawl,
+    Dash,
+}
+
 #[derive(Resource)]
-struct PadSounds(Vec<Handle<AudioSource>>);
+struct StepSounds {
+    crawl: Vec<Handle<AudioSource>>,
+    dash: Vec<Handle<AudioSource>>,
+}
+
+#[derive(Resource, Default)]
+struct StepCycle(usize);
+
+#[derive(Event, Clone, Copy)]
+struct AnimatedStep {
+    rig: Entity,
+    gait: LurkerGait,
+}
 
 #[derive(Component)]
 struct PlayerListener;
@@ -42,17 +73,35 @@ struct PlayerListener;
 struct UnseenCreature {
     id: CreatureId,
     last_position: Vec3,
-    distance_to_next_pad: f32,
-    pads_played: usize,
+    distance_to_next_step: f32,
+    steps_played: usize,
 }
 
-fn load_pad_sounds(mut commands: Commands, asset_server: Res<AssetServer>) {
-    commands.insert_resource(PadSounds(
-        PAD_SOUNDS
-            .iter()
-            .map(|path| asset_server.load(*path))
-            .collect(),
-    ));
+pub fn add_lurker_step_events(gait: LurkerGait, clip: &mut AnimationClip) {
+    let frames: &[f32] = match gait {
+        LurkerGait::Crawl => &CRAWL_CONTACT_FRAMES,
+        LurkerGait::Dash => &DASH_CONTACT_FRAMES,
+    };
+    for frame in frames {
+        clip.add_event_fn(
+            frame / CLIP_FRAMES_PER_SECOND,
+            move |commands, rig, _time, weight| {
+                if weight >= MIN_STEP_CLIP_WEIGHT {
+                    commands.trigger(AnimatedStep { rig, gait });
+                }
+            },
+        );
+    }
+}
+
+fn load_step_sounds(mut commands: Commands, asset_server: Res<AssetServer>) {
+    let load = |paths: &[&'static str]| -> Vec<Handle<AudioSource>> {
+        paths.iter().map(|path| asset_server.load(*path)).collect()
+    };
+    commands.insert_resource(StepSounds {
+        crawl: load(&CRAWL_STEP_SOUNDS),
+        dash: load(&DASH_STEP_SOUNDS),
+    });
 }
 
 fn spawn_listener(mut commands: Commands) {
@@ -76,11 +125,28 @@ fn follow_player_with_listener(
     }
 }
 
-fn play_unseen_creature_pads(
+fn play_animated_step(
+    step: On<AnimatedStep>,
+    rigs: Query<&GlobalTransform>,
+    mixer: Res<AudioMixer>,
+    sounds: Res<StepSounds>,
+    mut cycle: ResMut<StepCycle>,
+    mut commands: Commands,
+) {
+    let Ok(rig) = rigs.get(step.rig) else {
+        return;
+    };
+    let index = cycle.0;
+    cycle.0 = cycle.0.wrapping_add(1);
+    let point = rig.translation().with_y(SOUND_HEIGHT);
+    play_step(&mut commands, &mixer, &sounds, step.gait, index, point);
+}
+
+fn play_unseen_creature_steps(
     mut commands: Commands,
     mut events: MessageReader<SimulationOutput>,
     mixer: Res<AudioMixer>,
-    sounds: Res<PadSounds>,
+    sounds: Res<StepSounds>,
     mut creatures: Query<(Entity, &mut UnseenCreature)>,
 ) {
     for SimulationOutput(event) in events.read() {
@@ -96,8 +162,8 @@ fn play_unseen_creature_pads(
                     UnseenCreature {
                         id: creature_id,
                         last_position: sound_point(position),
-                        distance_to_next_pad: PAD_GAPS[0],
-                        pads_played: 0,
+                        distance_to_next_step: PAD_GAPS[0],
+                        steps_played: 0,
                     },
                 ));
             }
@@ -113,28 +179,22 @@ fn play_unseen_creature_pads(
                     continue;
                 };
                 let point = sound_point(position);
-                creature.distance_to_next_pad -= point.distance(creature.last_position);
+                creature.distance_to_next_step -= point.distance(creature.last_position);
                 creature.last_position = point;
-                if creature.distance_to_next_pad > 0.0 {
+                if creature.distance_to_next_step > 0.0 {
                     continue;
                 }
-                let pad = creature.pads_played;
-                creature.pads_played += 1;
-                creature.distance_to_next_pad += PAD_GAPS[creature.pads_played % PAD_GAPS.len()];
-                let settings = PlaybackSettings::DESPAWN
-                    .with_spatial(true)
-                    .with_spatial_scale(SpatialScale::new(HEARING_SCALE))
-                    .with_speed(PAD_PLAYBACK_SPEEDS[pad % PAD_PLAYBACK_SPEEDS.len()]);
-                commands.spawn((
-                    Name::new("UnseenCreaturePad"),
-                    mixer.mixed_sound(
-                        sounds.0[pad % sounds.0.len()].clone(),
-                        SoundCategory::Effects,
-                        PAD_VOLUME,
-                        settings,
-                    ),
-                    Transform::from_translation(point),
-                ));
+                let index = creature.steps_played;
+                creature.steps_played += 1;
+                creature.distance_to_next_step += PAD_GAPS[creature.steps_played % PAD_GAPS.len()];
+                play_step(
+                    &mut commands,
+                    &mixer,
+                    &sounds,
+                    LurkerGait::Crawl,
+                    index,
+                    point,
+                );
             }
             SimulationEvent::CreatureVanished { creature_id } => {
                 for (entity, creature) in &creatures {
@@ -146,6 +206,34 @@ fn play_unseen_creature_pads(
             _ => {}
         }
     }
+}
+
+fn play_step(
+    commands: &mut Commands,
+    mixer: &AudioMixer,
+    sounds: &StepSounds,
+    gait: LurkerGait,
+    index: usize,
+    point: Vec3,
+) {
+    let (variants, volume) = match gait {
+        LurkerGait::Crawl => (&sounds.crawl, CRAWL_STEP_VOLUME),
+        LurkerGait::Dash => (&sounds.dash, DASH_STEP_VOLUME),
+    };
+    let settings = PlaybackSettings::DESPAWN
+        .with_spatial(true)
+        .with_spatial_scale(SpatialScale::new(HEARING_SCALE))
+        .with_speed(STEP_PLAYBACK_SPEEDS[index % STEP_PLAYBACK_SPEEDS.len()]);
+    commands.spawn((
+        Name::new("LurkerStep"),
+        mixer.mixed_sound(
+            variants[index % variants.len()].clone(),
+            SoundCategory::Effects,
+            volume,
+            settings,
+        ),
+        Transform::from_translation(point),
+    ));
 }
 
 fn sound_point(position: GroundVector) -> Vec3 {

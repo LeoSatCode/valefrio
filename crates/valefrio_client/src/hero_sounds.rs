@@ -1,7 +1,7 @@
 use bevy::animation::AnimationEvent;
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
-use valefrio_sim::{ItemKind, SimulationEvent, SurfaceKind};
+use valefrio_sim::{EquipmentSlot, ItemKind, SimulationEvent, SurfaceKind};
 
 use crate::audio_mixer::{AudioMixer, SoundCategory};
 use crate::simulation_bridge::{SimulationOutput, SimulationWorld};
@@ -12,12 +12,15 @@ const WEAPON_SWING_FRAME: f32 = 17.0;
 const WEAPON_SWING_VOLUME: f32 = 0.9;
 const GREAT_SWORD_SWING_SOUND: &str = "audio/weapons/great_sword_swing.ogg";
 const SURFACES_WITH_FOOTSTEPS: [SurfaceKind; 2] = [SurfaceKind::Stone, SurfaceKind::Wood];
-const STONE_FOOTSTEP_SOUNDS: [&str; 5] = [
-    "audio/footsteps/stone_step_0.ogg",
-    "audio/footsteps/stone_step_1.ogg",
-    "audio/footsteps/stone_step_2.ogg",
-    "audio/footsteps/stone_step_3.ogg",
-    "audio/footsteps/stone_step_4.ogg",
+const STONE_FOOTSTEP_SOUNDS: [&str; 8] = [
+    "audio/footsteps/boot_stone_step_0.ogg",
+    "audio/footsteps/boot_stone_step_1.ogg",
+    "audio/footsteps/boot_stone_step_2.ogg",
+    "audio/footsteps/boot_stone_step_3.ogg",
+    "audio/footsteps/boot_stone_step_4.ogg",
+    "audio/footsteps/boot_stone_step_5.ogg",
+    "audio/footsteps/boot_stone_step_6.ogg",
+    "audio/footsteps/boot_stone_step_7.ogg",
 ];
 const WOOD_FOOTSTEP_SOUNDS: [&str; 5] = [
     "audio/footsteps/wood_step_0.ogg",
@@ -26,6 +29,24 @@ const WOOD_FOOTSTEP_SOUNDS: [&str; 5] = [
     "audio/footsteps/wood_step_3.ogg",
     "audio/footsteps/wood_step_4.ogg",
 ];
+const BAREFOOT_STONE_FOOTSTEP_SOUNDS: [&str; 8] = [
+    "audio/footsteps/barefoot_stone_step_0.ogg",
+    "audio/footsteps/barefoot_stone_step_1.ogg",
+    "audio/footsteps/barefoot_stone_step_2.ogg",
+    "audio/footsteps/barefoot_stone_step_3.ogg",
+    "audio/footsteps/barefoot_stone_step_4.ogg",
+    "audio/footsteps/barefoot_stone_step_5.ogg",
+    "audio/footsteps/barefoot_stone_step_6.ogg",
+    "audio/footsteps/barefoot_stone_step_7.ogg",
+];
+const BAREFOOT_WOOD_FOOTSTEP_SOUNDS: [&str; 5] = [
+    "audio/footsteps/barefoot_wood_step_0.ogg",
+    "audio/footsteps/barefoot_wood_step_1.ogg",
+    "audio/footsteps/barefoot_wood_step_2.ogg",
+    "audio/footsteps/barefoot_wood_step_3.ogg",
+    "audio/footsteps/barefoot_wood_step_4.ogg",
+];
+const BAREFOOT_VOLUME_SCALE: f32 = 0.8;
 const FOOTSTEP_PLAYBACK_SPEEDS: [f32; 4] = [1.0, 0.94, 1.05, 0.97];
 const WALK_FOOTSTEP_VOLUME: f32 = 0.3;
 const RUN_FOOTSTEP_VOLUME: f32 = 0.45;
@@ -85,8 +106,18 @@ struct Footstep {
     volume: f32,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum Footwear {
+    Shod,
+    Barefoot,
+}
+
+impl Footwear {
+    const ALL: [Self; 2] = [Self::Shod, Self::Barefoot];
+}
+
 #[derive(Resource)]
-struct FootstepSounds(HashMap<SurfaceKind, Vec<Handle<AudioSource>>>);
+struct FootstepSounds(HashMap<(SurfaceKind, Footwear), Vec<Handle<AudioSource>>>);
 
 #[derive(Resource, Default)]
 struct FootstepCycle(usize);
@@ -160,10 +191,12 @@ fn play_weapon_swing(
     ));
 }
 
-fn footstep_sound_paths(surface: SurfaceKind) -> &'static [&'static str] {
-    match surface {
-        SurfaceKind::Stone => &STONE_FOOTSTEP_SOUNDS,
-        SurfaceKind::Wood => &WOOD_FOOTSTEP_SOUNDS,
+fn footstep_sound_paths(surface: SurfaceKind, footwear: Footwear) -> &'static [&'static str] {
+    match (surface, footwear) {
+        (SurfaceKind::Stone, Footwear::Shod) => &STONE_FOOTSTEP_SOUNDS,
+        (SurfaceKind::Wood, Footwear::Shod) => &WOOD_FOOTSTEP_SOUNDS,
+        (SurfaceKind::Stone, Footwear::Barefoot) => &BAREFOOT_STONE_FOOTSTEP_SOUNDS,
+        (SurfaceKind::Wood, Footwear::Barefoot) => &BAREFOOT_WOOD_FOOTSTEP_SOUNDS,
     }
 }
 
@@ -171,12 +204,13 @@ fn load_footstep_sounds(mut commands: Commands, asset_server: Res<AssetServer>) 
     commands.insert_resource(FootstepSounds(
         SURFACES_WITH_FOOTSTEPS
             .into_iter()
-            .map(|surface| {
-                let sounds = footstep_sound_paths(surface)
+            .flat_map(|surface| Footwear::ALL.map(|footwear| (surface, footwear)))
+            .map(|key| {
+                let sounds = footstep_sound_paths(key.0, key.1)
                     .iter()
                     .map(|path| asset_server.load(*path))
                     .collect();
-                (surface, sounds)
+                (key, sounds)
             })
             .collect(),
     ));
@@ -190,10 +224,20 @@ fn play_footstep(
     mut cycle: ResMut<FootstepCycle>,
     mut commands: Commands,
 ) {
-    let surface = simulation.0.surface_at(simulation.0.player().position);
+    let player = simulation.0.player();
+    let surface = simulation.0.surface_at(player.position);
+    let footwear = if player.loadout.equipped(EquipmentSlot::Feet).is_some() {
+        Footwear::Shod
+    } else {
+        Footwear::Barefoot
+    };
+    let volume = match footwear {
+        Footwear::Shod => footstep.volume,
+        Footwear::Barefoot => footstep.volume * BAREFOOT_VOLUME_SCALE,
+    };
     let Some(variants) = sounds
         .0
-        .get(&surface)
+        .get(&(surface, footwear))
         .filter(|variants| !variants.is_empty())
     else {
         return;
@@ -205,7 +249,7 @@ fn play_footstep(
     commands.spawn(mixer.mixed_sound(
         sound.clone(),
         SoundCategory::Effects,
-        footstep.volume,
+        volume,
         PlaybackSettings::DESPAWN.with_speed(speed),
     ));
 }
