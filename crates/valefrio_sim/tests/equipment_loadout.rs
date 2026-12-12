@@ -1,11 +1,13 @@
+mod common;
+
 use valefrio_sim::{
     DEFAULT_INVENTORY_CAPACITY, EquipmentError, EquipmentItem, EquipmentSlot, Inventory,
-    ItemInstanceId, ItemKind, PlayerCommand, Simulation, SimulationEvent,
+    ItemInstanceId, ItemKind, PlayerCommand, SimulationEvent,
 };
 
 #[test]
 fn starter_loadout_equips_starter_armor_and_greatsword_with_empty_head() {
-    let simulation = Simulation::new();
+    let simulation = common::in_main_hall();
     let loadout = &simulation.player().loadout;
 
     assert!(loadout.equipped(EquipmentSlot::Head).is_none());
@@ -42,7 +44,7 @@ fn starter_loadout_equips_starter_armor_and_greatsword_with_empty_head() {
 
 #[test]
 fn unequipping_and_reequipping_moves_item_between_loadout_and_inventory() {
-    let mut simulation = Simulation::new();
+    let mut simulation = common::in_main_hall();
     let torso = simulation
         .player()
         .loadout
@@ -86,7 +88,7 @@ fn unequipping_and_reequipping_moves_item_between_loadout_and_inventory() {
 
 #[test]
 fn equipping_into_occupied_slot_swaps_with_inventory_even_when_full() {
-    let mut simulation = Simulation::new();
+    let mut simulation = common::in_main_hall();
     let starter_weapon = simulation
         .player()
         .loadout
@@ -121,7 +123,7 @@ fn equipping_into_occupied_slot_swaps_with_inventory_even_when_full() {
 
 #[test]
 fn invalid_equipment_commands_are_rejected() {
-    let mut simulation = Simulation::new();
+    let mut simulation = common::in_main_hall();
 
     let empty_head = simulation.tick(&[PlayerCommand::UnequipSlot {
         slot: EquipmentSlot::Head,
@@ -157,7 +159,7 @@ fn invalid_equipment_commands_are_rejected() {
 
 #[test]
 fn equipment_changes_are_rejected_during_an_attack() {
-    let mut simulation = Simulation::new();
+    let mut simulation = common::in_main_hall();
     simulation.tick(&[PlayerCommand::Attack]);
 
     let events = simulation.tick(&[PlayerCommand::UnequipSlot {
@@ -184,7 +186,7 @@ fn equipment_changes_are_rejected_during_an_attack() {
 
 #[test]
 fn sorting_inventory_orders_items_by_equipment_type_and_level() {
-    let mut simulation = Simulation::new();
+    let mut simulation = common::in_main_hall();
     let sword = EquipmentItem::new(ItemInstanceId(10), ItemKind::GreatSword, 2);
     let boots = EquipmentItem::new(ItemInstanceId(11), ItemKind::RustyBoots, 1);
     let torso_low = EquipmentItem::new(ItemInstanceId(12), ItemKind::RustyTorso, 1);
@@ -215,7 +217,7 @@ fn sorting_inventory_orders_items_by_equipment_type_and_level() {
 
 #[test]
 fn moving_and_unequipping_to_specific_inventory_slots_preserves_positions() {
-    let mut simulation = Simulation::new();
+    let mut simulation = common::in_main_hall();
     let sword = simulation
         .player()
         .loadout

@@ -1,10 +1,12 @@
 use serde::{Deserialize, Serialize};
 
+use crate::trigger::CreatureDash;
 use crate::{
     CONTAINER_INTERACT_RANGE, CONTAINER_UNLOCK_TICKS, Collider, Container, ContainerId,
     ContainerKind, Creature, CreatureId, CreatureKind, DungeonLayout, EquipmentError,
     EquipmentItem, EquipmentSlot, GroundItem, GroundVector, Inventory, ItemInstanceId, ItemKind,
-    Loadout, Obstacle, PlayerCommand, SimulationEvent, SurfaceKind, SurfacePatch,
+    LURKER_DASH_SPEED, LURKER_PROWL_SPEED, Loadout, Obstacle, PlayerCommand, SimulationEvent,
+    SurfaceKind, SurfacePatch, Trigger, TriggerAction, TriggerCondition, TriggerId, WallCrack,
 };
 
 pub const TICK_SECONDS: f32 = 1.0 / 60.0;
@@ -17,6 +19,32 @@ pub const PLAYER_RADIUS: f32 = 0.3;
 pub const PILLAR_HALF_EXTENTS: GroundVector = GroundVector::new(0.5, 0.5);
 const COLLISION_PASSES: usize = 4;
 const COLLISION_REACH: f32 = 2.5;
+const HALL_CHEST_POSITION: GroundVector = GroundVector::new(7.0, 1.0);
+const HALL_CHEST_YAW: f32 = std::f32::consts::FRAC_PI_2;
+const MIDDLE_ROOM_CRACK: WallCrack =
+    WallCrack::new(GroundVector::new(25.0, 1.0), GroundVector::new(-1.0, 0.0));
+const HALL_CRACK: WallCrack =
+    WallCrack::new(GroundVector::new(10.0, -2.5), GroundVector::new(-1.0, 0.0));
+const LURKER_CROSSING_TRIGGER: [GroundVector; 2] =
+    [GroundVector::new(21.0, 7.0), GroundVector::new(23.0, 8.5)];
+const LURKER_CROSSING_ROUTE: [GroundVector; 5] = [
+    GroundVector::new(25.4, 1.0),
+    GroundVector::new(11.0, 1.0),
+    GroundVector::new(9.3, -0.5),
+    GroundVector::new(9.4, -2.5),
+    GroundVector::new(10.6, -2.5),
+];
+const LURKER_PROWL_ROUTE: [GroundVector; 9] = [
+    GroundVector::new(10.6, -2.5),
+    GroundVector::new(9.4, -2.5),
+    GroundVector::new(8.0, -4.5),
+    GroundVector::new(4.5, -3.0),
+    GroundVector::new(3.0, 1.0),
+    GroundVector::new(4.5, 5.0),
+    GroundVector::new(8.0, 5.5),
+    GroundVector::new(5.0, 6.0),
+    GroundVector::new(0.0, 4.0),
+];
 const TEST_LEVEL_PILLARS: [GroundVector; 9] = [
     GroundVector::new(-4.0, -3.0),
     GroundVector::new(4.0, -3.0),
@@ -76,7 +104,7 @@ impl Default for PlayerState {
             gait: Gait::Walk,
             attack_ticks_left: 0,
             inventory: Inventory::default(),
-            loadout: Loadout::starter(),
+            loadout: Loadout::default(),
         }
     }
 }
@@ -99,25 +127,17 @@ pub struct Simulation {
     creatures: Vec<Creature>,
     obstacles: Vec<Obstacle>,
     layout: DungeonLayout,
+    wall_cracks: Vec<WallCrack>,
+    triggers: Vec<Trigger>,
+    dashes: Vec<CreatureDash>,
 }
 
 impl Default for Simulation {
     fn default() -> Self {
-        let mut chest = Container::new(
-            ContainerId(1),
-            ContainerKind::Chest,
-            GroundVector::new(2.2, -1.6),
-        );
-        let _ = chest.inventory.add(EquipmentItem::new(
-            ItemInstanceId(101),
-            ItemKind::GreatSword,
-            2,
-        ));
-        let _ = chest.inventory.add(EquipmentItem::new(
-            ItemInstanceId(102),
-            ItemKind::RustyTorso,
-            2,
-        ));
+        let mut chest = Container::new(ContainerId(1), ContainerKind::Chest, HALL_CHEST_POSITION);
+        for item in Loadout::starter_kit() {
+            let _ = chest.inventory.add(item);
+        }
 
         let mut loot_bag = Container::new(
             ContainerId(2),
@@ -143,7 +163,10 @@ impl Default for Simulation {
                 ..PlayerState::default()
             },
             ground_items: Vec::new(),
-            containers: vec![chest.with_lock().with_yaw(-0.45), loot_bag.with_yaw(0.35)],
+            containers: vec![
+                chest.with_lock().with_yaw(HALL_CHEST_YAW),
+                loot_bag.with_yaw(0.35),
+            ],
             open_container: None,
             opening: None,
             surfaces: vec![SurfacePatch::new(
@@ -151,14 +174,10 @@ impl Default for Simulation {
                 GroundVector::new(2.5, -0.5),
                 GroundVector::new(5.5, 2.5),
             )],
-            creatures: vec![
-                Creature::new(
-                    CreatureId(1),
-                    CreatureKind::Lurker,
-                    GroundVector::new(-3.2, 1.6),
-                )
-                .facing_toward(GroundVector::ZERO),
-            ],
+            creatures: Vec::new(),
+            wall_cracks: vec![MIDDLE_ROOM_CRACK, HALL_CRACK],
+            triggers: vec![lurker_crossing(), lurker_prowl()],
+            dashes: Vec::new(),
             layout,
             obstacles: TEST_LEVEL_PILLARS
                 .iter()
@@ -263,6 +282,18 @@ impl Simulation {
         self.creatures.push(creature);
     }
 
+    pub fn wall_cracks(&self) -> &[WallCrack] {
+        &self.wall_cracks
+    }
+
+    pub fn triggers(&self) -> &[Trigger] {
+        &self.triggers
+    }
+
+    pub fn spawn_trigger(&mut self, trigger: Trigger) {
+        self.triggers.push(trigger);
+    }
+
     pub fn is_opening_container(&self) -> bool {
         self.opening.is_some()
     }
@@ -288,6 +319,127 @@ impl Simulation {
     }
 
     pub fn tick(&mut self, commands: &[PlayerCommand]) -> Vec<SimulationEvent> {
+        let mut events = self.tick_player(commands);
+        self.fire_triggers(&mut events);
+        self.advance_dashes(&mut events);
+        events
+    }
+
+    fn fire_triggers(&mut self, events: &mut Vec<SimulationEvent>) {
+        let position = self.player.position;
+        let opening: Vec<ContainerId> = events
+            .iter()
+            .filter_map(|event| match *event {
+                SimulationEvent::ContainerOpening { container_id }
+                | SimulationEvent::ContainerOpened { container_id, .. } => Some(container_id),
+                _ => None,
+            })
+            .collect();
+        let mut actions = Vec::new();
+        for trigger in &mut self.triggers {
+            let met = match trigger.condition {
+                TriggerCondition::PlayerEnters { min, max } => {
+                    (min.x..=max.x).contains(&position.x) && (min.z..=max.z).contains(&position.z)
+                }
+                TriggerCondition::ContainerOpening { container_id } => {
+                    opening.contains(&container_id)
+                }
+            };
+            if trigger.fired || !met {
+                continue;
+            }
+            trigger.fired = true;
+            events.push(SimulationEvent::TriggerFired {
+                trigger_id: trigger.id,
+            });
+            actions.push(trigger.action.clone());
+        }
+        for action in actions {
+            match action {
+                TriggerAction::CreatureDash {
+                    creature,
+                    route,
+                    speed,
+                } => self.start_dash(creature, route, speed, events),
+            }
+        }
+    }
+
+    fn start_dash(
+        &mut self,
+        creature: Creature,
+        route: Vec<GroundVector>,
+        speed: f32,
+        events: &mut Vec<SimulationEvent>,
+    ) {
+        let Some(&start) = route.first() else {
+            return;
+        };
+        let mut creature = Creature {
+            position: start,
+            ..creature
+        };
+        if let Some(&next) = route.get(1) {
+            creature = creature.facing_toward(next);
+        }
+        events.push(SimulationEvent::CreatureAppeared {
+            creature_id: creature.id,
+            kind: creature.kind,
+            position: creature.position,
+            facing: creature.facing,
+            hidden: creature.hidden,
+        });
+        self.creatures.push(creature);
+        self.dashes.push(CreatureDash {
+            creature_id: creature.id,
+            route,
+            next_waypoint: 1,
+            speed,
+        });
+    }
+
+    fn advance_dashes(&mut self, events: &mut Vec<SimulationEvent>) {
+        let mut finished = Vec::new();
+        for dash in &mut self.dashes {
+            let Some(creature) = self
+                .creatures
+                .iter_mut()
+                .find(|creature| creature.id == dash.creature_id)
+            else {
+                finished.push(dash.creature_id);
+                continue;
+            };
+            let mut step = dash.speed * TICK_SECONDS;
+            while let Some(&waypoint) = dash.route.get(dash.next_waypoint) {
+                let distance = creature.position.distance_to(waypoint);
+                if distance > step {
+                    *creature = creature.facing_toward(waypoint);
+                    creature.position = creature.position + creature.facing * step;
+                    break;
+                }
+                creature.position = waypoint;
+                step -= distance;
+                dash.next_waypoint += 1;
+            }
+            if dash.next_waypoint >= dash.route.len() {
+                finished.push(dash.creature_id);
+                continue;
+            }
+            events.push(SimulationEvent::CreatureMoved {
+                creature_id: creature.id,
+                position: creature.position,
+                facing: creature.facing,
+                speed: dash.speed,
+            });
+        }
+        for creature_id in finished {
+            self.dashes.retain(|dash| dash.creature_id != creature_id);
+            self.creatures.retain(|creature| creature.id != creature_id);
+            events.push(SimulationEvent::CreatureVanished { creature_id });
+        }
+    }
+
+    fn tick_player(&mut self, commands: &[PlayerCommand]) -> Vec<SimulationEvent> {
         let mut events = Vec::new();
         let (direction, gait) = requested_movement(commands);
         if self.opening.is_some() {
@@ -449,7 +601,12 @@ impl Simulation {
             .iter()
             .copied()
             .chain(self.containers.iter().filter_map(Container::obstacle))
-            .chain(self.creatures.iter().map(Creature::obstacle))
+            .chain(
+                self.creatures
+                    .iter()
+                    .filter(|creature| !creature.hidden)
+                    .map(Creature::obstacle),
+            )
             .chain(self.layout.walls().iter().copied())
             .filter(|blocker| blocker.position.distance_to(wanted) < COLLISION_REACH)
             .collect();
@@ -1121,4 +1278,36 @@ fn reject_busy_commands(commands: &[PlayerCommand], events: &mut Vec<SimulationE
             });
         }
     }
+}
+
+fn lurker_crossing() -> Trigger {
+    let [corner, opposite_corner] = LURKER_CROSSING_TRIGGER;
+    Trigger::new(
+        TriggerId(1),
+        TriggerCondition::player_enters(corner, opposite_corner),
+        TriggerAction::CreatureDash {
+            creature: Creature::new(
+                CreatureId(1),
+                CreatureKind::Lurker,
+                LURKER_CROSSING_ROUTE[0],
+            ),
+            route: LURKER_CROSSING_ROUTE.to_vec(),
+            speed: LURKER_DASH_SPEED,
+        },
+    )
+}
+
+fn lurker_prowl() -> Trigger {
+    Trigger::new(
+        TriggerId(2),
+        TriggerCondition::ContainerOpening {
+            container_id: ContainerId(1),
+        },
+        TriggerAction::CreatureDash {
+            creature: Creature::new(CreatureId(2), CreatureKind::Lurker, LURKER_PROWL_ROUTE[0])
+                .hidden(),
+            route: LURKER_PROWL_ROUTE.to_vec(),
+            speed: LURKER_PROWL_SPEED,
+        },
+    )
 }

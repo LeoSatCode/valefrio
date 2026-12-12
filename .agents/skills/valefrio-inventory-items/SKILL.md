@@ -25,7 +25,7 @@ All gameplay rules MUST live in `crates/valefrio_sim` (no Bevy dependency). The 
   - `EquipmentSlot` (`Head`, `Torso`, `Shoulders`, `Hands`, `Legs`, `Feet`, `Weapon`) with `EquipmentSlot::ALL`, `category()`, and Portuguese `display_name()`.
   - `ItemKind` (`RustyTorso`, `RustyShoulders`, `RustyGloves`, `OldPants`, `RustyBoots`, `GreatSword`) mapping each kind to its `EquipmentSlot`, `category()`, and Portuguese `display_name()`.
   - `ItemInstanceId(pub u32)`, `EquipmentItem { id, kind, level }` (with `category()`), `GroundItem { item, position }`.
-  - `Loadout` (`Loadout::starter()` equips the 5 `StarterArmor` pieces + `GreatSword`, leaving `Head` empty).
+  - `Loadout` (`Loadout::starter_kit()` lists the 5 `StarterArmor` pieces + `GreatSword`; `Loadout::starter()` equips them, leaving `Head` empty). **The player starts with an empty loadout and bag**: the kit lies in the locked hall chest, facing the corridor (`tests/intro.rs`). Tests that need an equipped hero use `common::in_main_hall()`, which equips `Loadout::starter()`.
   - `Inventory` (fixed-slot `Vec<Option<EquipmentItem>>` preserving exact slot positions with `slots`, `item_count`, `items`, `get`, `find`, `find_slot`, `add`, `remove`, `place_at`, `swap_slots`, `sort_by_equipment_type`, `is_full`).
   - `EquipmentError`: `ItemNotInInventory`, `SlotEmpty`, `InventoryFull`, `PlayerBusy`, `NoItemInRange`, `NoContainerInRange`, `ContainerNotOpen`, `ContainerFull`, `ItemNotInContainer`, `InvalidSlot`, `SlotOccupied`.
 - **`src/container.rs`**:

@@ -1,24 +1,35 @@
 use valefrio_sim::{Creature, CreatureId, CreatureKind, GroundVector, PlayerCommand, Simulation};
 
 #[test]
-fn the_main_hall_has_a_lurker_watching_its_center() {
+fn no_creature_waits_in_the_dungeon_at_the_start() {
     let simulation = Simulation::new();
-    let lurker = simulation
-        .creatures()
-        .iter()
-        .find(|creature| creature.kind == CreatureKind::Lurker)
-        .expect("the test room should have a lurker");
+
+    assert!(simulation.creatures().is_empty());
+}
+
+#[test]
+fn a_creature_facing_toward_a_point_looks_straight_at_it() {
+    let lurker = Creature::new(
+        CreatureId(1),
+        CreatureKind::Lurker,
+        GroundVector::new(-3.2, 1.6),
+    )
+    .facing_toward(GroundVector::ZERO);
 
     let toward_center = (GroundVector::ZERO - lurker.position).normalized();
     let alignment = lurker.facing.x * toward_center.x + lurker.facing.z * toward_center.z;
 
     assert!(alignment > 0.999);
-    assert!(lurker.position.distance_to(GroundVector::ZERO) > 3.0);
 }
 
 #[test]
 fn a_lurker_stays_still_while_the_player_moves() {
     let mut simulation = Simulation::new();
+    simulation.spawn_creature(Creature::new(
+        CreatureId(1),
+        CreatureKind::Lurker,
+        GroundVector::new(20.0, 0.0),
+    ));
     let before = simulation.creatures().to_vec();
 
     for _ in 0..120 {

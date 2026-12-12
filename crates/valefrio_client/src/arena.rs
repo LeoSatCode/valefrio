@@ -15,6 +15,15 @@ const PLANK_GAP: f32 = 0.02;
 const PLANK_THICKNESS: f32 = 0.03;
 const PLANK_COLORS: [Color; 2] = [Color::srgb(0.36, 0.24, 0.14), Color::srgb(0.3, 0.2, 0.12)];
 const STONE_COLOR: Color = Color::srgb(0.32, 0.3, 0.28);
+const CRACK_COLOR: Color = Color::srgb(0.005, 0.004, 0.004);
+const CRACK_DEPTH: f32 = 0.04;
+const CRACK_SURFACE_OFFSET: f32 = 0.02;
+const CRACK_SHARDS: [(f32, f32, f32, f32, f32); 4] = [
+    (0.0, 0.55, 0.5, 1.1, 0.0),
+    (0.08, 1.25, 0.32, 0.5, 0.25),
+    (-0.06, 1.6, 0.18, 0.4, -0.3),
+    (0.04, 0.12, 0.7, 0.24, 0.0),
+];
 const TORCH_OFFSET: Vec3 = Vec3::new(0.3, 2.1, 0.3);
 const TORCH_INTENSITY: f32 = 260_000.0;
 const TORCH_RANGE: f32 = 11.0;
@@ -82,6 +91,25 @@ fn spawn_room(
             Transform::from_xyz(wall.position.x, WALL_HEIGHT * 0.5, wall.position.z),
             CameraOccluder::new(wall_half_extents),
         ));
+    }
+    let crack_material = materials.add(StandardMaterial {
+        base_color: CRACK_COLOR,
+        unlit: true,
+        ..default()
+    });
+    for crack in simulation.0.wall_cracks() {
+        let face = crack.position + crack.facing * CRACK_SURFACE_OFFSET;
+        let rotation = facing_rotation(crack.facing);
+        for (sideways, height, width, tall, tilt) in CRACK_SHARDS {
+            let offset = rotation * Vec3::new(sideways, height, 0.0);
+            commands.spawn((
+                Name::new("WallCrack"),
+                Mesh3d(meshes.add(Cuboid::new(width, tall, CRACK_DEPTH))),
+                MeshMaterial3d(crack_material.clone()),
+                Transform::from_translation(Vec3::new(face.x, 0.0, face.z) + offset)
+                    .with_rotation(rotation * Quat::from_rotation_z(tilt)),
+            ));
+        }
     }
     for obstacle in simulation.0.obstacles() {
         let (mesh, footprint) = match obstacle.collider {
@@ -243,7 +271,11 @@ fn apply_player_moves(
                 | SimulationEvent::InventorySlotMoved { .. }
                 | SimulationEvent::ContainerSlotMoved { .. }
                 | SimulationEvent::InventorySorted
-                | SimulationEvent::EquipmentActionRejected { .. } => continue,
+                | SimulationEvent::EquipmentActionRejected { .. }
+                | SimulationEvent::TriggerFired { .. }
+                | SimulationEvent::CreatureAppeared { .. }
+                | SimulationEvent::CreatureMoved { .. }
+                | SimulationEvent::CreatureVanished { .. } => continue,
             };
             for &child in children {
                 if let Ok(mut model) = models.get_mut(child) {

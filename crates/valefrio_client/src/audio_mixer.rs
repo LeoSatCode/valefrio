@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::PathBuf;
 
-use bevy::audio::{AudioSinkPlayback, Volume};
+use bevy::audio::{AudioSinkPlayback, SpatialAudioSink, Volume};
 use bevy::prelude::*;
 use bevy::window::ExitSystems;
 
@@ -234,8 +234,15 @@ fn settings_path() -> Option<PathBuf> {
     Some(config_root.join(SETTINGS_DIRECTORY).join(SETTINGS_FILE))
 }
 
-fn apply_mixer_levels(mixer: Res<AudioMixer>, mut sinks: Query<(&MixedSound, &mut AudioSink)>) {
+fn apply_mixer_levels(
+    mixer: Res<AudioMixer>,
+    mut sinks: Query<(&MixedSound, &mut AudioSink)>,
+    mut spatial_sinks: Query<(&MixedSound, &mut SpatialAudioSink)>,
+) {
     for (sound, mut sink) in &mut sinks {
+        sink.set_volume(sound.volume(&mixer));
+    }
+    for (sound, mut sink) in &mut spatial_sinks {
         sink.set_volume(sound.volume(&mixer));
     }
 }

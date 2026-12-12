@@ -5,7 +5,7 @@ description: Valefrio creatures end to end - rigging a user-made Blender model b
 
 # Valefrio creatures: rig, animation, export and game
 
-The first creature is the **Lurker** ("the thing"), a 2.3 m tall model by Leonardo that moves on all fours, lurks and scares the player without attacking (yet). Its behaviour (circling the player, keeping distance, attacking) is **not decided**: do not write creature AI without the user choosing it.
+The first creature is the **Lurker** ("the thing"), a 2.3 m tall model by Leonardo that moves on all fours, lurks and scares the player without attacking. Inspired by the unreachable, mysterious observer trope: it appears rarely, in places the hero cannot reach or with a physical way out (a crack, a hole, an impassable gap, the dark), and vanishes by a rule of the world, never in plain sight. The user chose a mix of atmosphere and omen (danger or loot ahead), and agreed with the recommendation that it **never attacks during exploration**, escalating instead (seen far away, then heard, then closer). Its lore is still open. Do not write free creature AI beyond the scripted events the user approves.
 
 ## Files
 | What | Where |
@@ -16,6 +16,7 @@ The first creature is the **Lurker** ("the thing"), a 2.3 m tall model by Leonar
 | Animations | `tools/build_creature_animations.py` |
 | Export | `tools/export_creature.py` -> `assets/models/creatures/the_thing.glb` |
 | Floor contact check | `tools/measure_creature_contact.py` |
+| Mixamo clips and their transfer | `Models/the_thing/mixamo/*.fbx`, `tools/retarget_creature_animation.py` |
 | Simulation data | `crates/valefrio_sim/src/creature.rs`, `Simulation::creatures()`, `spawn_creature` |
 | Client | `crates/valefrio_client/src/creatures.rs` (`CreaturesPlugin`) |
 | Tests | `crates/valefrio_sim/tests/creatures.rs`, lurker cases in `tests/collision.rs` |
@@ -36,6 +37,15 @@ The commands to run each script are in `AGENTS.md` (section 5, "Criatura"). Blen
 - **`ik_hand` / `ik_foot` share the hand and foot bone geometry, and the hand and foot copy their rotation (COPY_ROTATION).** Without it the foot rotates with the shin and the creature stands on its heels. Animate hand and foot orientation through the controls, never the deform bones.
 - The creature faces **-Y in Blender**, which becomes **+Z in glTF**. The client turns it with `facing_rotation(facing) = Quat::from_rotation_y(atan2(facing.x, facing.z))` (`arena.rs`).
 
+## Clips from Mixamo (`retarget_creature_animation.py`)
+Hand-written cycles look procedural at speed: the first dash was `crawl` played 7 times faster, and the user rejected it. Fast or organic motion comes from Mixamo instead.
+- Download on mixamo.com with the account's `CHARACTER_BASE`, **In Place** ticked, FBX binary, 30 fps, with skin. Chrome may ask where to save: the user confirms it. Keep the FBX in `Models/the_thing/mixamo/` (tracked, never shipped; Mixamo clips must never ship as loose files).
+- `thing_rig` and the Mixamo skeleton share the rest pose (the creature was built on the same base man): both face -Y with the left side at +X, which makes the transfer a direct mapping.
+- **Rotations** (hips, spine <- Spine1, chest <- Spine2, neck, head, shoulders): each target bone gets the source bone's world rotation change from its rest, applied on top of its own rest. Hips position is the source's, scaled by hip height (0.591).
+- **Hands and feet are placed, not rotated:** the creature's torso and arms are longer than a man's, so copying arm rotations or hips-relative positions puts the hands under the chest and folds the arms. Each `ik_hand` / `ik_foot` goes to its shoulder or hip joint plus the source's reach, scaled by the limb-length ratio; its height is the source's height (times 0.591) plus a fixed lift (0.166 m for hands, 0.181 m for feet) because the claws and feet are much longer past the wrist and ankle. The poles follow the source's elbow and knee bend.
+- It keys Euler rotations made compatible frame to frame (other clips use Euler too; switching rotation mode would break them), resamples 30 fps to 24, and prints the clip's natural speed from the planted feet. `dash`: 16 frames, 2.676 m/s in the model, 3.75 m/s in the game, close to `LURKER_DASH_SPEED` (3.6), so it plays at 0.96x without sliding.
+- After a transfer: run the floor contact check (`dash`: hands +0.003 m, feet 0), render a side view and a 3/4 view, and let the user judge the video.
+
 ## Writing animations
 - 24 frames per second, every clip loops (first and last pose equal). Lengths so far: `lurk_idle` 96 frames, `crawl`, `crawl_left`, `crawl_right` 40 frames.
 - `PoseWriter.place(bone, world_point, pitch_degrees)` puts an IK control at a world point with the rest rotation times a pitch about X. Pose everything through this helper and the shared crouch constants (`CROUCH_*`, `REST_ANKLE`) so every clip starts from the same crouch.
@@ -47,15 +57,19 @@ The commands to run each script are in `AGENTS.md` (section 5, "Criatura"). Blen
 - Ask the user to approve each clip from a video before exporting. They judge it by eye ("serve assim").
 
 ## In the simulation
-- `Creature { id, kind, position, facing }`, built with `Creature::new(id, kind, position)` and turned with `facing_toward(point)`. `Simulation::spawn_creature` adds one; `creatures()` lists them.
+- `Creature { id, kind, position, facing, hidden }`, built with `Creature::new(id, kind, position)`, turned with `facing_toward(point)` and made unseen with `.hidden()`. A hidden creature never blocks the player and the client gives it no model, only sound; `CreatureAppeared` carries `hidden`. `Simulation::spawn_creature` adds one; `creatures()` lists them.
 - **Body collider:** `Creature::obstacle()` is a circle of `CreatureKind::body_radius()` pushed `body_forward_offset()` ahead of the creature, because a quadruped's mass is in front of its feet. Lurker: 0.65 m radius, 0.55 m forward. A new kind adds both values to its `match`.
-- The default Lurker stands in the main hall at (-3.2, 1.6), facing the hall's centre, inside the camera's view.
+- **No creature exists at the start.** The creature appears only in scripted events (skill `valefrio-dungeon-collision`, "Triggers and scripted events"). Tests that need one call `spawn_creature`.
+- **Dash:** `TriggerAction::CreatureDash { creature, route, speed }` spawns the creature at `route[0]` facing `route[1]`, moves it at `speed` through the waypoints (one `CreatureMoved` per tick, carrying the speed) and removes it at the last one (`CreatureVanished`). It ignores walls and the player: a route must be laid out by hand on the floor, starting and ending inside a `WallCrack` so it appears and vanishes with a physical reason. `LURKER_DASH_SPEED` (3.6 m/s) is above `PLAYER_RUN_SPEED` (3.2), so the player can never catch it: the "unreachable" promise is a rule, checked at compile time in `tests/scripted_events.rs`.
+- The first scripted event, the **crossing**: a few steps before the player leaves the corridor into the middle room, the Lurker bursts out of the crack on the room's east wall and runs right to left across the corridor's mouth, about 6 m ahead (a glimpse, by the user's choice), into the corridor and vanishes into the crack beside the hall entrance before he gets there.
+- The second, the **prowl**: when the hall chest's lid starts to lift (`TriggerCondition::ContainerOpening`), a hidden Lurker leaves the hall crack where the crossing vanished and creeps at `LURKER_PROWL_SPEED` (1.4 m/s) around the player, always more than 3 m away (south, west in front of him past the chest, north), then walks off into the dark: more than half a circle in about 20 s while he loots. Unseen on purpose: the escalation the user agreed (seen, then heard, then closer). Tests in `tests/prowl.rs`.
 - A new rule about creatures (movement, AI, damage) follows the `add-mechanic` skill: command or tick logic, event, test.
 
 ## In the client (`creatures.rs`)
-- One model per `Creature`, at its position and `facing_rotation`, scaled by `LURKER_SCALE` (1.4: the 2.3 m model at full size read as the hero's height because it crouches; the user chose 1.4).
-- The clip is found by name in `Gltf::named_animations`, put in an `AnimationGraph::from_clip`, and played in a loop on the `AnimationPlayer` found under the spawned scene (`WorldInstanceReady` observer).
-- A second clip (crawl while moving) means an `AnimationTransitions` switch driven by simulation events, as `hero.rs` does with `idle` / `run`.
+- One model per `Creature` (at start and on `CreatureAppeared`; despawned on `CreatureVanished`), at its position and `facing_rotation`, scaled by `LURKER_SCALE` (1.4: the 2.3 m model at full size read as the hero's height because it crouches; the user chose 1.4).
+- Clips are found by name in `Gltf::named_animations` and put in one `AnimationGraph::from_clips` (`lurk_idle`, `crawl`, `dash`), played on the `AnimationPlayer` found under the spawned scene (`WorldInstanceReady` observer). Standing: `lurk_idle`. Moving slower than `LURKER_DASH_THRESHOLD` (1.5 m/s): `crawl` at `speed / LURKER_CRAWL_CLIP_SPEED` (0.504 m/s). Faster: `dash` at `speed / LURKER_DASH_CLIP_SPEED` (2.676 x 1.4 m/s). The playback rate always matches the clip's stride to the simulation's speed.
+- **Unseen creatures** (`creature_sounds.rs`): no model; every `PAD_GAPS` (0.25 m, then 0.6 m, a quadruped's paired steps) of movement plays a stone footstep pitched down (0.58-0.7x) as a spatial sound at its position. The listener (`SpatialListener`, ears 4 m apart) follows the hero's position without his rotation, so the right ear is always screen right under the fixed camera. Rodio fades by inverse square of distance, so `HEARING_SCALE` (0.25) shrinks distances: full volume within 4 m, about a fifth at 9 m. The pads reuse the Kenney stone steps; a creature sound of its own (claws on stone) is a pending art task.
+- `CreatureMoved` arrives at 60 Hz; the model eases towards each target (`FOLLOW_SHARPNESS`) instead of snapping, so it stays smooth at any frame rate.
 
 ## Checklist for a new creature or clip
 1. Model comes from the user. Copy their `.blend` into `Models/<name>/` and work on the copy, never on their original path.

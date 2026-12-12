@@ -19,6 +19,7 @@ pub struct Creature {
     pub kind: CreatureKind,
     pub position: GroundVector,
     pub facing: GroundVector,
+    pub hidden: bool,
 }
 
 impl CreatureKind {
@@ -42,6 +43,14 @@ impl Creature {
             kind,
             position,
             facing: GroundVector::new(0.0, 1.0),
+            hidden: false,
+        }
+    }
+
+    pub fn hidden(self) -> Self {
+        Self {
+            hidden: true,
+            ..self
         }
     }
 

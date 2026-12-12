@@ -15,6 +15,7 @@ const CAPTURE_EFFECTS_LEVEL: f32 = 0.4;
 const CHEST_STOP_DISTANCE: f32 = 1.1;
 const ARRIVAL_DISTANCE: f32 = 0.4;
 const SCRIPTED_WALK: GroundVector = GroundVector::new(1.0, 0.25);
+const STEP_TIMEOUT_FRAMES: u32 = 1800;
 
 #[derive(Clone, Copy)]
 enum Step {
@@ -25,6 +26,7 @@ enum Step {
     WalkTo(GroundVector),
     WalkToChest,
     Interact,
+    EquipChestContents,
     CloseContainer,
     OpenPauseMenu,
     OpenAudioSettings,
@@ -40,24 +42,26 @@ const SCRIPT: &[Step] = &[
     Step::Walk(SCRIPTED_WALK, 30),
     Step::Wait(60),
     Step::Shot("stopped.png"),
-    Step::Attack,
-    Step::Wait(18),
-    Step::Shot("attack.png"),
-    Step::Wait(110),
     Step::WalkTo(GroundVector::new(22.0, 13.0)),
     Step::WalkTo(GroundVector::new(22.0, 8.0)),
     Step::Wait(20),
     Step::Shot("corridor_2.png"),
+    Step::WalkTo(GroundVector::new(22.0, 7.6)),
+    Step::Wait(12),
+    Step::Shot("crossing_burst.png"),
+    Step::Wait(30),
+    Step::Shot("crossing_run.png"),
+    Step::Wait(60),
     Step::WalkTo(GroundVector::new(22.0, 1.0)),
     Step::Wait(20),
     Step::Shot("room_b.png"),
     Step::WalkTo(GroundVector::new(14.0, 1.0)),
     Step::Wait(20),
     Step::Shot("corridor.png"),
-    Step::WalkTo(GroundVector::new(6.0, 1.0)),
+    Step::WalkTo(GroundVector::new(8.6, 1.0)),
     Step::Wait(20),
     Step::Shot("hall.png"),
-    Step::WalkTo(GroundVector::new(7.0, 6.5)),
+    Step::WalkTo(GroundVector::new(8.6, 6.5)),
     Step::Wait(40),
     Step::Shot("wall_fade.png"),
     Step::WalkToChest,
@@ -68,9 +72,15 @@ const SCRIPT: &[Step] = &[
     Step::Shot("chest_lock_fall.png"),
     Step::Wait(68),
     Step::Shot("chest_open.png"),
-    Step::Wait(10),
+    Step::EquipChestContents,
+    Step::Wait(30),
+    Step::Shot("equipped.png"),
     Step::CloseContainer,
     Step::Wait(10),
+    Step::Attack,
+    Step::Wait(18),
+    Step::Shot("attack.png"),
+    Step::Wait(110),
     Step::OpenPauseMenu,
     Step::Wait(12),
     Step::Shot("pause_menu.png"),
@@ -142,6 +152,11 @@ fn run_capture_script(
         return;
     };
     script.frames_in_step += 1;
+    if script.frames_in_step > STEP_TIMEOUT_FRAMES {
+        error!("capture step {} never finished", script.step);
+        exit.write(AppExit::error());
+        return;
+    }
     let finished = match step {
         Step::Wait(frames) | Step::Walk(_, frames) => script.frames_in_step >= frames,
         Step::Shot(name) => {
@@ -154,7 +169,9 @@ fn run_capture_script(
             simulation.0.player().position.distance_to(target) <= ARRIVAL_DISTANCE
         }
         Step::WalkToChest => direction_to_chest(&simulation).is_none(),
-        Step::Attack | Step::Interact | Step::CloseContainer => script.command_sent,
+        Step::Attack | Step::Interact | Step::CloseContainer | Step::EquipChestContents => {
+            script.command_sent
+        }
         Step::OpenPauseMenu => {
             pause_menu.show(Some(PauseMenuScreen::Main));
             true
@@ -218,6 +235,25 @@ fn send_capture_commands(
         pending.0.push(command);
         script.command_sent = true;
     }
+    if matches!(step, Step::EquipChestContents) && !script.command_sent {
+        pending.0.extend(equip_chest_contents(&simulation));
+        script.command_sent = true;
+    }
+}
+
+fn equip_chest_contents(simulation: &SimulationWorld) -> Vec<PlayerCommand> {
+    let Some(chest) = simulation.0.open_container() else {
+        return Vec::new();
+    };
+    chest
+        .inventory
+        .items()
+        .iter()
+        .map(|item| PlayerCommand::EquipFromContainer {
+            container_id: chest.id,
+            item_id: item.id,
+        })
+        .collect()
 }
 
 fn direction_to_chest(simulation: &SimulationWorld) -> Option<GroundVector> {

@@ -8,6 +8,7 @@ mod event;
 mod ground_vector;
 mod simulation;
 mod surface;
+mod trigger;
 
 pub use collision::{Collider, Obstacle};
 pub use command::PlayerCommand;
@@ -31,3 +32,7 @@ pub use simulation::{
     Simulation, TICK_SECONDS,
 };
 pub use surface::{SurfaceKind, SurfacePatch};
+pub use trigger::{
+    LURKER_DASH_SPEED, LURKER_PROWL_SPEED, Trigger, TriggerAction, TriggerCondition, TriggerId,
+    WallCrack,
+};

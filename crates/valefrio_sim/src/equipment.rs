@@ -177,18 +177,22 @@ pub struct Loadout {
 impl Loadout {
     pub fn starter() -> Self {
         let mut loadout = Self::default();
-        let starter_items = [
+        for item in Self::starter_kit() {
+            loadout.equip(item);
+        }
+        loadout
+    }
+
+    pub fn starter_kit() -> [EquipmentItem; 6] {
+        [
             (1, ItemKind::RustyTorso),
             (2, ItemKind::RustyShoulders),
             (3, ItemKind::RustyGloves),
             (4, ItemKind::OldPants),
             (5, ItemKind::RustyBoots),
             (6, ItemKind::GreatSword),
-        ];
-        for (id, kind) in starter_items {
-            loadout.equip(EquipmentItem::new(ItemInstanceId(id), kind, 1));
-        }
-        loadout
+        ]
+        .map(|(id, kind)| EquipmentItem::new(ItemInstanceId(id), kind, 1))
     }
 
     pub fn equipped(&self, slot: EquipmentSlot) -> Option<EquipmentItem> {

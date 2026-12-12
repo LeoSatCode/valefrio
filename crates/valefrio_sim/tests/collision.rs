@@ -1,8 +1,9 @@
 mod common;
 
 use valefrio_sim::{
-    CHEST_HALF_EXTENTS, Collider, ContainerKind, CreatureKind, Gait, GroundVector,
-    LURKER_BODY_RADIUS, Obstacle, PILLAR_HALF_EXTENTS, PLAYER_RADIUS, PlayerCommand, Simulation,
+    CHEST_HALF_EXTENTS, Collider, ContainerKind, Creature, CreatureId, CreatureKind, Gait,
+    GroundVector, LURKER_BODY_RADIUS, Obstacle, PILLAR_HALF_EXTENTS, PLAYER_RADIUS, PlayerCommand,
+    Simulation,
 };
 
 const PILLAR: GroundVector = GroundVector::new(4.0, -3.0);
@@ -102,11 +103,13 @@ fn the_player_walks_over_the_loot_bag() {
 #[test]
 fn the_player_cannot_walk_through_the_lurker() {
     let mut simulation = common::in_main_hall();
-    let lurker = *simulation
-        .creatures()
-        .iter()
-        .find(|creature| creature.kind == CreatureKind::Lurker)
-        .expect("the test room should have a lurker");
+    let lurker = Creature::new(
+        CreatureId(1),
+        CreatureKind::Lurker,
+        GroundVector::new(-3.2, 1.6),
+    )
+    .facing_toward(GroundVector::ZERO);
+    simulation.spawn_creature(lurker);
     let body = lurker.obstacle().position;
     let toward_body = (body - simulation.player().position).normalized();
 

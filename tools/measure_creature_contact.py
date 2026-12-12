@@ -4,7 +4,7 @@ import bpy
 
 RIG_NAME = "thing_rig"
 BODY_NAME = "thing_body"
-DEFAULT_ACTIONS = ("lurk_idle", "crawl", "crawl_left", "crawl_right")
+DEFAULT_ACTIONS = ("lurk_idle", "crawl", "crawl_left", "crawl_right", "dash")
 HAND_MARKERS = ("claw", "hand")
 FOOT_MARKERS = ("foot", "toe")
 

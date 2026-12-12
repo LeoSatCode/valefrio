@@ -27,13 +27,20 @@ The map is world data, so it lives in the simulation and the client only draws i
 - `DungeonLayout::test_level()` is a hand-built test map. **Random generation is an open decision**: do not write a generator without the user deciding how runs and maps work.
 
 ### The current test map
-- Main hall: x -10..10, z -10..7. The lurker, the chest, the loot bag and the wooden floor patch live here. The user wants it kept at this size.
+- Main hall: x -10..10, z -10..7. The chest (locked, holding the starter kit, at (7, 1) facing +x, right in front of the corridor), the loot bag and the wooden floor patch live here. The user wants it kept at this size. The chest blocks the straight line from the corridor: capture waypoints and corridor tests start beside it, not behind it.
 - Two cramped rooms (about 7 m, "claustrophobic, suffocating", the user's words): middle room x 18..25, z -3..4 and far room x 18..25, z 12..18.
 - Corridors, 2 m wide: x 10..18, z 0..2 (hall to middle room) and x 21..23, z 4..12 (middle room to far room).
 - **The player starts in the far room** (22, 15.5), facing -z, and crosses the middle room to the hall.
 - Nine pillars (`TEST_LEVEL_PILLARS`): six in the hall, two in the middle room, one in the far room.
 
 Changing the start breaks every test that assumes the hero is in the hall next to the chest. Those tests build their world with `common::in_main_hall()` (`tests/common/mod.rs`, declared with `mod common;` at the top of each test file), which puts the hero at the origin facing +z. Use it for new tests about things in the hall.
+
+## Triggers and scripted events (`trigger.rs`)
+- A `Trigger { id, condition, action, fired }` fires once, the first tick its `TriggerCondition` holds: `TriggerFired`, then its `TriggerAction`. Conditions: `PlayerEnters { min, max }` (built with `TriggerCondition::player_enters(corner, corner)`, which orders the corners) and `ContainerOpening { container_id }` (this tick's `ContainerOpening` or `ContainerOpened` event of that container, so it also fires for a container with no lid). A new condition is a variant plus its arm in `fire_triggers`. `Simulation::tick` runs the player first, then the triggers, then the moving creatures, so scripted events keep going while the player is busy (opening a chest, attacking).
+- Triggers are world data like walls: they live in the simulation (`triggers()`, `spawn_trigger`), the client never decides when one fires. This is how the user's "an area that fires an event" survives procedural maps: a generator will place `Trigger`s with the rooms.
+- `WallCrack { position, facing }` (`wall_cracks()`) marks a crack on a wall face, facing into the floor; `every_wall_crack_opens_from_a_wall_onto_the_floor` checks it. `arena.rs` draws each as a few unlit black shards on the wall. Cracks are where creatures come out and escape to.
+- Current triggers: the **lurker crossing** (x 21..23, z 7..8.5, in the corridor a few steps before the middle room: the user wants only a glimpse through the corridor's mouth, not a full view) and the **prowl** (when the hall chest lid starts to lift; see `valefrio-creatures`). Cracks: middle room east wall (25, 1) and hall east wall (10, -2.5), beside the corridor.
+- A new scripted event: add a `TriggerAction` variant, handle it in `fire_triggers`, give it events and tests (`tests/scripted_events.rs`, `tests/prowl.rs`), and make the client react to the events.
 
 ## Collision
 - The player is a circle of `PLAYER_RADIUS` (0.3 m). After moving, `resolve_collisions` pushes the wanted position out of every blocker within `COLLISION_REACH` (2.5 m), repeating up to `COLLISION_PASSES` (4) until nothing moves. Pushing out along the surface is what makes the hero slide along walls instead of stopping dead.
@@ -58,7 +65,7 @@ The user's choice: walls keep their full 2.5 m height, and whatever hides the he
 The script is a list of `Step`s (`Wait`, `Shot`, `Walk`, `WalkTo`, `WalkToChest`, `Attack`, `Interact`, `CloseContainer`, pause menu steps, `Exit`), run one after another. Walking steps finish on arrival, so the route survives map changes as long as the waypoints are on the floor.
 - When the map changes, update the `WalkTo` waypoints (they must be reachable in straight lines between pillars and walls) and look at every PNG.
 - `wall_fade.png` stops the hero against the hall's south wall to prove the fade works.
-- Run with `VALEFRIO_CAPTURE_DIR` set to an existing absolute folder. A missing PNG at the end of the list usually means a waypoint is unreachable and the hero is pushing against a wall.
+- Run with `VALEFRIO_CAPTURE_DIR` set to an existing absolute folder. A step that takes more than `STEP_TIMEOUT_FRAMES` (1800) exits with an error naming the step: usually a waypoint behind a chest, pillar or wall, with the hero running in place against it.
 
 ## Checklist when changing the map
 1. Edit the rectangles in `test_level()` with whole-metre edges, move `player_start` and the pillars if needed.

@@ -123,7 +123,7 @@ fn walls_keep_the_player_inside_the_room() {
 #[test]
 fn the_first_corridor_leads_from_the_main_hall_to_the_middle_room() {
     let mut simulation = Simulation::new();
-    simulation.player_mut().position = GroundVector::new(0.0, 1.0);
+    simulation.player_mut().position = GroundVector::new(8.5, 1.0);
 
     walk(&mut simulation, GroundVector::new(1.0, 0.0), 600);
 
