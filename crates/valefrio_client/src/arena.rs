@@ -247,6 +247,6 @@ fn turn_player_toward_facing(
     }
 }
 
-fn facing_rotation(facing: GroundVector) -> Quat {
+pub fn facing_rotation(facing: GroundVector) -> Quat {
     Quat::from_rotation_y(facing.x.atan2(facing.z))
 }

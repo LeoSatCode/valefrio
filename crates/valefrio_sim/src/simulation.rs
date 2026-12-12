@@ -2,8 +2,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     CONTAINER_INTERACT_RANGE, CONTAINER_UNLOCK_TICKS, Container, ContainerId, ContainerKind,
-    EquipmentError, EquipmentItem, EquipmentSlot, GroundItem, GroundVector, Inventory,
-    ItemInstanceId, ItemKind, Loadout, PlayerCommand, SimulationEvent, SurfaceKind, SurfacePatch,
+    Creature, CreatureId, CreatureKind, EquipmentError, EquipmentItem, EquipmentSlot, GroundItem,
+    GroundVector, Inventory, ItemInstanceId, ItemKind, Loadout, PlayerCommand, SimulationEvent,
+    SurfaceKind, SurfacePatch,
 };
 
 pub const TICK_SECONDS: f32 = 1.0 / 60.0;
@@ -80,6 +81,7 @@ pub struct Simulation {
     open_container: Option<ContainerId>,
     opening: Option<ContainerOpening>,
     surfaces: Vec<SurfacePatch>,
+    creatures: Vec<Creature>,
 }
 
 impl Default for Simulation {
@@ -127,6 +129,14 @@ impl Default for Simulation {
                 GroundVector::new(2.5, -0.5),
                 GroundVector::new(5.5, 2.5),
             )],
+            creatures: vec![
+                Creature::new(
+                    CreatureId(1),
+                    CreatureKind::Lurker,
+                    GroundVector::new(-3.2, 1.6),
+                )
+                .facing_toward(GroundVector::ZERO),
+            ],
         }
     }
 }
@@ -196,6 +206,14 @@ impl Simulation {
             .rev()
             .find(|patch| patch.contains(position))
             .map_or(SurfaceKind::default(), |patch| patch.kind)
+    }
+
+    pub fn creatures(&self) -> &[Creature] {
+        &self.creatures
+    }
+
+    pub fn spawn_creature(&mut self, creature: Creature) {
+        self.creatures.push(creature);
     }
 
     pub fn is_opening_container(&self) -> bool {

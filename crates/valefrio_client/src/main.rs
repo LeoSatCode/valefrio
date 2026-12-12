@@ -2,6 +2,7 @@ mod arena;
 mod audio_mixer;
 mod capture;
 mod containers;
+mod creatures;
 mod equipment_icons;
 mod follow_camera;
 mod ground_items;
@@ -20,6 +21,7 @@ use arena::ArenaPlugin;
 use audio_mixer::AudioMixerPlugin;
 use capture::CapturePlugin;
 use containers::ContainersPlugin;
+use creatures::CreaturesPlugin;
 use follow_camera::FollowCameraPlugin;
 use ground_items::GroundItemsPlugin;
 use hero::HeroPlugin;
@@ -47,6 +49,7 @@ fn main() -> AppExit {
             HeroPlugin,
             HeroSoundsPlugin,
             ContainersPlugin,
+            CreaturesPlugin,
             GroundItemsPlugin,
             FollowCameraPlugin,
             InventoryUiPlugin,

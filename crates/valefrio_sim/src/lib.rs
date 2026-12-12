@@ -1,5 +1,6 @@
 mod command;
 mod container;
+mod creature;
 mod equipment;
 mod event;
 mod ground_vector;
@@ -11,6 +12,7 @@ pub use container::{
     CHEST_CAPACITY, CHEST_LID_OPEN_TICKS, CONTAINER_INTERACT_RANGE, CONTAINER_UNLOCK_TICKS,
     Container, ContainerId, ContainerKind, LOOT_BAG_CAPACITY,
 };
+pub use creature::{Creature, CreatureId, CreatureKind};
 pub use equipment::{
     DEFAULT_INVENTORY_CAPACITY, EquipmentError, EquipmentItem, EquipmentSlot, GroundItem,
     Inventory, ItemCategory, ItemInstanceId, ItemKind, Loadout,
