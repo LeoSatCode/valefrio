@@ -2,9 +2,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     CONTAINER_INTERACT_RANGE, CONTAINER_UNLOCK_TICKS, Collider, Container, ContainerId,
-    ContainerKind, Creature, CreatureId, CreatureKind, EquipmentError, EquipmentItem,
-    EquipmentSlot, GroundItem, GroundVector, Inventory, ItemInstanceId, ItemKind, Loadout,
-    Obstacle, PlayerCommand, SimulationEvent, SurfaceKind, SurfacePatch,
+    ContainerKind, Creature, CreatureId, CreatureKind, DungeonLayout, EquipmentError,
+    EquipmentItem, EquipmentSlot, GroundItem, GroundVector, Inventory, ItemInstanceId, ItemKind,
+    Loadout, Obstacle, PlayerCommand, SimulationEvent, SurfaceKind, SurfacePatch,
 };
 
 pub const TICK_SECONDS: f32 = 1.0 / 60.0;
@@ -16,13 +16,17 @@ pub const DROP_DISTANCE: f32 = 0.65;
 pub const PLAYER_RADIUS: f32 = 0.3;
 pub const PILLAR_HALF_EXTENTS: GroundVector = GroundVector::new(0.5, 0.5);
 const COLLISION_PASSES: usize = 4;
-const TEST_ROOM_PILLARS: [GroundVector; 6] = [
+const COLLISION_REACH: f32 = 2.5;
+const TEST_LEVEL_PILLARS: [GroundVector; 9] = [
     GroundVector::new(-4.0, -3.0),
     GroundVector::new(4.0, -3.0),
     GroundVector::new(-4.0, 4.0),
     GroundVector::new(4.0, 4.0),
     GroundVector::new(0.0, -8.0),
     GroundVector::new(-8.0, 0.5),
+    GroundVector::new(19.5, -1.5),
+    GroundVector::new(23.5, 2.5),
+    GroundVector::new(19.5, 16.5),
 ];
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -94,6 +98,7 @@ pub struct Simulation {
     surfaces: Vec<SurfacePatch>,
     creatures: Vec<Creature>,
     obstacles: Vec<Obstacle>,
+    layout: DungeonLayout,
 }
 
 impl Default for Simulation {
@@ -130,8 +135,13 @@ impl Default for Simulation {
             1,
         ));
 
+        let layout = DungeonLayout::test_level();
         Self {
-            player: PlayerState::default(),
+            player: PlayerState {
+                position: layout.player_start(),
+                facing: GroundVector::new(0.0, -1.0),
+                ..PlayerState::default()
+            },
             ground_items: Vec::new(),
             containers: vec![chest.with_lock().with_yaw(-0.45), loot_bag.with_yaw(0.35)],
             open_container: None,
@@ -149,7 +159,8 @@ impl Default for Simulation {
                 )
                 .facing_toward(GroundVector::ZERO),
             ],
-            obstacles: TEST_ROOM_PILLARS
+            layout,
+            obstacles: TEST_LEVEL_PILLARS
                 .iter()
                 .map(|&position| {
                     Obstacle::new(
@@ -230,6 +241,10 @@ impl Simulation {
             .rev()
             .find(|patch| patch.contains(position))
             .map_or(SurfaceKind::default(), |patch| patch.kind)
+    }
+
+    pub fn layout(&self) -> &DungeonLayout {
+        &self.layout
     }
 
     pub fn obstacles(&self) -> &[Obstacle] {
@@ -435,6 +450,8 @@ impl Simulation {
             .copied()
             .chain(self.containers.iter().filter_map(Container::obstacle))
             .chain(self.creatures.iter().map(Creature::obstacle))
+            .chain(self.layout.walls().iter().copied())
+            .filter(|blocker| blocker.position.distance_to(wanted) < COLLISION_REACH)
             .collect();
         let mut position = wanted;
         for _ in 0..COLLISION_PASSES {

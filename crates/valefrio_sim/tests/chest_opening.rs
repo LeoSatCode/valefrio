@@ -1,3 +1,5 @@
+mod common;
+
 use valefrio_sim::{
     CHEST_LID_OPEN_TICKS, CONTAINER_UNLOCK_TICKS, Container, ContainerId, ContainerKind,
     EquipmentError, EquipmentSlot, Gait, GroundVector, PlayerCommand, Simulation, SimulationEvent,
@@ -6,7 +8,7 @@ use valefrio_sim::{
 const CHEST: ContainerId = ContainerId(70);
 
 fn simulation_beside_locked_chest() -> Simulation {
-    let mut simulation = Simulation::new();
+    let mut simulation = common::in_main_hall();
     simulation.spawn_container(
         Container::new(CHEST, ContainerKind::Chest, GroundVector::new(0.6, 0.0)).with_lock(),
     );
@@ -23,7 +25,7 @@ fn tick_idle(simulation: &mut Simulation, ticks: u32) -> Vec<SimulationEvent> {
 
 #[test]
 fn the_test_room_chest_starts_locked() {
-    let simulation = Simulation::new();
+    let simulation = common::in_main_hall();
     let chest = simulation
         .containers()
         .iter()

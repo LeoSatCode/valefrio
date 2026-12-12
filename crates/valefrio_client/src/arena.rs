@@ -1,11 +1,15 @@
 use bevy::prelude::*;
-use valefrio_sim::{Collider, Gait, GroundVector, SimulationEvent, SurfaceKind, SurfacePatch};
+use valefrio_sim::{
+    Collider, Gait, GroundVector, SimulationEvent, SurfaceKind, SurfacePatch, WALL_CELL_SIZE,
+};
 
 use crate::hero::{HeroModel, HeroPose, hero_model_bundle, prepare_hero_rig};
+use crate::occlusion_fade::CameraOccluder;
 use crate::simulation_bridge::{SimulationOutput, SimulationSet, SimulationWorld};
 
-const FLOOR_SIZE: f32 = 24.0;
 const PILLAR_HEIGHT: f32 = 3.0;
+const WALL_HEIGHT: f32 = 2.5;
+const WALL_COLOR: Color = Color::srgb(0.22, 0.2, 0.19);
 const PLANK_WIDTH: f32 = 0.3;
 const PLANK_GAP: f32 = 0.02;
 const PLANK_THICKNESS: f32 = 0.03;
@@ -58,24 +62,47 @@ fn spawn_room(
     for patch in simulation.0.surface_patches() {
         spawn_surface_patch(&mut commands, &mut meshes, &mut materials, patch);
     }
-    commands.spawn((
-        Name::new("Floor"),
-        Mesh3d(meshes.add(Plane3d::default().mesh().size(FLOOR_SIZE, FLOOR_SIZE))),
-        MeshMaterial3d(stone.clone()),
-    ));
+    for area in simulation.0.layout().areas() {
+        let size = area.max - area.min;
+        let center = area.center();
+        commands.spawn((
+            Name::new("Floor"),
+            Mesh3d(meshes.add(Plane3d::default().mesh().size(size.x, size.z))),
+            MeshMaterial3d(stone.clone()),
+            Transform::from_xyz(center.x, 0.0, center.z),
+        ));
+    }
+    let wall_mesh = meshes.add(Cuboid::new(WALL_CELL_SIZE, WALL_HEIGHT, WALL_CELL_SIZE));
+    let wall_half_extents = Vec3::new(WALL_CELL_SIZE, WALL_HEIGHT, WALL_CELL_SIZE) * 0.5;
+    for wall in simulation.0.layout().walls() {
+        commands.spawn((
+            Name::new("Wall"),
+            Mesh3d(wall_mesh.clone()),
+            MeshMaterial3d(materials.add(rough_material(WALL_COLOR))),
+            Transform::from_xyz(wall.position.x, WALL_HEIGHT * 0.5, wall.position.z),
+            CameraOccluder::new(wall_half_extents),
+        ));
+    }
     for obstacle in simulation.0.obstacles() {
-        let mesh = match obstacle.collider {
-            Collider::Box { half_extents } => meshes.add(Cuboid::new(
-                half_extents.x * 2.0,
-                PILLAR_HEIGHT,
-                half_extents.z * 2.0,
-            )),
-            Collider::Circle { radius } => meshes.add(Cylinder::new(radius, PILLAR_HEIGHT)),
+        let (mesh, footprint) = match obstacle.collider {
+            Collider::Box { half_extents } => (
+                meshes.add(Cuboid::new(
+                    half_extents.x * 2.0,
+                    PILLAR_HEIGHT,
+                    half_extents.z * 2.0,
+                )),
+                half_extents,
+            ),
+            Collider::Circle { radius } => (
+                meshes.add(Cylinder::new(radius, PILLAR_HEIGHT)),
+                GroundVector::new(radius, radius),
+            ),
         };
         commands.spawn((
             Name::new("Pillar"),
             Mesh3d(mesh),
-            MeshMaterial3d(stone.clone()),
+            MeshMaterial3d(materials.add(rough_material(STONE_COLOR))),
+            CameraOccluder::new(Vec3::new(footprint.x, PILLAR_HEIGHT * 0.5, footprint.z)),
             Transform::from_xyz(
                 obstacle.position.x,
                 PILLAR_HEIGHT * 0.5,

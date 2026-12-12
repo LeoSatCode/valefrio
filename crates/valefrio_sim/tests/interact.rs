@@ -1,10 +1,12 @@
+mod common;
+
 use valefrio_sim::{
     Container, ContainerId, ContainerKind, EquipmentItem, GroundVector, ItemInstanceId, ItemKind,
     PlayerCommand, Simulation, SimulationEvent,
 };
 
 fn simulation_with_item_and_bag(item_at: f32, bag_at: f32) -> Simulation {
-    let mut simulation = Simulation::new();
+    let mut simulation = common::in_main_hall();
     simulation.spawn_ground_item(
         EquipmentItem::new(ItemInstanceId(500), ItemKind::RustyBoots, 1),
         GroundVector::new(item_at, 0.0),

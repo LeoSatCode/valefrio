@@ -1,7 +1,7 @@
 use valefrio_sim::{Creature, CreatureId, CreatureKind, GroundVector, PlayerCommand, Simulation};
 
 #[test]
-fn the_test_room_has_a_lurker_watching_the_player_start() {
+fn the_main_hall_has_a_lurker_watching_its_center() {
     let simulation = Simulation::new();
     let lurker = simulation
         .creatures()
@@ -9,11 +9,11 @@ fn the_test_room_has_a_lurker_watching_the_player_start() {
         .find(|creature| creature.kind == CreatureKind::Lurker)
         .expect("the test room should have a lurker");
 
-    let toward_player = (simulation.player().position - lurker.position).normalized();
-    let alignment = lurker.facing.x * toward_player.x + lurker.facing.z * toward_player.z;
+    let toward_center = (GroundVector::ZERO - lurker.position).normalized();
+    let alignment = lurker.facing.x * toward_center.x + lurker.facing.z * toward_center.z;
 
     assert!(alignment > 0.999);
-    assert!(lurker.position.distance_to(simulation.player().position) > 3.0);
+    assert!(lurker.position.distance_to(GroundVector::ZERO) > 3.0);
 }
 
 #[test]

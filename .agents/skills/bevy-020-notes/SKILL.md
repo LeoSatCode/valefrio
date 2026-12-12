@@ -44,13 +44,16 @@ Toolchain: Rust 1.100, Bevy 0.20.1 (`default-features = false`; features are lis
 - **Frames of a glTF clip:** Blender imports `hero.glb` at 24 frames per second, so a frame number read there is `frame / 24` seconds in Bevy. The 110-tick attack is 44 frames: `44 / 24 = 110 / 60`.
 - **Volume of a playing sound:** `PlaybackSettings` volume is read only at spawn. To change it later, query `&mut AudioSink` and call `set_volume` (trait `bevy::audio::AudioSinkPlayback`). Valefrio does this for every sound through `AudioMixer` (skill `valefrio-audio`).
 - **Same key, two systems:** when two plugins react to `Esc`, order them explicitly (`toggle_pause_menu.before(handle_hotkeys)`) and gate the other with a run condition. Otherwise one key press closes a panel and opens the menu in the same frame.
+- **Changing one entity's material changes every entity that shares the handle.** Anything faded or tinted per entity (walls behind the hero, `occlusion_fade.rs`) needs its own `materials.add(..)`. Switch `alpha_mode` to `AlphaMode::Blend` only while alpha < 1 and back to `Opaque`, so untouched walls stay in the opaque pass.
+- **Reading final positions:** a system that needs this frame's `GlobalTransform` of the camera and the hero runs in `PostUpdate` `.after(TransformSystems::Propagate)`.
+- **Skinned glTF from Blender:** export with deform bones only and forced sampling so IK constraints are baked into the clips; the game has no IK. Blender -Y forward becomes glTF +Z (skill `valefrio-creatures`).
 - **Tooling:** the bash heredoc breaks on Rust lifetimes such as `'w`. Write edit scripts to the scratchpad first, then run them.
 
 ## Facts the code no longer explains
 The code has no comments, so the non-obvious reasons live here:
 - **Hero scale:** the hero model is about 3.9 units tall in Blender and must be about 1.8 m in the game, hence the scale constant in `hero.rs`.
 - **Torch light:** it is attached to the hero and carries `NotShadowCaster`; if the hero cast its shadow, it would cover the whole room.
-- **Follow camera:** it aims at the hero's chest, not the feet.
+- **Follow camera:** it aims at the hero's chest, not the feet. Offset (0, 5.5, 4.5): walls on the hero's +z side hide him, hence the occlusion fade.
 - **Attack length:** 110 ticks match the `attack` animation (55 frames at 30 fps). No cancel is the cadenced-combat commitment.
 - **Sword in `GreatSword.fbx`:** tip at z=-0.1, guard at z~2.25, pommel at z~3.1; the grip sits between 2.3 and 3.0 (used by `tools/build_hero.py` to place it in the hand).
 

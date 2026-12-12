@@ -2,6 +2,7 @@ mod collision;
 mod command;
 mod container;
 mod creature;
+mod dungeon;
 mod equipment;
 mod event;
 mod ground_vector;
@@ -17,6 +18,7 @@ pub use container::{
 pub use creature::{
     Creature, CreatureId, CreatureKind, LURKER_BODY_FORWARD_OFFSET, LURKER_BODY_RADIUS,
 };
+pub use dungeon::{AreaKind, DungeonLayout, FloorArea, WALL_CELL_SIZE};
 pub use equipment::{
     DEFAULT_INVENTORY_CAPACITY, EquipmentError, EquipmentItem, EquipmentSlot, GroundItem,
     Inventory, ItemCategory, ItemInstanceId, ItemKind, Loadout,

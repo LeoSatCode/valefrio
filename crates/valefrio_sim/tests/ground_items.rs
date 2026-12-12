@@ -1,12 +1,14 @@
+mod common;
+
 use valefrio_sim::{
     ATTACK_DURATION_TICKS, DROP_DISTANCE, EquipmentError, EquipmentItem, EquipmentSlot, GroundItem,
-    GroundVector, Inventory, ItemInstanceId, ItemKind, PICKUP_RANGE, PlayerCommand, Simulation,
+    GroundVector, Inventory, ItemInstanceId, ItemKind, PICKUP_RANGE, PlayerCommand,
     SimulationEvent,
 };
 
 #[test]
 fn dropping_item_moves_it_from_inventory_to_ground_in_front_of_player() {
-    let mut simulation = Simulation::new();
+    let mut simulation = common::in_main_hall();
     let sword = simulation
         .player()
         .loadout
@@ -38,7 +40,7 @@ fn dropping_item_moves_it_from_inventory_to_ground_in_front_of_player() {
 
 #[test]
 fn picking_up_nearest_item_collects_closest_within_range() {
-    let mut simulation = Simulation::new();
+    let mut simulation = common::in_main_hall();
     let far_item = EquipmentItem::new(ItemInstanceId(50), ItemKind::OldPants, 1);
     let close_item = EquipmentItem::new(ItemInstanceId(51), ItemKind::RustyBoots, 2);
     let out_of_range_item = EquipmentItem::new(ItemInstanceId(52), ItemKind::RustyTorso, 1);
@@ -101,7 +103,7 @@ fn picking_up_nearest_item_collects_closest_within_range() {
 
 #[test]
 fn drop_and_pickup_reject_invalid_states() {
-    let mut simulation = Simulation::new();
+    let mut simulation = common::in_main_hall();
 
     let missing_drop = simulation.tick(&[PlayerCommand::DropItem {
         item_id: ItemInstanceId(999),
@@ -137,7 +139,7 @@ fn drop_and_pickup_reject_invalid_states() {
 
 #[test]
 fn drop_and_pickup_are_rejected_during_an_attack() {
-    let mut simulation = Simulation::new();
+    let mut simulation = common::in_main_hall();
     let sword = simulation
         .player()
         .loadout
@@ -172,7 +174,7 @@ fn drop_and_pickup_are_rejected_during_an_attack() {
 
 #[test]
 fn dropping_equipped_item_unequips_to_ground_even_when_bag_is_full() {
-    let mut simulation = Simulation::new();
+    let mut simulation = common::in_main_hall();
     let sword = simulation
         .player()
         .loadout

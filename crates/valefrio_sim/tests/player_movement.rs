@@ -1,3 +1,5 @@
+mod common;
+
 use valefrio_sim::{
     ATTACK_DURATION_TICKS, Gait, GroundVector, PLAYER_RUN_SPEED, PLAYER_WALK_SPEED, PlayerCommand,
     Simulation, SimulationEvent, TICK_SECONDS,
@@ -28,7 +30,7 @@ fn run_ticks(simulation: &mut Simulation, command: PlayerCommand, ticks: usize) 
 
 #[test]
 fn one_second_of_walking_covers_the_walk_speed() {
-    let mut simulation = Simulation::new();
+    let mut simulation = common::in_main_hall();
     run_ticks(&mut simulation, move_command(1.0, 0.0), ONE_SECOND_OF_TICKS);
     let travelled = simulation.player().position.x;
     let expected = PLAYER_WALK_SPEED * TICK_SECONDS * ONE_SECOND_OF_TICKS as f32;
@@ -37,7 +39,7 @@ fn one_second_of_walking_covers_the_walk_speed() {
 
 #[test]
 fn one_second_of_running_covers_the_run_speed() {
-    let mut simulation = Simulation::new();
+    let mut simulation = common::in_main_hall();
     run_ticks(&mut simulation, run_command(1.0, 0.0), ONE_SECOND_OF_TICKS);
     let travelled = simulation.player().position.x;
     let expected = PLAYER_RUN_SPEED * TICK_SECONDS * ONE_SECOND_OF_TICKS as f32;
@@ -46,7 +48,7 @@ fn one_second_of_running_covers_the_run_speed() {
 
 #[test]
 fn a_partial_stick_walks_at_full_walk_speed() {
-    let mut simulation = Simulation::new();
+    let mut simulation = common::in_main_hall();
     run_ticks(&mut simulation, move_command(0.3, 0.0), ONE_SECOND_OF_TICKS);
     let travelled = simulation.player().position.x;
     let expected = PLAYER_WALK_SPEED * TICK_SECONDS * ONE_SECOND_OF_TICKS as f32;
@@ -55,7 +57,7 @@ fn a_partial_stick_walks_at_full_walk_speed() {
 
 #[test]
 fn each_step_reports_the_gait_used() {
-    let mut simulation = Simulation::new();
+    let mut simulation = common::in_main_hall();
     let walked = simulation.tick(&[move_command(1.0, 0.0)]);
     assert!(matches!(
         walked.as_slice(),
@@ -77,8 +79,8 @@ fn each_step_reports_the_gait_used() {
 
 #[test]
 fn diagonal_input_is_not_faster_than_straight_input() {
-    let mut straight = Simulation::new();
-    let mut diagonal = Simulation::new();
+    let mut straight = common::in_main_hall();
+    let mut diagonal = common::in_main_hall();
     run_ticks(&mut straight, move_command(1.0, 0.0), ONE_SECOND_OF_TICKS);
     run_ticks(&mut diagonal, move_command(1.0, 1.0), ONE_SECOND_OF_TICKS);
     let straight_distance = straight.player().position.length();
@@ -88,7 +90,7 @@ fn diagonal_input_is_not_faster_than_straight_input() {
 
 #[test]
 fn a_tick_without_commands_keeps_the_player_still_and_silent() {
-    let mut simulation = Simulation::new();
+    let mut simulation = common::in_main_hall();
     let events = simulation.tick(&[]);
     assert!(events.is_empty());
     assert_eq!(simulation.player().position, GroundVector::ZERO);
@@ -96,7 +98,7 @@ fn a_tick_without_commands_keeps_the_player_still_and_silent() {
 
 #[test]
 fn moving_turns_the_player_toward_the_direction_and_reports_it() {
-    let mut simulation = Simulation::new();
+    let mut simulation = common::in_main_hall();
     let events = simulation.tick(&[move_command(-3.0, 0.0)]);
     let facing = simulation.player().facing;
     assert!((facing.x + 1.0).abs() < TOLERANCE);
@@ -109,7 +111,7 @@ fn moving_turns_the_player_toward_the_direction_and_reports_it() {
 
 #[test]
 fn releasing_the_input_reports_a_single_stop() {
-    let mut simulation = Simulation::new();
+    let mut simulation = common::in_main_hall();
     run_ticks(&mut simulation, move_command(1.0, 0.0), 10);
     let stopped_at = simulation.player().position;
 
@@ -128,7 +130,7 @@ fn releasing_the_input_reports_a_single_stop() {
 
 #[test]
 fn an_attack_roots_the_player_until_it_finishes() {
-    let mut simulation = Simulation::new();
+    let mut simulation = common::in_main_hall();
     let started = simulation.tick(&[PlayerCommand::Attack, move_command(-1.0, 0.0)]);
     assert!(matches!(
         started.as_slice(),

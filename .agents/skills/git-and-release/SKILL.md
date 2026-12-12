@@ -16,6 +16,8 @@ description: Valefrio version control and release hygiene - when and how to comm
 ## Art sources
 - Every file a build script needs must be inside the repository. Textures go **next to their FBX** with the same file name the FBX references (for example `assets/weapons/GreatSword.png`). Blender's FBX importer falls back to the FBX folder when the absolute path stored in the file does not exist.
 - Commit regenerated `.glb` files together with the source change that produced them.
+- **Source `.blend` files made by the user** are copied into `Models/<name>/` (tracked, never shipped) with their textures, and scripts work on the copy. `Models/the_thing/the_thing_rigged.blend` is the rigged and animated working file: commit it whenever the animation script changed it, together with the exported GLB.
+- Skills are part of the work: when a feature adds or changes know-how, the skill update goes in the same commit (see `add-mechanic`, "keep the skills current").
 - **Downloaded asset packs** (sound packs, texture packs): keep the whole pack and its `.zip` in `tools/.cache/` (ignored), never in `assets/`, which ships whole to players. Copy only the files actually used into `assets/`, with descriptive names, add the pack's license file next to them (`assets/audio/KENNEY_*_LICENSE.txt`) and list each file with its original name in `CREDITS.md`.
 - Generated assets (`tools/build_sounds.py`) are committed like regenerated `.glb` files: the output together with the script change.
 

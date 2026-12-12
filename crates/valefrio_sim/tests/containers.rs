@@ -1,3 +1,5 @@
+mod common;
+
 use valefrio_sim::{
     ATTACK_DURATION_TICKS, CHEST_CAPACITY, CHEST_LID_OPEN_TICKS, CONTAINER_INTERACT_RANGE,
     CONTAINER_UNLOCK_TICKS, Container, ContainerId, ContainerKind, EquipmentError, EquipmentItem,
@@ -21,7 +23,7 @@ fn open_nearest_container(simulation: &mut Simulation) {
 
 #[test]
 fn opening_nearest_container_selects_closest_and_toggles_closed() {
-    let mut simulation = Simulation::new();
+    let mut simulation = common::in_main_hall();
     let far_chest = Container::new(
         ContainerId(10),
         ContainerKind::Chest,
@@ -63,7 +65,7 @@ fn opening_nearest_container_selects_closest_and_toggles_closed() {
 
 #[test]
 fn depositing_and_withdrawing_moves_items_between_inventory_and_container() {
-    let mut simulation = Simulation::new();
+    let mut simulation = common::in_main_hall();
     let mut chest = Container::new(
         ContainerId(20),
         ContainerKind::Chest,
@@ -139,7 +141,7 @@ fn depositing_and_withdrawing_moves_items_between_inventory_and_container() {
 
 #[test]
 fn container_actions_reject_invalid_states() {
-    let mut simulation = Simulation::new();
+    let mut simulation = common::in_main_hall();
 
     let out_of_range = simulation.tick(&[PlayerCommand::OpenNearestContainer]);
     assert_eq!(
@@ -242,7 +244,7 @@ fn container_actions_reject_invalid_states() {
 
 #[test]
 fn walking_out_of_range_closes_open_container() {
-    let mut simulation = Simulation::new();
+    let mut simulation = common::in_main_hall();
     simulation.spawn_container(Container::new(
         ContainerId(40),
         ContainerKind::Chest,
@@ -271,7 +273,7 @@ fn walking_out_of_range_closes_open_container() {
 
 #[test]
 fn depositing_equipped_item_moves_directly_to_container_even_when_bag_is_full() {
-    let mut simulation = Simulation::new();
+    let mut simulation = common::in_main_hall();
     let mut chest = Container::new(
         ContainerId(60),
         ContainerKind::Chest,
@@ -377,7 +379,7 @@ fn depositing_equipped_item_moves_directly_to_container_even_when_bag_is_full() 
 
 #[test]
 fn equipping_from_container_swaps_with_full_container_and_validates_state() {
-    let mut simulation = Simulation::new();
+    let mut simulation = common::in_main_hall();
     let mut chest = Container::new(
         ContainerId(70),
         ContainerKind::Chest,
@@ -462,7 +464,7 @@ fn equipping_from_container_swaps_with_full_container_and_validates_state() {
 
 #[test]
 fn moving_and_transferring_items_by_specific_slot_preserves_positions_and_swaps() {
-    let mut simulation = Simulation::new();
+    let mut simulation = common::in_main_hall();
     let mut chest = Container::new(
         ContainerId(80),
         ContainerKind::Chest,

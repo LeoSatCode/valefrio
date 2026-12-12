@@ -29,3 +29,4 @@ Este projeto **não é mais** o protótipo em TypeScript/Three.js. Ele foi refei
 - Escreva com o usuário em português do Brasil.
 - Se a tarefa conflitar com estas regras ou com o `AGENTS.md`, **pare e pergunte** em vez de improvisar.
 - Se algo importante mudar (decisão de design, comando novo, armadilha da Bevy), atualize o `AGENTS.md`.
+- Ao terminar uma feature, crie ou atualize a skill em `.agents/skills/` que cobre aquela área (veja a skill `add-mechanic`), para o próximo agente não precisar redescobrir o que foi aprendido. Leia a skill da área antes de começar uma tarefa nela.

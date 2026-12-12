@@ -9,6 +9,7 @@ mod ground_items;
 mod hero;
 mod hero_sounds;
 mod inventory_ui;
+mod occlusion_fade;
 mod pause_menu;
 mod player_input;
 mod simulation_bridge;
@@ -27,6 +28,7 @@ use ground_items::GroundItemsPlugin;
 use hero::HeroPlugin;
 use hero_sounds::HeroSoundsPlugin;
 use inventory_ui::InventoryUiPlugin;
+use occlusion_fade::OcclusionFadePlugin;
 use pause_menu::PauseMenuPlugin;
 use player_input::PlayerInputPlugin;
 use simulation_bridge::SimulationBridgePlugin;
@@ -52,6 +54,7 @@ fn main() -> AppExit {
             CreaturesPlugin,
             GroundItemsPlugin,
             FollowCameraPlugin,
+            OcclusionFadePlugin,
             InventoryUiPlugin,
             AudioMixerPlugin,
             PauseMenuPlugin,

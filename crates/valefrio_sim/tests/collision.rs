@@ -1,3 +1,5 @@
+mod common;
+
 use valefrio_sim::{
     CHEST_HALF_EXTENTS, Collider, ContainerKind, CreatureKind, Gait, GroundVector,
     LURKER_BODY_RADIUS, Obstacle, PILLAR_HALF_EXTENTS, PLAYER_RADIUS, PlayerCommand, Simulation,
@@ -29,10 +31,10 @@ fn container_position(simulation: &Simulation, kind: ContainerKind) -> GroundVec
 }
 
 #[test]
-fn the_test_room_pillars_are_obstacles() {
-    let simulation = Simulation::new();
+fn the_test_level_pillars_are_obstacles() {
+    let simulation = common::in_main_hall();
 
-    assert_eq!(simulation.obstacles().len(), 6);
+    assert_eq!(simulation.obstacles().len(), 9);
     assert!(
         simulation
             .obstacles()
@@ -43,7 +45,7 @@ fn the_test_room_pillars_are_obstacles() {
 
 #[test]
 fn the_player_stops_against_a_pillar() {
-    let mut simulation = Simulation::new();
+    let mut simulation = common::in_main_hall();
     place_player(&mut simulation, GroundVector::new(2.0, -3.0));
 
     walk(&mut simulation, GroundVector::new(1.0, 0.0), 120);
@@ -55,7 +57,7 @@ fn the_player_stops_against_a_pillar() {
 
 #[test]
 fn the_player_slides_along_a_pillar_when_walking_diagonally() {
-    let mut simulation = Simulation::new();
+    let mut simulation = common::in_main_hall();
     let start = GroundVector::new(3.0, -3.4);
     place_player(&mut simulation, start);
 
@@ -69,7 +71,7 @@ fn the_player_slides_along_a_pillar_when_walking_diagonally() {
 
 #[test]
 fn the_player_cannot_walk_through_the_chest() {
-    let mut simulation = Simulation::new();
+    let mut simulation = common::in_main_hall();
     let chest = simulation
         .containers()
         .iter()
@@ -88,7 +90,7 @@ fn the_player_cannot_walk_through_the_chest() {
 
 #[test]
 fn the_player_walks_over_the_loot_bag() {
-    let mut simulation = Simulation::new();
+    let mut simulation = common::in_main_hall();
     let bag = container_position(&simulation, ContainerKind::LootBag);
     place_player(&mut simulation, bag + GroundVector::new(-1.5, 0.0));
 
@@ -99,7 +101,7 @@ fn the_player_walks_over_the_loot_bag() {
 
 #[test]
 fn the_player_cannot_walk_through_the_lurker() {
-    let mut simulation = Simulation::new();
+    let mut simulation = common::in_main_hall();
     let lurker = *simulation
         .creatures()
         .iter()
