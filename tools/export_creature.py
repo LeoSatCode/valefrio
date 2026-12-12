@@ -5,7 +5,7 @@ import bpy
 
 RIG_NAME = "thing_rig"
 BODY_NAME = "thing_body"
-EXPORTED_ACTIONS = ("lurk_idle", "crawl")
+EXPORTED_ACTIONS = ("lurk_idle", "crawl", "crawl_left", "crawl_right")
 
 
 def flat_shade(body):

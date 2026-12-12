@@ -14,7 +14,7 @@ CRAWL_DUTY = 0.75
 CRAWL_HAND_LIFT = 0.14
 CRAWL_FOOT_LIFT = 0.10
 CRAWL_HAND_DROP = 0.032
-CRAWL_PHASES = {("foot", "L"): 0.0, ("hand", "L"): 0.25, ("foot", "R"): 0.5, ("hand", "R"): 0.75}
+SIDESTEP_STRIDE = 0.4
 
 SIDES = ("L", "R")
 CLAWS = ("claw_inner", "claw_middle", "claw_ring", "claw_outer")
@@ -123,25 +123,30 @@ def limb_step(phase):
     return -0.5 + smoothstep(swing), math.sin(math.pi * swing), swing
 
 
-def crawl_pose(writer, frame):
+def quadruped_step(writer, frame, direction, phases, stride):
     cycle = frame / CRAWL_FRAMES
     bob = math.cos(4.0 * math.pi * cycle)
     sway = math.sin(2.0 * math.pi * cycle)
+    lateral = direction[0]
 
     hips_x, hips_y, hips_z = CROUCH_HIPS_OFFSET
-    writer.offset("hips", (hips_x + 0.035 * sway, hips_y + 0.025 * bob, hips_z))
-    writer.rotate("hips", (35.0, -4.0 * sway, 3.0 * sway))
-    writer.rotate("spine", (20.0 + 1.5 * bob, 3.0 * sway, 0.0))
-    writer.rotate("chest", (20.0 + 2.0 * bob, -7.0 * sway, -3.0 * sway))
+    writer.offset("hips", (hips_x + 0.035 * sway + 0.03 * lateral, hips_y + 0.025 * bob, hips_z))
+    writer.rotate("hips", (35.0, -4.0 * sway - 6.0 * lateral, 3.0 * sway))
+    writer.rotate("spine", (20.0 + 1.5 * bob, 3.0 * sway + 3.0 * lateral, 0.0))
+    writer.rotate("chest", (20.0 + 2.0 * bob, -7.0 * sway + 3.0 * lateral, -3.0 * sway))
     writer.rotate("neck", (-40.0 - 2.0 * bob, 4.0 * sway, 0.0))
     writer.rotate("head", (-35.0 - 1.5 * bob, 5.0 * sway, 2.0 * sway))
 
     for side in SIDES:
-        reach, lift, swing = limb_step((cycle - CRAWL_PHASES[("hand", side)]) % 1.0)
+        reach, lift, swing = limb_step((cycle - phases[("hand", side)]) % 1.0)
         hand_x, hand_y, hand_z = mirrored_x(CROUCH_HAND_TARGET, side)
         writer.place(
             f"ik_hand.{side}",
-            (hand_x, hand_y - reach * CRAWL_STRIDE, hand_z - CRAWL_HAND_DROP + lift * CRAWL_HAND_LIFT),
+            (
+                hand_x + reach * stride * direction[0],
+                hand_y + reach * stride * direction[1],
+                hand_z - CRAWL_HAND_DROP + lift * CRAWL_HAND_LIFT,
+            ),
             CROUCH_HAND_PITCH - 25.0 * lift,
         )
         clench = 40.0 * lift
@@ -149,13 +154,34 @@ def crawl_pose(writer, frame):
             writer.rotate(f"{claw}.{side}", (CROUCH_CLAW_CURL + clench, 0.0, 0.0))
             writer.rotate(f"{claw}_tip.{side}", (CROUCH_CLAW_TIP_CURL + clench, 0.0, 0.0))
 
-        reach, lift, swing = limb_step((cycle - CRAWL_PHASES[("foot", side)]) % 1.0)
+        reach, lift, swing = limb_step((cycle - phases[("foot", side)]) % 1.0)
         ankle_x, ankle_y, ankle_z = mirrored_x(REST_ANKLE, side)
         writer.place(
             f"ik_foot.{side}",
-            (ankle_x, ankle_y - reach * CRAWL_STRIDE, ankle_z + lift * CRAWL_FOOT_LIFT),
+            (
+                ankle_x + reach * stride * direction[0],
+                ankle_y + reach * stride * direction[1],
+                ankle_z + lift * CRAWL_FOOT_LIFT,
+            ),
             -20.0 * lift,
         )
+
+
+def lead_phases(lead):
+    trail = "R" if lead == "L" else "L"
+    return {("foot", lead): 0.0, ("hand", lead): 0.25, ("foot", trail): 0.5, ("hand", trail): 0.75}
+
+
+def crawl_pose(writer, frame):
+    quadruped_step(writer, frame, (0.0, -1.0), lead_phases("L"), CRAWL_STRIDE)
+
+
+def crawl_left_pose(writer, frame):
+    quadruped_step(writer, frame, (1.0, 0.0), lead_phases("L"), SIDESTEP_STRIDE)
+
+
+def crawl_right_pose(writer, frame):
+    quadruped_step(writer, frame, (-1.0, 0.0), lead_phases("R"), SIDESTEP_STRIDE)
 
 
 def build_action(rig, name, frame_count, pose_function):
@@ -212,9 +238,11 @@ def main():
     bpy.context.scene.render.fps = FRAMES_PER_SECOND
     lurk_idle = build_action(rig, "lurk_idle", LURK_IDLE_FRAMES, lurk_idle_pose)
     crawl = build_action(rig, "crawl", CRAWL_FRAMES, crawl_pose)
+    crawl_left = build_action(rig, "crawl_left", CRAWL_FRAMES, crawl_left_pose)
+    crawl_right = build_action(rig, "crawl_right", CRAWL_FRAMES, crawl_right_pose)
     if preview_dir:
-        render_preview(rig, lurk_idle, preview_dir)
-        render_preview(rig, crawl, preview_dir)
+        for action in (lurk_idle, crawl, crawl_left, crawl_right):
+            render_preview(rig, action, preview_dir)
     bpy.ops.wm.save_as_mainfile(filepath=output_path, relative_remap=True)
     print(f"saved {output_path}")
 
