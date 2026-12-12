@@ -1,19 +1,11 @@
 use bevy::prelude::*;
-use valefrio_sim::{Gait, GroundVector, SimulationEvent, SurfaceKind, SurfacePatch};
+use valefrio_sim::{Collider, Gait, GroundVector, SimulationEvent, SurfaceKind, SurfacePatch};
 
 use crate::hero::{HeroModel, HeroPose, hero_model_bundle, prepare_hero_rig};
 use crate::simulation_bridge::{SimulationOutput, SimulationSet, SimulationWorld};
 
 const FLOOR_SIZE: f32 = 24.0;
-const PILLAR_POSITIONS: [Vec3; 6] = [
-    Vec3::new(-4.0, 1.5, -3.0),
-    Vec3::new(4.0, 1.5, -3.0),
-    Vec3::new(-4.0, 1.5, 4.0),
-    Vec3::new(4.0, 1.5, 4.0),
-    Vec3::new(0.0, 1.5, -8.0),
-    Vec3::new(-8.0, 1.5, 0.5),
-];
-const PILLAR_SIZE: Vec3 = Vec3::new(1.0, 3.0, 1.0);
+const PILLAR_HEIGHT: f32 = 3.0;
 const PLANK_WIDTH: f32 = 0.3;
 const PLANK_GAP: f32 = 0.02;
 const PLANK_THICKNESS: f32 = 0.03;
@@ -71,13 +63,25 @@ fn spawn_room(
         Mesh3d(meshes.add(Plane3d::default().mesh().size(FLOOR_SIZE, FLOOR_SIZE))),
         MeshMaterial3d(stone.clone()),
     ));
-    let pillar_mesh = meshes.add(Cuboid::from_size(PILLAR_SIZE));
-    for position in PILLAR_POSITIONS {
+    for obstacle in simulation.0.obstacles() {
+        let mesh = match obstacle.collider {
+            Collider::Box { half_extents } => meshes.add(Cuboid::new(
+                half_extents.x * 2.0,
+                PILLAR_HEIGHT,
+                half_extents.z * 2.0,
+            )),
+            Collider::Circle { radius } => meshes.add(Cylinder::new(radius, PILLAR_HEIGHT)),
+        };
         commands.spawn((
             Name::new("Pillar"),
-            Mesh3d(pillar_mesh.clone()),
+            Mesh3d(mesh),
             MeshMaterial3d(stone.clone()),
-            Transform::from_translation(position),
+            Transform::from_xyz(
+                obstacle.position.x,
+                PILLAR_HEIGHT * 0.5,
+                obstacle.position.z,
+            )
+            .with_rotation(Quat::from_rotation_y(obstacle.yaw)),
         ));
     }
 }

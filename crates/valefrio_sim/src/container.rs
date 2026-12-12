@@ -1,12 +1,13 @@
 use serde::{Deserialize, Serialize};
 
-use crate::{GroundVector, Inventory};
+use crate::{Collider, GroundVector, Inventory, Obstacle};
 
 pub const CHEST_CAPACITY: usize = 16;
 pub const LOOT_BAG_CAPACITY: usize = 8;
 pub const CONTAINER_INTERACT_RANGE: f32 = 1.8;
 pub const CONTAINER_UNLOCK_TICKS: u32 = 60;
 pub const CHEST_LID_OPEN_TICKS: u32 = 30;
+pub const CHEST_HALF_EXTENTS: GroundVector = GroundVector::new(0.55, 0.36);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct ContainerId(pub u32);
@@ -34,6 +35,15 @@ impl ContainerKind {
         }
     }
 
+    pub const fn collider(self) -> Option<Collider> {
+        match self {
+            Self::Chest | Self::Stash => Some(Collider::Box {
+                half_extents: CHEST_HALF_EXTENTS,
+            }),
+            Self::LootBag => None,
+        }
+    }
+
     pub const fn default_capacity(self) -> usize {
         match self {
             Self::Chest | Self::Stash => CHEST_CAPACITY,
@@ -47,6 +57,7 @@ pub struct Container {
     pub id: ContainerId,
     pub kind: ContainerKind,
     pub position: GroundVector,
+    pub yaw: f32,
     pub locked: bool,
     pub inventory: Inventory,
 }
@@ -57,6 +68,7 @@ impl Container {
             id,
             kind,
             position,
+            yaw: 0.0,
             locked: false,
             inventory: Inventory::new(kind.default_capacity()),
         }
@@ -65,5 +77,16 @@ impl Container {
     pub fn with_lock(mut self) -> Self {
         self.locked = true;
         self
+    }
+
+    pub fn with_yaw(mut self, yaw: f32) -> Self {
+        self.yaw = yaw;
+        self
+    }
+
+    pub fn obstacle(&self) -> Option<Obstacle> {
+        self.kind
+            .collider()
+            .map(|collider| Obstacle::new(self.position, self.yaw, collider))
     }
 }

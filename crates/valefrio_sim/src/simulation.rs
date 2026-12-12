@@ -1,10 +1,10 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    CONTAINER_INTERACT_RANGE, CONTAINER_UNLOCK_TICKS, Container, ContainerId, ContainerKind,
-    Creature, CreatureId, CreatureKind, EquipmentError, EquipmentItem, EquipmentSlot, GroundItem,
-    GroundVector, Inventory, ItemInstanceId, ItemKind, Loadout, PlayerCommand, SimulationEvent,
-    SurfaceKind, SurfacePatch,
+    CONTAINER_INTERACT_RANGE, CONTAINER_UNLOCK_TICKS, Collider, Container, ContainerId,
+    ContainerKind, Creature, CreatureId, CreatureKind, EquipmentError, EquipmentItem,
+    EquipmentSlot, GroundItem, GroundVector, Inventory, ItemInstanceId, ItemKind, Loadout,
+    Obstacle, PlayerCommand, SimulationEvent, SurfaceKind, SurfacePatch,
 };
 
 pub const TICK_SECONDS: f32 = 1.0 / 60.0;
@@ -13,6 +13,17 @@ pub const PLAYER_RUN_SPEED: f32 = 3.2;
 pub const ATTACK_DURATION_TICKS: u32 = 110;
 pub const PICKUP_RANGE: f32 = 1.5;
 pub const DROP_DISTANCE: f32 = 0.65;
+pub const PLAYER_RADIUS: f32 = 0.3;
+pub const PILLAR_HALF_EXTENTS: GroundVector = GroundVector::new(0.5, 0.5);
+const COLLISION_PASSES: usize = 4;
+const TEST_ROOM_PILLARS: [GroundVector; 6] = [
+    GroundVector::new(-4.0, -3.0),
+    GroundVector::new(4.0, -3.0),
+    GroundVector::new(-4.0, 4.0),
+    GroundVector::new(4.0, 4.0),
+    GroundVector::new(0.0, -8.0),
+    GroundVector::new(-8.0, 0.5),
+];
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Gait {
@@ -82,6 +93,7 @@ pub struct Simulation {
     opening: Option<ContainerOpening>,
     surfaces: Vec<SurfacePatch>,
     creatures: Vec<Creature>,
+    obstacles: Vec<Obstacle>,
 }
 
 impl Default for Simulation {
@@ -121,7 +133,7 @@ impl Default for Simulation {
         Self {
             player: PlayerState::default(),
             ground_items: Vec::new(),
-            containers: vec![chest.with_lock(), loot_bag],
+            containers: vec![chest.with_lock().with_yaw(-0.45), loot_bag.with_yaw(0.35)],
             open_container: None,
             opening: None,
             surfaces: vec![SurfacePatch::new(
@@ -137,6 +149,18 @@ impl Default for Simulation {
                 )
                 .facing_toward(GroundVector::ZERO),
             ],
+            obstacles: TEST_ROOM_PILLARS
+                .iter()
+                .map(|&position| {
+                    Obstacle::new(
+                        position,
+                        0.0,
+                        Collider::Box {
+                            half_extents: PILLAR_HALF_EXTENTS,
+                        },
+                    )
+                })
+                .collect(),
         }
     }
 }
@@ -206,6 +230,14 @@ impl Simulation {
             .rev()
             .find(|patch| patch.contains(position))
             .map_or(SurfaceKind::default(), |patch| patch.kind)
+    }
+
+    pub fn obstacles(&self) -> &[Obstacle] {
+        &self.obstacles
+    }
+
+    pub fn spawn_obstacle(&mut self, obstacle: Obstacle) {
+        self.obstacles.push(obstacle);
     }
 
     pub fn creatures(&self) -> &[Creature] {
@@ -380,8 +412,8 @@ impl Simulation {
         self.player.moving = true;
         self.player.gait = gait;
         self.player.facing = direction.normalized();
-        self.player.position =
-            self.player.position + self.player.facing * (gait.speed() * TICK_SECONDS);
+        let wanted = self.player.position + self.player.facing * (gait.speed() * TICK_SECONDS);
+        self.player.position = self.resolve_collisions(wanted);
         events.push(SimulationEvent::PlayerMoved {
             position: self.player.position,
             facing: self.player.facing,
@@ -394,6 +426,31 @@ impl Simulation {
             events.push(SimulationEvent::ContainerClosed { container_id });
         }
         events
+    }
+
+    fn resolve_collisions(&self, wanted: GroundVector) -> GroundVector {
+        let blockers: Vec<Obstacle> = self
+            .obstacles
+            .iter()
+            .copied()
+            .chain(self.containers.iter().filter_map(Container::obstacle))
+            .chain(self.creatures.iter().map(Creature::obstacle))
+            .collect();
+        let mut position = wanted;
+        for _ in 0..COLLISION_PASSES {
+            let mut moved = false;
+            for blocker in &blockers {
+                let correction = blocker.push_out(position, PLAYER_RADIUS);
+                if !correction.is_zero() {
+                    position = position + correction;
+                    moved = true;
+                }
+            }
+            if !moved {
+                break;
+            }
+        }
+        position
     }
 
     fn equip_from_inventory(&mut self, item_id: ItemInstanceId) -> SimulationEvent {

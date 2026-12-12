@@ -236,10 +236,7 @@ fn spawn_container_mesh(
         ContainerKind::LootBag | ContainerKind::Stash => 0.0,
     };
     let position = Vec3::new(container.position.x, lift, container.position.z);
-    let yaw = match container.kind {
-        ContainerKind::Chest | ContainerKind::Stash => -0.45,
-        ContainerKind::LootBag => 0.35,
-    };
+    let yaw = container.yaw;
     let root = commands
         .spawn((
             Name::new(container.kind.display_name()),
