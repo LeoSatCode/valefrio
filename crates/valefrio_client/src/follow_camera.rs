@@ -22,7 +22,7 @@ impl Plugin for FollowCameraPlugin {
 }
 
 #[derive(Component)]
-struct FollowCamera;
+pub struct FollowCamera;
 
 fn spawn_camera(mut commands: Commands) {
     commands.spawn((

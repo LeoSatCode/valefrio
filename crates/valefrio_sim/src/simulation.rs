@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use crate::aim::{PLAYER_GUARD_TURN_SPEED, PLAYER_TURN_SPEED, stride_speed_factor};
 use crate::trigger::CreatureDash;
 use crate::{
     CONTAINER_INTERACT_RANGE, CONTAINER_UNLOCK_TICKS, Collider, Container, ContainerId,
@@ -1046,6 +1047,7 @@ impl Simulation {
     fn tick_player(&mut self, commands: &[PlayerCommand]) -> Vec<SimulationEvent> {
         let mut events = Vec::new();
         let (direction, requested_gait) = requested_movement(commands);
+        let aim = requested_aim(commands);
         let gait = self.permitted_gait(requested_gait);
         if self.opening.is_some() {
             self.set_guard(false, &mut events);
@@ -1181,14 +1183,22 @@ impl Simulation {
                     self.player.inventory.sort_by_equipment_type();
                     events.push(SimulationEvent::InventorySorted);
                 }
-                PlayerCommand::Move { .. } | PlayerCommand::Attack | PlayerCommand::Guard => {}
+                PlayerCommand::Move { .. }
+                | PlayerCommand::Aim { .. }
+                | PlayerCommand::Attack
+                | PlayerCommand::Guard => {}
             }
         }
         if commands.contains(&PlayerCommand::Attack) {
             let weapon = self.player.loadout.equipped(EquipmentSlot::Weapon);
             match weapon.and_then(|weapon| weapon_swing(weapon.kind).map(|swing| (weapon, swing))) {
                 Some((weapon, swing)) => {
-                    self.start_attack(direction, weapon.kind, swing, &mut events);
+                    let swing_direction = if aim.is_some() {
+                        GroundVector::ZERO
+                    } else {
+                        direction
+                    };
+                    self.start_attack(swing_direction, weapon.kind, swing, &mut events);
                     return events;
                 }
                 None => events.push(SimulationEvent::AttackRejected {
@@ -1204,6 +1214,9 @@ impl Simulation {
             gait
         };
         if direction.is_zero() {
+            if let Some(aim) = aim {
+                self.turn_toward_aim(aim, &mut events);
+            }
             if !self.player.moving {
                 return events;
             }
@@ -1215,17 +1228,32 @@ impl Simulation {
         }
         self.player.moving = true;
         self.player.gait = gait;
-        self.player.facing = direction.normalized();
-        let speed = if self.player.guarding {
+        let heading = direction.normalized();
+        let aiming = aim.filter(|_| gait == Gait::Walk);
+        let base_speed = if self.player.guarding {
             PLAYER_GUARD_WALK_SPEED
         } else {
             gait.speed()
         };
-        let wanted = self.player.position + self.player.facing * (speed * TICK_SECONDS);
+        let speed = match aiming {
+            Some(aim) => {
+                self.player.facing = self
+                    .player
+                    .facing
+                    .turned_toward(aim, self.turn_speed() * TICK_SECONDS);
+                base_speed * stride_speed_factor(self.player.facing, heading)
+            }
+            None => {
+                self.player.facing = heading;
+                base_speed
+            }
+        };
+        let wanted = self.player.position + heading * (speed * TICK_SECONDS);
         self.player.position = self.resolve_collisions(wanted);
         events.push(SimulationEvent::PlayerMoved {
             position: self.player.position,
             facing: self.player.facing,
+            heading,
             gait,
         });
         if let Some(container_id) = self.open_container
@@ -1235,6 +1263,26 @@ impl Simulation {
             events.push(SimulationEvent::ContainerClosed { container_id });
         }
         events
+    }
+
+    fn turn_speed(&self) -> f32 {
+        if self.player.guarding {
+            PLAYER_GUARD_TURN_SPEED
+        } else {
+            PLAYER_TURN_SPEED
+        }
+    }
+
+    fn turn_toward_aim(&mut self, aim: GroundVector, events: &mut Vec<SimulationEvent>) {
+        let turned = self
+            .player
+            .facing
+            .turned_toward(aim, self.turn_speed() * TICK_SECONDS);
+        if turned == self.player.facing {
+            return;
+        }
+        self.player.facing = turned;
+        events.push(SimulationEvent::PlayerTurned { facing: turned });
     }
 
     fn resolve_collisions(&self, wanted: GroundVector) -> GroundVector {
@@ -1883,13 +1931,21 @@ impl Simulation {
     }
 }
 
+fn requested_aim(commands: &[PlayerCommand]) -> Option<GroundVector> {
+    commands.iter().rev().find_map(|command| match command {
+        PlayerCommand::Aim { direction } if !direction.is_zero() => Some(direction.normalized()),
+        _ => None,
+    })
+}
+
 fn requested_movement(commands: &[PlayerCommand]) -> (GroundVector, Gait) {
     commands
         .iter()
         .rev()
         .find_map(|command| match command {
             PlayerCommand::Move { direction, gait } => Some((*direction, *gait)),
-            PlayerCommand::Attack
+            PlayerCommand::Aim { .. }
+            | PlayerCommand::Attack
             | PlayerCommand::Guard
             | PlayerCommand::EquipItem { .. }
             | PlayerCommand::UnequipSlot { .. }

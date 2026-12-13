@@ -10,7 +10,11 @@ pub enum SimulationEvent {
     PlayerMoved {
         position: GroundVector,
         facing: GroundVector,
+        heading: GroundVector,
         gait: Gait,
+    },
+    PlayerTurned {
+        facing: GroundVector,
     },
     PlayerStopped {
         position: GroundVector,

@@ -55,7 +55,7 @@ const FOOTSTEP_PLAYBACK_SPEEDS: [f32; 4] = [1.0, 0.94, 1.05, 0.97];
 const WALK_FOOTSTEP_VOLUME: f32 = 0.3;
 const RUN_FOOTSTEP_VOLUME: f32 = 0.45;
 const MIN_FOOTSTEP_CLIP_WEIGHT: f32 = 0.5;
-const FOOTSTEP_TIMINGS: [FootstepTiming; 6] = [
+const FOOTSTEP_TIMINGS: [FootstepTiming; 12] = [
     FootstepTiming {
         clip: "walk",
         contact_frames: [9.0, 26.0],
@@ -85,6 +85,36 @@ const FOOTSTEP_TIMINGS: [FootstepTiming; 6] = [
         clip: "unarmed_run",
         contact_frames: [7.0, 16.0],
         volume: RUN_FOOTSTEP_VOLUME,
+    },
+    FootstepTiming {
+        clip: "sword_walk_back",
+        contact_frames: [12.0, 26.0],
+        volume: WALK_FOOTSTEP_VOLUME,
+    },
+    FootstepTiming {
+        clip: "sword_strafe_left",
+        contact_frames: [7.0, 19.0],
+        volume: WALK_FOOTSTEP_VOLUME,
+    },
+    FootstepTiming {
+        clip: "sword_strafe_right",
+        contact_frames: [7.0, 16.0],
+        volume: WALK_FOOTSTEP_VOLUME,
+    },
+    FootstepTiming {
+        clip: "unarmed_walk_back",
+        contact_frames: [11.0, 26.0],
+        volume: WALK_FOOTSTEP_VOLUME,
+    },
+    FootstepTiming {
+        clip: "unarmed_strafe_left",
+        contact_frames: [13.0, 20.0],
+        volume: WALK_FOOTSTEP_VOLUME,
+    },
+    FootstepTiming {
+        clip: "unarmed_strafe_right",
+        contact_frames: [7.0, 25.0],
+        volume: WALK_FOOTSTEP_VOLUME,
     },
 ];
 

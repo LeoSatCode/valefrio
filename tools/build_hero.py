@@ -8,7 +8,7 @@ from mathutils import Matrix, Vector
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from measure_arm_spread import check_arm_spread
 from shield_recoil import steady_shield_arm, upper_body_over_walking_hips
-from deserter_animation import build_pose_sequence, cut_action, keep_hips_in_place, move_from_the_guard_arms, pose_of
+from deserter_animation import build_pose_sequence, cut_action, keep_hips_in_place, key_bone, move_from_the_guard_arms, pose_of
 from held_weapons import SHIELD_MATERIAL, SWORD_MATERIAL, append_weapons, attach_shield, attach_sword as attach_short_sword
 
 ASSETS = Path("assets")
@@ -27,10 +27,16 @@ CLIPS = [
     ("unarmed_idle", "Unarmed Idle.fbx"),
     ("unarmed_walk", "Unarmed Walk Forward.fbx"),
     ("unarmed_run", "Unarmed Run Forward.fbx"),
+    ("unarmed_walk_back", "Unarmed Walk Back.fbx"),
+    ("unarmed_strafe_left", "Unarmed Strafe Left.fbx"),
+    ("unarmed_strafe_right", "Unarmed Strafe Right.fbx"),
 ]
 SWORD_AND_SHIELD_CLIPS = [
     ("sword_idle", "idle.fbx"),
     ("sword_walk", "walk.fbx"),
+    ("sword_walk_back", "walk_back.fbx"),
+    ("sword_strafe_left", "strafe_left.fbx"),
+    ("sword_strafe_right", "strafe_right.fbx"),
     ("sword_run", "run.fbx"),
     ("sword_attack", "slash.fbx"),
     ("sword_block", "block.fbx"),
@@ -49,6 +55,11 @@ SWORD_AND_SHIELD_PREVIEWS = ("grabbed", "shove")
 HERO_MODEL_SCALE = 0.46
 HERO_SWORD_GRIP_ALONG = 0.7
 HIPS = "mixamorig:Hips"
+SPINE = "mixamorig:Spine"
+DIRECTIONAL_WALKS = {
+    "unarmed_walk": ("unarmed_walk_back", "unarmed_strafe_left", "unarmed_strafe_right"),
+    "sword_walk": ("sword_walk_back", "sword_strafe_left", "sword_strafe_right"),
+}
 PREVIEW_FRACTIONS = {
     "sword_attack": (0.0, 0.25, 0.42, 0.55, 0.75),
     "sword_block_impact": (0.0, 0.2, 0.35, 0.5, 0.75, 1.0),
@@ -232,6 +243,44 @@ def scale_hips_travel(action, factor):
                 point.handle_right.y *= factor
 
 
+def upper_body_bones(armature):
+    def above_the_hips(bone):
+        while bone is not None:
+            if bone.name == SPINE:
+                return True
+            bone = bone.parent
+        return False
+
+    return [bone for bone in armature.pose.bones if above_the_hips(bone)]
+
+
+def with_upper_body_of(armature, legs_action, upper_action):
+    upper_bones = upper_body_bones(armature)
+    legs_first, legs_last = legs_action.frame_range
+    upper_first, upper_last = upper_action.frame_range
+    scene = bpy.context.scene
+    for frame in range(int(legs_first), int(legs_last) + 1):
+        phase = (frame - legs_first) / max(legs_last - legs_first, 1.0)
+        upper_frame = upper_first + phase * (upper_last - upper_first)
+        armature.animation_data.action = upper_action
+        scene.frame_set(int(upper_frame), subframe=upper_frame - int(upper_frame))
+        pose = {bone.name: bone.matrix_basis.copy() for bone in upper_bones}
+        spine_rotation = armature.pose.bones[SPINE].matrix.to_quaternion()
+        armature.animation_data.action = legs_action
+        scene.frame_set(frame)
+        spine = armature.pose.bones[SPINE]
+        location, _, scale = spine.matrix.decompose()
+        spine.matrix = Matrix.LocRotScale(location, spine_rotation, scale)
+        bpy.context.view_layer.update()
+        key_bone(spine, frame)
+        for bone in upper_bones:
+            if bone.name != SPINE:
+                bone.matrix_basis = pose[bone.name]
+                key_bone(bone, frame)
+    armature.animation_data.action = None
+    print(f"LEGS {legs_action.name} under the upper body of {upper_action.name}")
+
+
 def load_clip_action(armature, path):
     imported = import_fbx(path)
     source = find_armature(imported)
@@ -334,6 +383,9 @@ keep_hips_in_place(armature, actions["shove"])
 keep_hips_in_place(armature, actions["sword_hit"])
 for clip_name in ("sword_hit", "sword_death"):
     move_from_the_guard_arms(armature, actions[clip_name], actions[SWORD_AND_SHIELD_BASE_CLIP])
+for walk_name, directional_names in DIRECTIONAL_WALKS.items():
+    for directional_name in directional_names:
+        with_upper_body_of(armature, actions[directional_name], actions[walk_name])
 steady_shield_arm(armature, actions["sword_block_impact"], actions["sword_block"])
 for clip_name in ("sword_block", "sword_block_impact"):
     actions[f"{clip_name}_upper"] = upper_body_over_walking_hips(

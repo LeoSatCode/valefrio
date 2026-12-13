@@ -82,24 +82,8 @@ impl Creature {
     }
 
     pub fn turned_toward(self, point: GroundVector, max_angle: f32) -> Self {
-        let direction = (point - self.position).normalized();
-        if direction.is_zero() {
-            return self;
-        }
-        let current = self.facing.z.atan2(self.facing.x);
-        let target = direction.z.atan2(direction.x);
-        let difference = (target - current + std::f32::consts::PI)
-            .rem_euclid(std::f32::consts::TAU)
-            - std::f32::consts::PI;
-        if difference.abs() <= max_angle {
-            return Self {
-                facing: direction,
-                ..self
-            };
-        }
-        let angle = current + max_angle.copysign(difference);
         Self {
-            facing: GroundVector::new(angle.cos(), angle.sin()),
+            facing: self.facing.turned_toward(point - self.position, max_angle),
             ..self
         }
     }

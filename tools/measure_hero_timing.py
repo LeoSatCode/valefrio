@@ -45,6 +45,15 @@ for action in bpy.data.actions:
             speeds.append((f1, (h1 - h0).length * fps))
         for frame, speed in speeds:
             print(f"  hand_speed {frame} {speed:.2f}")
-    if "walk" in action.name or "run" in action.name:
+    if any(gait in action.name for gait in ("walk", "run", "strafe")):
         for frame, _, lz, rz in rows:
             print(f"  feet {frame} L={lz:.3f} R={rz:.3f}")
+        for side, column in (("L", 2), ("R", 3)):
+            heights = [row[column] for row in rows]
+            floor = min(heights)
+            landings = [
+                rows[index][0]
+                for index in range(1, len(rows))
+                if heights[index] <= floor + 0.01 < heights[index - 1]
+            ]
+            print(f"  CONTACT {action.name} {side} {landings}")

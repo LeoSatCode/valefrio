@@ -8,6 +8,9 @@ pub enum PlayerCommand {
         direction: GroundVector,
         gait: Gait,
     },
+    Aim {
+        direction: GroundVector,
+    },
     Attack,
     Guard,
     EquipItem {

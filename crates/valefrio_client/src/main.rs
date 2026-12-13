@@ -1,3 +1,4 @@
+mod aim_input;
 mod ambience;
 mod arena;
 mod audio_mixer;
@@ -27,6 +28,7 @@ mod ui_theme;
 use bevy::prelude::*;
 use bevy::window::WindowResolution;
 
+use aim_input::AimInputPlugin;
 use ambience::AmbiencePlugin;
 use arena::ArenaPlugin;
 use audio_mixer::AudioMixerPlugin;
@@ -64,7 +66,7 @@ fn main() -> AppExit {
         }))
         .add_plugins((
             SimulationBridgePlugin,
-            PlayerInputPlugin,
+            (PlayerInputPlugin, AimInputPlugin),
             (ArenaPlugin, DungeonArtPlugin),
             HeroPlugin,
             (HeroSoundsPlugin, HeroVoicePlugin),

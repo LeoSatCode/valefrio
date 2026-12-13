@@ -8,6 +8,7 @@ use valefrio_sim::{
     SHORT_SWORD_SWING, SimulationEvent,
 };
 
+use crate::aim_input::ScriptedAim;
 use crate::audio_mixer::{AudioMixer, SoundCategory, VolumeControl};
 use crate::pause_menu::{PauseMenuScreen, PauseMenuState};
 use crate::session::RestartRequested;
@@ -28,6 +29,11 @@ enum Step {
     Wait(u32),
     Shot(&'static str),
     Walk(GroundVector, u32),
+    AimedWalk {
+        heading: GroundVector,
+        aim: GroundVector,
+        frames: u32,
+    },
     Attack,
     WalkTo(GroundVector),
     WalkToChest,
@@ -94,6 +100,25 @@ const SCRIPT: &[Step] = &[
     Step::Walk(GroundVector::new(0.0, 1.0), 24),
     Step::Wait(30),
     Step::Shot("equipped_front.png"),
+    Step::AimedWalk {
+        heading: GroundVector::new(0.0, 1.0),
+        aim: GroundVector::new(0.0, -1.0),
+        frames: 50,
+    },
+    Step::Shot("aim_backpedal.png"),
+    Step::AimedWalk {
+        heading: GroundVector::new(0.0, 1.0),
+        aim: GroundVector::new(0.0, -1.0),
+        frames: 10,
+    },
+    Step::Shot("aim_backpedal_2.png"),
+    Step::AimedWalk {
+        heading: GroundVector::new(-1.0, 0.0),
+        aim: GroundVector::new(0.0, 1.0),
+        frames: 40,
+    },
+    Step::Shot("aim_strafe.png"),
+    Step::Wait(20),
     Step::Attack,
     Step::Wait(18),
     Step::Shot("attack.png"),
@@ -189,18 +214,19 @@ impl Plugin for CapturePlugin {
         let Ok(directory) = std::env::var(CAPTURE_DIRECTORY_ENV) else {
             return;
         };
-        app.insert_resource(CaptureScript {
-            directory: PathBuf::from(directory),
-            step: 0,
-            frames_in_step: 0,
-            command_sent: false,
-        })
-        .add_systems(Startup, keep_saved_audio_settings_untouched)
-        .add_systems(Update, run_capture_script)
-        .add_systems(
-            FixedUpdate,
-            send_capture_commands.in_set(SimulationSet::GatherCommands),
-        );
+        app.insert_resource(ScriptedAim)
+            .insert_resource(CaptureScript {
+                directory: PathBuf::from(directory),
+                step: 0,
+                frames_in_step: 0,
+                command_sent: false,
+            })
+            .add_systems(Startup, keep_saved_audio_settings_untouched)
+            .add_systems(Update, run_capture_script)
+            .add_systems(
+                FixedUpdate,
+                send_capture_commands.in_set(SimulationSet::GatherCommands),
+            );
     }
 }
 
@@ -257,9 +283,10 @@ fn run_capture_script(
         return;
     }
     let finished = match step {
-        Step::Wait(frames) | Step::Walk(_, frames) | Step::Guard(frames) => {
-            script.frames_in_step >= frames
-        }
+        Step::Wait(frames)
+        | Step::Walk(_, frames)
+        | Step::AimedWalk { frames, .. }
+        | Step::Guard(frames) => script.frames_in_step >= frames,
         Step::GuardUntilBlocked => blocked,
         Step::GuardUntilBroken => simulation.0.player().stagger_ticks_left > 0,
         Step::Shot(name) => {
@@ -339,6 +366,13 @@ fn send_capture_commands(
             direction,
             gait: Gait::Run,
         });
+    }
+    if let Step::AimedWalk { heading, aim, .. } = step {
+        pending.0.push(PlayerCommand::Move {
+            direction: heading,
+            gait: Gait::Walk,
+        });
+        pending.0.push(PlayerCommand::Aim { direction: aim });
     }
     let once = match step {
         Step::Attack => Some(PlayerCommand::Attack),

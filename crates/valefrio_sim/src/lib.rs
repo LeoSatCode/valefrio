@@ -1,3 +1,4 @@
+mod aim;
 mod collision;
 mod combat;
 mod command;
@@ -12,6 +13,10 @@ mod stamina;
 mod surface;
 mod trigger;
 
+pub use aim::{
+    PLAYER_BACKPEDAL_SPEED_FACTOR, PLAYER_GUARD_TURN_SPEED, PLAYER_SIDESTEP_SPEED_FACTOR,
+    PLAYER_TURN_SPEED, stride_speed_factor,
+};
 pub use collision::{Collider, Obstacle};
 pub use combat::{
     CRACKED_SHIELD_GUARD, CreatureAction, DESERTER_AIM_LOCK_TICKS, DESERTER_BITE_DAMAGE,

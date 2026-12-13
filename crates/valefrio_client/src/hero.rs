@@ -7,8 +7,8 @@ use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 use bevy::world_serialization::WorldInstanceReady;
 use valefrio_sim::{
-    DESERTER_GRAB_TICKS, EquipmentSlot, ItemKind, Loadout, PLAYER_GUARD_WALK_SPEED,
-    PLAYER_SHOVE_TICKS, PLAYER_WALK_SPEED, SimulationEvent, TICK_SECONDS,
+    DESERTER_GRAB_TICKS, EquipmentSlot, GroundVector, ItemKind, Loadout, PLAYER_GUARD_WALK_SPEED,
+    PLAYER_SHOVE_TICKS, PLAYER_WALK_SPEED, SimulationEvent, TICK_SECONDS, stride_speed_factor,
 };
 
 use crate::hero_sounds::add_hero_sound_events;
@@ -24,6 +24,20 @@ const LOWER_BODY_GROUP: u32 = 1;
 const GUARDING_UPPER_BODY_CLIP: &str = "sword_block_upper";
 const RECOILING_UPPER_BODY_CLIP: &str = "sword_block_impact_upper";
 const GUARD_WALK_ANIMATION_SPEED: f32 = PLAYER_GUARD_WALK_SPEED / PLAYER_WALK_SPEED;
+const FORWARD_STRIDE_PRIORITY: f32 = 1.05;
+const STRIDE_DIRECTIONS: usize = 4;
+const SWORD_AND_SHIELD_STRIDES: [&str; STRIDE_DIRECTIONS] = [
+    "sword_walk",
+    "sword_walk_back",
+    "sword_strafe_left",
+    "sword_strafe_right",
+];
+const UNARMED_STRIDES: [&str; STRIDE_DIRECTIONS] = [
+    "unarmed_walk",
+    "unarmed_walk_back",
+    "unarmed_strafe_left",
+    "unarmed_strafe_right",
+];
 
 pub struct HeroPlugin;
 
@@ -33,7 +47,12 @@ impl Plugin for HeroPlugin {
             Update,
             (
                 build_hero_animations.run_if(not(resource_exists::<HeroAnimations>)),
-                (assign_body_mask_groups, start_recoil, update_hero_pose)
+                (
+                    assign_body_mask_groups,
+                    start_recoil,
+                    update_hero_pose,
+                    blend_walk_directions,
+                )
                     .chain()
                     .run_if(resource_exists::<HeroAnimations>),
                 sync_hero_equipment,
@@ -124,6 +143,14 @@ impl HeroClip {
         Self { pose, stance }
     }
 
+    fn strides(self) -> Option<[&'static str; STRIDE_DIRECTIONS]> {
+        match (self.stance, self.pose) {
+            (HeroStance::SwordAndShield, HeroPose::Walk) => Some(SWORD_AND_SHIELD_STRIDES),
+            (HeroStance::Unarmed, HeroPose::Walk) => Some(UNARMED_STRIDES),
+            _ => None,
+        }
+    }
+
     fn name(self) -> &'static str {
         match (self.stance, self.pose) {
             (HeroStance::GreatSword, HeroPose::Idle) => "idle",
@@ -171,6 +198,7 @@ struct Recoil {
 pub struct HeroModel {
     pub wanted: HeroPose,
     pub guarding: bool,
+    pub stride: Vec2,
     recoil: Option<Recoil>,
     restart_recoil: bool,
     body_masks_assigned: bool,
@@ -191,10 +219,70 @@ struct HeroAnimations {
     graph: Handle<AnimationGraph>,
     nodes: HashMap<HeroClip, AnimationNodeIndex>,
     layers: BodyLayers,
+    directional_walks: Vec<DirectionalWalk>,
     block_impact_seconds: f32,
     hit_seconds: f32,
     grabbed_speed: f32,
     shove_speed: f32,
+}
+
+#[derive(Clone, Copy)]
+struct DirectionalWalk {
+    blend: AnimationNodeIndex,
+    strides: [AnimationNodeIndex; STRIDE_DIRECTIONS],
+    durations: [f32; STRIDE_DIRECTIONS],
+    speed: f32,
+}
+
+impl DirectionalWalk {
+    fn add(
+        graph: &mut AnimationGraph,
+        clips: &Assets<AnimationClip>,
+        handles: [Handle<AnimationClip>; STRIDE_DIRECTIONS],
+        mask: u64,
+        speed: f32,
+    ) -> Self {
+        let blend = graph.add_blend(1.0, graph.root);
+        let durations = handles
+            .each_ref()
+            .map(|handle| clips.get(handle).map_or(1.0, AnimationClip::duration));
+        let strides = handles.map(|handle| graph.add_clip_with_mask(handle, mask, 1.0, blend));
+        Self {
+            blend,
+            strides,
+            durations,
+            speed,
+        }
+    }
+}
+
+fn own_clips_of(
+    names: [&'static str; STRIDE_DIRECTIONS],
+    clips: &mut Assets<AnimationClip>,
+    own_clip: &mut impl FnMut(&'static str, &mut Assets<AnimationClip>) -> Option<Handle<AnimationClip>>,
+) -> Option<[Handle<AnimationClip>; STRIDE_DIRECTIONS]> {
+    let handles: Vec<Handle<AnimationClip>> = names
+        .into_iter()
+        .map(|name| own_clip(name, clips))
+        .collect::<Option<_>>()?;
+    handles.try_into().ok()
+}
+
+fn stride_weights(stride: Vec2) -> [f32; STRIDE_DIRECTIONS] {
+    let along = stride.y.abs() * FORWARD_STRIDE_PRIORITY;
+    let across = stride.x.abs();
+    let total = along + across;
+    if total <= f32::EPSILON {
+        return [1.0, 0.0, 0.0, 0.0];
+    }
+    let along = along / total;
+    let across = across / total;
+    [
+        if stride.y >= 0.0 { along } else { 0.0 },
+        if stride.y < 0.0 { along } else { 0.0 },
+        if stride.x < 0.0 { across } else { 0.0 },
+        if stride.x > 0.0 { across } else { 0.0 },
+    ]
 }
 
 #[derive(Clone, Copy)]
@@ -235,6 +323,7 @@ pub fn hero_model_bundle(assets: &AssetServer) -> impl Bundle {
         HeroModel {
             wanted: HeroPose::Idle,
             guarding: false,
+            stride: Vec2::Y,
             recoil: None,
             restart_recoil: false,
             body_masks_assigned: false,
@@ -358,6 +447,8 @@ fn build_hero_animations(
         .iter()
         .map(|hero_clip| hero_clip.name())
         .chain([GUARDING_UPPER_BODY_CLIP, RECOILING_UPPER_BODY_CLIP])
+        .chain(SWORD_AND_SHIELD_STRIDES)
+        .chain(UNARMED_STRIDES)
         .filter_map(|name| gltf.named_animations.get(name))
         .any(|clip| !clips.contains(clip));
     if clips_still_loading {
@@ -367,27 +458,29 @@ fn build_hero_animations(
     let mut nodes = HashMap::new();
     let mut handles = HashMap::new();
     let mut own_clips: HashMap<&str, Handle<AnimationClip>> = HashMap::new();
+    let mut own_clip = |name: &'static str, clips: &mut Assets<AnimationClip>| {
+        if let Some(clip) = own_clips.get(name) {
+            return Some(clip.clone());
+        }
+        let Some(source) = gltf.named_animations.get(name) else {
+            error!("Hero animation clip '{name}' is missing");
+            return None;
+        };
+        let mut animation = clips.get(source).cloned()?;
+        add_hero_sound_events(name, &mut animation);
+        let clip = clips.add(animation);
+        own_clips.insert(name, clip.clone());
+        Some(clip)
+    };
+    let mut directional_walks = Vec::new();
     let mut block_impact_seconds = 0.0;
     let mut hit_seconds = 0.0;
     let mut grabbed_speed = 1.0;
     let mut shove_speed = 1.0;
     for hero_clip in HeroClip::ALL {
         let name = hero_clip.name();
-        let Some(source) = gltf.named_animations.get(name) else {
-            error!("Hero animation clip '{name}' is missing");
+        let Some(clip) = own_clip(name, &mut clips) else {
             continue;
-        };
-        let clip = match own_clips.get(name) {
-            Some(clip) => clip.clone(),
-            None => {
-                let Some(mut animation) = clips.get(source).cloned() else {
-                    continue;
-                };
-                add_hero_sound_events(name, &mut animation);
-                let clip = clips.add(animation);
-                own_clips.insert(name, clip.clone());
-                clip
-            }
         };
         if let Some(animation) = clips.get(&clip) {
             match hero_clip.pose {
@@ -403,10 +496,33 @@ fn build_hero_animations(
                 _ => {}
             }
         }
-        nodes.insert(hero_clip, graph.add_clip(clip.clone(), 1.0, graph.root));
         handles.insert(hero_clip, clip.clone());
+        let stride_clips = hero_clip
+            .strides()
+            .and_then(|names| own_clips_of(names, &mut clips, &mut own_clip));
+        let node = match stride_clips {
+            Some(stride_clips) => {
+                let walk = DirectionalWalk::add(&mut graph, &clips, stride_clips, 0, 1.0);
+                directional_walks.push(walk);
+                walk.blend
+            }
+            None => graph.add_clip(clip.clone(), 1.0, graph.root),
+        };
+        nodes.insert(hero_clip, node);
     }
-    let walk = handles[&HeroClip::new(HeroPose::Walk, HeroStance::SwordAndShield)].clone();
+    let Some(guard_stride_clips) =
+        own_clips_of(SWORD_AND_SHIELD_STRIDES, &mut clips, &mut own_clip)
+    else {
+        return;
+    };
+    let guarding_legs = DirectionalWalk::add(
+        &mut graph,
+        &clips,
+        guard_stride_clips,
+        1 << UPPER_BODY_GROUP,
+        GUARD_WALK_ANIMATION_SPEED,
+    );
+    directional_walks.push(guarding_legs);
     let named = |name: &str| {
         gltf.named_animations.get(name).cloned().unwrap_or_else(|| {
             error!("Hero animation clip '{name}' is missing");
@@ -415,7 +531,7 @@ fn build_hero_animations(
     };
     let root = graph.root;
     let layers = BodyLayers {
-        walking_legs: graph.add_clip_with_mask(walk, 1 << UPPER_BODY_GROUP, 1.0, root),
+        walking_legs: guarding_legs.blend,
         guarding_upper_body: graph.add_clip_with_mask(
             named(GUARDING_UPPER_BODY_CLIP),
             1 << LOWER_BODY_GROUP,
@@ -439,6 +555,7 @@ fn build_hero_animations(
         graph: graphs.add(graph),
         nodes,
         layers,
+        directional_walks,
         block_impact_seconds,
         hit_seconds,
         grabbed_speed,
@@ -661,6 +778,49 @@ fn fade_upper_body_layers(
         animation.set_weight(weight);
         if weight == 0.0 && target == 0.0 {
             player.stop(node);
+        }
+    }
+}
+
+fn blend_walk_directions(
+    animations: Res<HeroAnimations>,
+    heroes: Query<&HeroModel>,
+    mut rigs: Query<&mut AnimationPlayer>,
+) {
+    for hero in &heroes {
+        let Some(mut player) = hero.rig.and_then(|rig| rigs.get_mut(rig).ok()) else {
+            continue;
+        };
+        let weights = stride_weights(hero.stride);
+        let stride_speed = stride_speed_factor(
+            GroundVector::new(0.0, 1.0),
+            GroundVector::new(hero.stride.x, hero.stride.y),
+        );
+        for walk in &animations.directional_walks {
+            let presence = player
+                .animation(walk.blend)
+                .map(|animation| animation.weight());
+            let Some(presence) = presence else {
+                for node in walk.strides {
+                    player.stop(node);
+                }
+                continue;
+            };
+            let cycle_speed = walk.speed * stride_speed / walk.durations[0];
+            let phase = player
+                .animation(walk.strides[0])
+                .map_or(0.0, |forward| forward.seek_time() / walk.durations[0]);
+            for (index, node) in walk.strides.into_iter().enumerate() {
+                let duration = walk.durations[index];
+                let fresh = player.animation(node).is_none();
+                let animation = player.play(node);
+                if fresh {
+                    animation.repeat().set_seek_time(phase * duration);
+                }
+                animation
+                    .set_speed(cycle_speed * duration)
+                    .set_weight(presence * weights[index]);
+            }
         }
     }
 }

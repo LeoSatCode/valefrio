@@ -104,10 +104,16 @@ fn apply_player_moves(
                 SimulationEvent::PlayerMoved {
                     position,
                     facing,
+                    heading,
                     gait,
                 } => {
                     interp.current = Vec3::new(position.x, 0.0, position.z);
                     target_facing.0 = facing_rotation(facing);
+                    for &child in children {
+                        if let Ok(mut model) = models.get_mut(child) {
+                            model.stride = stride_relative_to_facing(facing, heading);
+                        }
+                    }
                     match gait {
                         Gait::Walk => HeroPose::Walk,
                         Gait::Run => HeroPose::Run,
@@ -135,6 +141,10 @@ fn apply_player_moves(
                     interp.previous = interp.current;
                     target_facing.0 = facing_rotation(facing);
                     HeroPose::Idle
+                }
+                SimulationEvent::PlayerTurned { facing } => {
+                    target_facing.0 = facing_rotation(facing);
+                    continue;
                 }
                 SimulationEvent::PlayerGuardChanged { raised } => {
                     for &child in children {
@@ -185,6 +195,11 @@ fn apply_player_moves(
             }
         }
     }
+}
+
+fn stride_relative_to_facing(facing: GroundVector, heading: GroundVector) -> Vec2 {
+    let right = GroundVector::new(-facing.z, facing.x);
+    Vec2::new(heading.dot(right), heading.dot(facing))
 }
 
 fn interpolate_player_transform(
