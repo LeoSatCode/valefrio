@@ -5,6 +5,8 @@ description: Valefrio creatures end to end - rigging a user-made Blender model b
 
 # Valefrio creatures: rig, animation, export and game
 
+Humanoid enemies rigged by Mixamo (the Desertor Faminto) follow `valefrio-enemy-from-references`; the client and `CreatureKind` parts below are shared.
+
 The first creature is the **Lurker** ("the thing"), a 2.3 m tall model by Leonardo that moves on all fours, lurks and scares the player without attacking. Inspired by the unreachable, mysterious observer trope: it appears rarely, in places the hero cannot reach or with a physical way out (a crack, a hole, an impassable gap, the dark), and vanishes by a rule of the world, never in plain sight. The user chose a mix of atmosphere and omen (danger or loot ahead), and agreed with the recommendation that it **never attacks during exploration**, escalating instead (seen far away, then heard, then closer). Its lore is still open. Do not write free creature AI beyond the scripted events the user approves.
 
 ## Files

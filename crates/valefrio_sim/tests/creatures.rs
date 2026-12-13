@@ -1,10 +1,15 @@
 use valefrio_sim::{Creature, CreatureId, CreatureKind, GroundVector, PlayerCommand, Simulation};
 
 #[test]
-fn no_creature_waits_in_the_dungeon_at_the_start() {
+fn no_lurker_waits_in_the_dungeon_at_the_start() {
     let simulation = Simulation::new();
 
-    assert!(simulation.creatures().is_empty());
+    assert!(
+        simulation
+            .creatures()
+            .iter()
+            .all(|creature| creature.kind != CreatureKind::Lurker)
+    );
 }
 
 #[test]

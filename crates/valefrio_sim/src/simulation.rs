@@ -3,11 +3,11 @@ use serde::{Deserialize, Serialize};
 use crate::trigger::CreatureDash;
 use crate::{
     CONTAINER_INTERACT_RANGE, CONTAINER_UNLOCK_TICKS, Collider, Container, ContainerId,
-    ContainerKind, Creature, CreatureId, CreatureKind, DungeonLayout, EquipmentError,
-    EquipmentItem, EquipmentSlot, GroundItem, GroundVector, Inventory, ItemInstanceId, ItemKind,
-    LURKER_DASH_SPEED, LURKER_PROWL_SPEED, Loadout, Obstacle, PlayerCommand, SimulationEvent,
-    Stamina, SurfaceKind, SurfacePatch, Trigger, TriggerAction, TriggerCondition, TriggerId,
-    WallCrack,
+    ContainerKind, Creature, CreatureId, CreatureKind, DESERTER_TURN_SPEED, DESERTER_WATCH_RANGE,
+    DungeonLayout, EquipmentError, EquipmentItem, EquipmentSlot, GroundItem, GroundVector,
+    Inventory, ItemInstanceId, ItemKind, LURKER_DASH_SPEED, LURKER_PROWL_SPEED, Loadout, Obstacle,
+    PlayerCommand, SimulationEvent, Stamina, SurfaceKind, SurfacePatch, Trigger, TriggerAction,
+    TriggerCondition, TriggerId, WallCrack,
 };
 
 pub const TICK_SECONDS: f32 = 1.0 / 60.0;
@@ -22,6 +22,8 @@ const COLLISION_PASSES: usize = 4;
 const COLLISION_REACH: f32 = 2.5;
 const HALL_CHEST_POSITION: GroundVector = GroundVector::new(7.0, 1.0);
 const HALL_CHEST_YAW: f32 = std::f32::consts::FRAC_PI_2;
+const HALL_DESERTER_POSITION: GroundVector = GroundVector::new(-5.0, -6.0);
+const HALL_ENTRANCE: GroundVector = GroundVector::new(10.0, 1.0);
 const MIDDLE_ROOM_CRACK: WallCrack =
     WallCrack::new(GroundVector::new(25.0, 1.0), GroundVector::new(-1.0, 0.0));
 const HALL_CRACK: WallCrack =
@@ -179,7 +181,7 @@ impl Default for Simulation {
                 GroundVector::new(2.5, -0.5),
                 GroundVector::new(5.5, 2.5),
             )],
-            creatures: Vec::new(),
+            creatures: vec![hall_deserter()],
             wall_cracks: vec![MIDDLE_ROOM_CRACK, HALL_CRACK],
             triggers: vec![lurker_crossing(), running_unlock(), lurker_prowl()],
             dashes: Vec::new(),
@@ -328,7 +330,31 @@ impl Simulation {
         self.update_stamina(&mut events);
         self.fire_triggers(&mut events);
         self.advance_dashes(&mut events);
+        self.watch_player(&mut events);
         events
+    }
+
+    fn watch_player(&mut self, events: &mut Vec<SimulationEvent>) {
+        let player = self.player.position;
+        for creature in &mut self.creatures {
+            if creature.hidden
+                || !creature.kind.watches_the_player()
+                || creature.position.distance_to(player) > DESERTER_WATCH_RANGE
+            {
+                continue;
+            }
+            let turned = creature.turned_toward(player, DESERTER_TURN_SPEED * TICK_SECONDS);
+            if turned.facing == creature.facing {
+                continue;
+            }
+            *creature = turned;
+            events.push(SimulationEvent::CreatureMoved {
+                creature_id: creature.id,
+                position: creature.position,
+                facing: creature.facing,
+                speed: 0.0,
+            });
+        }
     }
 
     fn fire_triggers(&mut self, events: &mut Vec<SimulationEvent>) {
@@ -1328,6 +1354,15 @@ fn reject_busy_commands(commands: &[PlayerCommand], events: &mut Vec<SimulationE
             });
         }
     }
+}
+
+fn hall_deserter() -> Creature {
+    Creature::new(
+        CreatureId(3),
+        CreatureKind::Deserter,
+        HALL_DESERTER_POSITION,
+    )
+    .facing_toward(HALL_ENTRANCE)
 }
 
 fn lurker_crossing() -> Trigger {

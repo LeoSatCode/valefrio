@@ -18,7 +18,8 @@ pub use container::{
     CONTAINER_UNLOCK_TICKS, Container, ContainerId, ContainerKind, LOOT_BAG_CAPACITY,
 };
 pub use creature::{
-    Creature, CreatureId, CreatureKind, LURKER_BODY_FORWARD_OFFSET, LURKER_BODY_RADIUS,
+    Creature, CreatureId, CreatureKind, DESERTER_BODY_RADIUS, DESERTER_TURN_SPEED,
+    DESERTER_WATCH_RANGE, LURKER_BODY_FORWARD_OFFSET, LURKER_BODY_RADIUS,
 };
 pub use dungeon::{AreaKind, DungeonLayout, FloorArea, WALL_CELL_SIZE};
 pub use equipment::{

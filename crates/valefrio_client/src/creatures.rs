@@ -15,6 +15,9 @@ const LURKER_SCALE: f32 = 1.4;
 const LURKER_CRAWL_CLIP_SPEED: f32 = 0.6 * LURKER_SCALE / (40.0 / 24.0);
 const LURKER_DASH_CLIP_SPEED: f32 = 2.676 * LURKER_SCALE;
 const LURKER_DASH_THRESHOLD: f32 = 1.5;
+const DESERTER_MODEL: &str = "models/creatures/deserter.glb";
+const DESERTER_IDLE_CLIP: &str = "idle";
+const DESERTER_SCALE: f32 = 1.0;
 const FOLLOW_SHARPNESS: f32 = 25.0;
 
 pub struct CreaturesPlugin;
@@ -25,30 +28,41 @@ impl Plugin for CreaturesPlugin {
             .add_systems(
                 Update,
                 (
-                    build_lurker_animations.run_if(not(resource_exists::<LurkerAnimations>)),
+                    build_creature_animations.run_if(not(resource_exists::<CreatureAnimations>)),
                     (
                         apply_creature_events,
                         follow_creature_targets,
                         play_creature_animations,
                     )
                         .chain()
-                        .run_if(resource_exists::<LurkerAnimations>),
+                        .run_if(resource_exists::<CreatureAnimations>),
                 ),
             );
     }
 }
 
 #[derive(Resource)]
-struct LurkerAssets {
-    gltf: Handle<Gltf>,
+struct CreatureAssets {
+    lurker: Handle<Gltf>,
+    deserter: Handle<Gltf>,
 }
 
 #[derive(Resource)]
+struct CreatureAnimations {
+    lurker: LurkerAnimations,
+    deserter: DeserterAnimations,
+}
+
 struct LurkerAnimations {
     graph: Handle<AnimationGraph>,
     idle: AnimationNodeIndex,
     crawl: AnimationNodeIndex,
     dash: AnimationNodeIndex,
+}
+
+struct DeserterAnimations {
+    graph: Handle<AnimationGraph>,
+    idle: AnimationNodeIndex,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -60,6 +74,7 @@ enum CreaturePose {
 #[derive(Component)]
 struct CreatureModel {
     id: CreatureId,
+    kind: CreatureKind,
     rig: Option<Entity>,
     target_position: Vec3,
     target_rotation: Quat,
@@ -68,8 +83,9 @@ struct CreatureModel {
 }
 
 fn load_creature_assets(mut commands: Commands, asset_server: Res<AssetServer>) {
-    commands.insert_resource(LurkerAssets {
-        gltf: asset_server.load(LURKER_MODEL),
+    commands.insert_resource(CreatureAssets {
+        lurker: asset_server.load(LURKER_MODEL),
+        deserter: asset_server.load(DESERTER_MODEL),
     });
 }
 
@@ -86,6 +102,7 @@ fn spawn_initial_creatures(
 fn spawn_creature_model(commands: &mut Commands, asset_server: &AssetServer, creature: &Creature) {
     let model = match creature.kind {
         CreatureKind::Lurker => LURKER_MODEL,
+        CreatureKind::Deserter => DESERTER_MODEL,
     };
     let position = ground_point(creature.position);
     let rotation = facing_rotation(creature.facing);
@@ -94,6 +111,7 @@ fn spawn_creature_model(commands: &mut Commands, asset_server: &AssetServer, cre
             Name::new(format!("Creature{}", creature.id.0)),
             CreatureModel {
                 id: creature.id,
+                kind: creature.kind,
                 rig: None,
                 target_position: position,
                 target_rotation: rotation,
@@ -111,6 +129,7 @@ fn spawn_creature_model(commands: &mut Commands, asset_server: &AssetServer, cre
 fn creature_scale(kind: CreatureKind) -> f32 {
     match kind {
         CreatureKind::Lurker => LURKER_SCALE,
+        CreatureKind::Deserter => DESERTER_SCALE,
     }
 }
 
@@ -133,27 +152,30 @@ fn find_creature_rig(
         .find(|descendant| players.contains(*descendant));
 }
 
-fn build_lurker_animations(
+fn named_clip(gltf: &Gltf, model: &str, name: &str) -> Option<Handle<AnimationClip>> {
+    let clip = gltf.named_animations.get(name).cloned();
+    if clip.is_none() {
+        error!("Animation clip '{name}' is missing from {model}");
+    }
+    clip
+}
+
+fn build_creature_animations(
     mut commands: Commands,
-    assets: Res<LurkerAssets>,
+    assets: Res<CreatureAssets>,
     gltfs: Res<Assets<Gltf>>,
     mut graphs: ResMut<Assets<AnimationGraph>>,
     mut clips: ResMut<Assets<AnimationClip>>,
 ) {
-    let Some(gltf) = gltfs.get(&assets.gltf) else {
+    let (Some(lurker), Some(deserter)) = (gltfs.get(&assets.lurker), gltfs.get(&assets.deserter))
+    else {
         return;
     };
-    let clip = |name: &str| {
-        let clip = gltf.named_animations.get(name).cloned();
-        if clip.is_none() {
-            error!("Lurker animation clip '{name}' is missing");
-        }
-        clip
-    };
-    let (Some(idle), Some(crawl), Some(dash)) = (
-        clip(LURKER_IDLE_CLIP),
-        clip(LURKER_CRAWL_CLIP),
-        clip(LURKER_DASH_CLIP),
+    let (Some(idle), Some(crawl), Some(dash), Some(deserter_idle)) = (
+        named_clip(lurker, LURKER_MODEL, LURKER_IDLE_CLIP),
+        named_clip(lurker, LURKER_MODEL, LURKER_CRAWL_CLIP),
+        named_clip(lurker, LURKER_MODEL, LURKER_DASH_CLIP),
+        named_clip(deserter, DESERTER_MODEL, DESERTER_IDLE_CLIP),
     ) else {
         return;
     };
@@ -162,12 +184,19 @@ fn build_lurker_animations(
             add_lurker_step_events(gait, &mut animation);
         }
     }
-    let (graph, nodes) = AnimationGraph::from_clips([idle, crawl, dash]);
-    commands.insert_resource(LurkerAnimations {
-        graph: graphs.add(graph),
-        idle: nodes[0],
-        crawl: nodes[1],
-        dash: nodes[2],
+    let (lurker_graph, lurker_nodes) = AnimationGraph::from_clips([idle, crawl, dash]);
+    let (deserter_graph, deserter_nodes) = AnimationGraph::from_clips([deserter_idle]);
+    commands.insert_resource(CreatureAnimations {
+        lurker: LurkerAnimations {
+            graph: graphs.add(lurker_graph),
+            idle: lurker_nodes[0],
+            crawl: lurker_nodes[1],
+            dash: lurker_nodes[2],
+        },
+        deserter: DeserterAnimations {
+            graph: graphs.add(deserter_graph),
+            idle: deserter_nodes[0],
+        },
     });
 }
 
@@ -204,7 +233,11 @@ fn apply_creature_events(
                 {
                     creature.target_position = ground_point(position);
                     creature.target_rotation = facing_rotation(facing);
-                    creature.pose = CreaturePose::Crawling { speed };
+                    creature.pose = if speed > 0.0 {
+                        CreaturePose::Crawling { speed }
+                    } else {
+                        CreaturePose::Idle
+                    };
                 }
             }
             SimulationEvent::CreatureVanished { creature_id } => {
@@ -232,7 +265,7 @@ fn follow_creature_targets(
 
 fn play_creature_animations(
     mut commands: Commands,
-    animations: Res<LurkerAnimations>,
+    animations: Res<CreatureAnimations>,
     mut creatures: Query<&mut CreatureModel>,
     mut players: Query<(&mut AnimationPlayer, Option<&AnimationGraphHandle>)>,
 ) {
@@ -247,29 +280,48 @@ fn play_creature_animations(
             continue;
         };
         if graph.is_none() {
+            let graph = match creature.kind {
+                CreatureKind::Lurker => &animations.lurker.graph,
+                CreatureKind::Deserter => &animations.deserter.graph,
+            };
             commands
                 .entity(rig)
-                .insert(AnimationGraphHandle(animations.graph.clone()));
+                .insert(AnimationGraphHandle(graph.clone()));
             continue;
         }
         player.stop_all();
-        match creature.pose {
-            CreaturePose::Idle => {
-                player.play(animations.idle).repeat();
+        match creature.kind {
+            CreatureKind::Lurker => {
+                play_lurker_pose(&mut player, &animations.lurker, creature.pose)
             }
-            CreaturePose::Crawling { speed } if speed >= LURKER_DASH_THRESHOLD => {
-                player
-                    .play(animations.dash)
-                    .repeat()
-                    .set_speed(speed / LURKER_DASH_CLIP_SPEED);
-            }
-            CreaturePose::Crawling { speed } => {
-                player
-                    .play(animations.crawl)
-                    .repeat()
-                    .set_speed(speed / LURKER_CRAWL_CLIP_SPEED);
+            CreatureKind::Deserter => {
+                player.play(animations.deserter.idle).repeat();
             }
         }
         creature.playing = Some(creature.pose);
+    }
+}
+
+fn play_lurker_pose(
+    player: &mut AnimationPlayer,
+    animations: &LurkerAnimations,
+    pose: CreaturePose,
+) {
+    match pose {
+        CreaturePose::Idle => {
+            player.play(animations.idle).repeat();
+        }
+        CreaturePose::Crawling { speed } if speed >= LURKER_DASH_THRESHOLD => {
+            player
+                .play(animations.dash)
+                .repeat()
+                .set_speed(speed / LURKER_DASH_CLIP_SPEED);
+        }
+        CreaturePose::Crawling { speed } => {
+            player
+                .play(animations.crawl)
+                .repeat()
+                .set_speed(speed / LURKER_CRAWL_CLIP_SPEED);
+        }
     }
 }

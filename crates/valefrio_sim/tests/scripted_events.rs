@@ -19,6 +19,15 @@ impl Area {
     }
 }
 
+fn lurkers(simulation: &Simulation) -> Vec<Creature> {
+    simulation
+        .creatures()
+        .iter()
+        .copied()
+        .filter(|creature| creature.kind == CreatureKind::Lurker)
+        .collect()
+}
+
 fn crossing_trigger(simulation: &Simulation) -> &Trigger {
     simulation
         .triggers()
@@ -83,7 +92,7 @@ fn nothing_appears_before_the_player_reaches_the_trigger() {
     let events = simulation.tick(&[]);
 
     assert!(events.is_empty());
-    assert!(simulation.creatures().is_empty());
+    assert!(lurkers(&simulation).is_empty());
 }
 
 #[test]
@@ -126,7 +135,7 @@ fn entering_the_trigger_makes_the_lurker_burst_out_of_the_middle_room_crack() {
     assert!(events.contains(&SimulationEvent::TriggerFired {
         trigger_id: TriggerId(1)
     }));
-    assert_eq!(simulation.creatures().len(), 1);
+    assert_eq!(lurkers(&simulation).len(), 1);
 }
 
 #[test]
@@ -138,18 +147,18 @@ fn a_trigger_fires_only_once() {
     let events = step_into_crossing(&mut simulation);
 
     assert!(events.is_empty());
-    assert!(simulation.creatures().is_empty());
+    assert!(lurkers(&simulation).is_empty());
 }
 
 #[test]
 fn the_lurker_dashes_faster_than_the_player_can_run() {
     let mut simulation = Simulation::new();
     step_into_crossing(&mut simulation);
-    let before = simulation.creatures()[0].position;
+    let before = lurkers(&simulation)[0].position;
 
     simulation.tick(&[]);
 
-    let travelled = simulation.creatures()[0].position.distance_to(before);
+    let travelled = lurkers(&simulation)[0].position.distance_to(before);
     assert!((travelled - LURKER_DASH_SPEED * TICK_SECONDS).abs() < 1e-4);
 }
 
@@ -194,7 +203,7 @@ fn the_lurker_vanishes_into_the_hall_crack_at_the_end_of_its_route() {
     assert!(events.contains(&SimulationEvent::CreatureVanished {
         creature_id: CreatureId(1)
     }));
-    assert!(simulation.creatures().is_empty());
+    assert!(lurkers(&simulation).is_empty());
 }
 
 #[test]
@@ -228,7 +237,7 @@ fn a_custom_trigger_can_send_any_creature_along_any_route() {
     assert!(events.contains(&SimulationEvent::TriggerFired {
         trigger_id: TriggerId(9)
     }));
-    let lurker = simulation.creatures()[0];
+    let lurker = lurkers(&simulation)[0];
     assert!(lurker.facing.z < -0.99);
 }
 
