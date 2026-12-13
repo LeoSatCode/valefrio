@@ -24,6 +24,7 @@ Este projeto **não é mais** o protótipo em TypeScript/Three.js. Ele foi refei
   - `cargo clippy --workspace --features valefrio_client/dev` (zero warnings)
   - `cargo test --workspace`
 - Toda mecânica nova da simulação ganha teste em `crates/valefrio_sim/tests/`.
+- Todo clipe novo ou alterado de um personagem com esqueleto Mixamo passa pela checagem de cotovelos (`tools/measure_arm_spread.py`, ou `check_arm_spread` dentro do build) com `0 fail` antes de ir para o jogo.
 - Para ver o jogo, use o modo de captura descrito no `AGENTS.md` (`VALEFRIO_CAPTURE_DIR`) e **olhe os prints**. Compilar não prova que funciona.
 - Siga o estilo do código existente: nomes descritivos em inglês no código, constantes no topo do arquivo, um plugin por arquivo e **nenhum comentário** no código. Em caso de divergência, o `AGENTS.md` prevalece.
 - Escreva com o usuário em português do Brasil.

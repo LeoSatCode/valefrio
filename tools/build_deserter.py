@@ -5,7 +5,8 @@ import bpy
 from mathutils import Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from deserter_animation import build_tired_slash, hold_weapons_like_the_guard
+from deserter_animation import build_tired_slash, hold_weapons_like_the_guard, move_from_the_guard_arms
+from measure_arm_spread import check_arm_spread
 from held_weapons import (
     SHIELD_MATERIAL,
     SWORD_MATERIAL,
@@ -31,7 +32,14 @@ CLIPS = [
     ("death", "death.fbx"),
 ]
 
-PREVIEW_FRACTIONS = {"attack": (0.0, 0.17, 0.3, 0.36, 0.41, 0.43, 0.5, 0.7, 0.9)}
+CLIPS_IN_GAME = ("idle", "walk", "attack", "impact", "death")
+DEATH_ARMS_RELEASE_FRAMES = 24
+
+PREVIEW_FRACTIONS = {
+    "attack": (0.0, 0.17, 0.3, 0.36, 0.41, 0.43, 0.5, 0.7, 0.9),
+    "impact": (0.0, 0.2, 0.5, 1.0),
+    "death": (0.0, 0.15, 0.35, 1.0),
+}
 
 
 def import_fbx(path):
@@ -147,7 +155,13 @@ def main():
     attach_sword(armature, weapons[SWORD_MATERIAL], actions[BASE_CLIP])
     attach_shield(armature, weapons[SHIELD_MATERIAL], actions[BASE_CLIP])
     hold_weapons_like_the_guard(armature, actions["walk"], actions[BASE_CLIP])
-    actions["attack"] = build_tired_slash(armature, load_clip_action(SLASH_CLIP))
+    move_from_the_guard_arms(armature, actions["impact"], actions[BASE_CLIP])
+    move_from_the_guard_arms(armature, actions["death"], actions[BASE_CLIP], DEATH_ARMS_RELEASE_FRAMES)
+    slash = load_clip_action(SLASH_CLIP)
+    move_from_the_guard_arms(armature, slash, actions[BASE_CLIP])
+    actions["attack"] = build_tired_slash(armature, slash)
+
+    check_arm_spread(armature, {name: actions[name] for name in CLIPS_IN_GAME})
 
     if preview_dir:
         render_previews(armature, actions, preview_dir)

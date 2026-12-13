@@ -6,6 +6,7 @@ import bpy
 from mathutils import Matrix, Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from measure_arm_spread import check_arm_spread
 from shield_recoil import steady_shield_arm, upper_body_over_walking_hips
 from held_weapons import SHIELD_MATERIAL, SWORD_MATERIAL, append_weapons, attach_shield, attach_sword as attach_short_sword
 
@@ -308,6 +309,7 @@ for clip_name in ("sword_block", "sword_block_impact"):
 held = append_weapons((SWORD_MATERIAL, SHIELD_MATERIAL), 1.0 / HERO_MODEL_SCALE)
 attach_short_sword(armature, held[SWORD_MATERIAL], actions[SWORD_AND_SHIELD_BASE_CLIP], HERO_SWORD_GRIP_ALONG)
 attach_shield(armature, held[SHIELD_MATERIAL], actions[SWORD_AND_SHIELD_BASE_CLIP], 1.0 / HERO_MODEL_SCALE)
+check_arm_spread(armature, actions)
 
 if preview_dir:
     render_previews(armature, actions, preview_dir)

@@ -135,6 +135,8 @@ cargo dev
   `& "C:\Program Files\Blender Foundation\Blender 5.2\blender.exe" -b Models/the_thing/the_thing_rigged.blend --python tools/measure_creature_timing.py`
 - **Sons gerados:** `tools/build_sounds.py` sintetiza o golpe da espada grande (ruído filtrado com envelope), a pancada no escudo e a quebra da guarda, e os grava em `.ogg` com o ffmpeg (o `mixdown` do Blender 5.2 grava arquivos mudos). Rode da raiz:
   `python tools/build_sounds.py assets/audio/weapons`
+- **Cotovelos dentro do corpo:** clipes do Mixamo às vezes começam ou terminam com os cotovelos colados no tronco, e a mistura entre poses puxa os braços para dentro (aconteceu no tranco e no golpe do desertor). `tools/measure_arm_spread.py` mede isso em qualquer GLB, e o `build_hero.py` e o `build_deserter.py` rodam a mesma checagem antes de exportar. O build tem que terminar com `ARMS SUMMARY ... 0 fail`. Detalhes e a correção na skill `valefrio-hero-animation`, seção 4:
+  `& "C:\Program Files\Blender Foundation\Blender 5.2\blender.exe" -b --factory-startup --python tools/measure_arm_spread.py -- assets/models/creatures/deserter.glb`
 - **Quadros dos sons do herói:** `tools/measure_hero_timing.py` imprime, quadro a quadro (24 por segundo), a altura dos pés nas animações de andar e correr e a velocidade da mão direita no ataque. Rode de novo sempre que uma animação mudar e atualize os quadros em `hero_sounds.rs`:
   `& "C:\Program Files\Blender Foundation\Blender 5.2\blender.exe" -b --factory-startup --python tools/measure_hero_timing.py -- assets/models/hero.glb`
 - O Blender fica em `C:\Program Files\Blender Foundation\Blender 5.2\blender.exe`. Rode sempre com `-b --factory-startup --python <arquivo>`.

@@ -34,7 +34,14 @@ The user prefers the motion capture with corrections on top over a clip built fr
 - Order in the build: load every action, fix and derive clips, **then** attach the held weapons, then render previews and push the NLA tracks.
 
 ## 4. Checking before the client
-- Previews first. When a limb looks wrong, measure instead of guessing: import `hero.glb` in Blender, set each action, and print bone positions in the chest bone's space (`mixamorig:Spine2`). Today: shoulder at x 36, elbow of the block pose at x 80; an elbow below the shoulder's x is inside the torso.
+- Previews first. When a limb looks wrong, measure instead of guessing.
+- **Elbows inside the torso** (the most common Mixamo fault on our thin bodies: low Arm-Space, a clip baked for another body, or a clip that starts and ends with the arms tucked). `tools/measure_arm_spread.py` measures it on any Mixamo-rigged GLB, and `check_arm_spread(armature, actions)` runs the same check inside `build_hero.py` and `build_deserter.py` before export:
+  `& "C:\Program Files\Blender Foundation\Blender 5.2\blender.exe" -b --factory-startup --python tools/measure_arm_spread.py -- assets/models/creatures/deserter.glb [clip ...]`
+  - It builds a torso frame from the shoulder line (across), `Spine` to `Neck` (up) and their cross product (forward), and places each elbow (`ForeArm` head) as **spread** = distance across from the shoulders' middle over half the shoulder width, and **depth** = distance forward or back over the same half width. Do not measure in `Spine2` bone space: its axes are rotated and mix side and depth.
+  - An elbow is **inside the torso** when spread < 0.9 and |depth| < 0.6. `FAIL` when that happens on a clip's first or last frame (that is where blends happen), or when spread < 0.5 inside the torso on any frame. An elbow far in front of the chest (two-handed great sword, a chop) is fine and passes.
+  - Healthy values: hero `sword_idle` 2.0, deserter `idle` 1.8, hero great sword `idle` 1.05. The hero's `sword_block_impact` sword elbow sits at 0.98, right on the shoulder line, which is why the limit is 0.9 and not 1.0.
+  - Fix a failing clip with a correction on top of the motion capture, never by replacing it: `steady_shield_arm` (hero shield recoil) or `move_from_the_guard_arms` (deserter, see `valefrio-enemy-from-references`), then build again until `ARMS SUMMARY ... 0 fail`.
+- For other limb questions, import the GLB in Blender, set each action, and print bone positions in that same torso frame.
 - Facing: compare the shield hand with the hips in world space (forward -Y). The layered walk gives a side offset of 0.02 against 0.57 before the fix.
 - To see a layered pose without the game, compose it in Blender: walk `matrix_basis` for bones outside the `mixamorig:Spine` subtree, the upper clip for the rest, and render front and above (ortho 4.4, camera at z 2.1).
 - Then run the capture (`VALEFRIO_CAPTURE_DIR`) and look at `guard_walk.png`, `guard_walk_2.png`, `shield_block.png`. A 72-byte black PNG means the game window was hidden while capturing; run it again with the window visible.

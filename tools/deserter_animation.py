@@ -11,6 +11,9 @@ RIGHT_HAND = "mixamorig:RightHand"
 LEFT_ARM = "mixamorig:LeftArm"
 LEFT_FOREARM = "mixamorig:LeftForeArm"
 HAND_BONES = ["mixamorig:LeftHand", "mixamorig:RightHand"]
+ARM_BONES = [
+    f"mixamorig:{side}{part}" for side in ("Left", "Right") for part in ("Shoulder", "Arm", "ForeArm", "Hand")
+]
 WORLD_UP = Vector((0.0, 0.0, 1.0))
 WORLD_SIDE = Vector((1.0, 0.0, 0.0))
 
@@ -160,6 +163,57 @@ def build_tired_slash(armature, slash_action):
     armature.animation_data.action = None
     print(f"TIRED SLASH frames=0-{last_frame} cut={round(CUT_SECONDS * fps)}")
     return attack
+
+
+def blend_matrices(source, target, weight):
+    source_location, source_rotation, source_scale = source.decompose()
+    target_location, target_rotation, target_scale = target.decompose()
+    return Matrix.LocRotScale(
+        source_location.lerp(target_location, weight),
+        source_rotation.slerp(target_rotation, weight),
+        source_scale.lerp(target_scale, weight),
+    )
+
+
+def guard_weight(frame, first, release_frames):
+    if release_frames is None:
+        return 1.0
+    return 1.0 - smoothstep(min(1.0, (frame - first) / release_frames))
+
+
+def move_from_the_guard_arms(armature, action, idle_action, release_frames=None):
+    armature.animation_data.action = idle_action
+    bpy.context.scene.frame_set(middle_frame(idle_action))
+    guard = {name: armature.pose.bones[name].matrix_basis.copy() for name in ARM_BONES}
+    armature.animation_data.action = action
+    first, last = (int(frame) for frame in action.frame_range)
+    bpy.context.scene.frame_set(first)
+    start = {name: armature.pose.bones[name].matrix_basis.inverted() for name in ARM_BONES}
+    poses = []
+    for frame in range(first, last + 1):
+        bpy.context.scene.frame_set(frame)
+        weight = guard_weight(frame, first, release_frames)
+        poses.append(
+            {
+                name: blend_matrices(
+                    armature.pose.bones[name].matrix_basis,
+                    guard[name] @ start[name] @ armature.pose.bones[name].matrix_basis,
+                    weight,
+                )
+                for name in ARM_BONES
+            }
+        )
+    previous = {}
+    for frame, pose in zip(range(first, last + 1), poses):
+        for name in ARM_BONES:
+            bone = armature.pose.bones[name]
+            bone.matrix_basis = pose[name]
+            if bone.rotation_mode == "QUATERNION" and name in previous:
+                bone.rotation_quaternion.make_compatible(previous[name])
+            previous[name] = Quaternion(bone.rotation_quaternion)
+            key_bone(bone, frame)
+    armature.animation_data.action = None
+    print(f"ARMS of {action.name} move from the guard arms for frames {first}-{last}")
 
 
 def hold_weapons_like_the_guard(armature, action, idle_action):
