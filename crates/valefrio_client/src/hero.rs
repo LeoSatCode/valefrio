@@ -33,11 +33,7 @@ impl Plugin for HeroPlugin {
             Update,
             (
                 build_hero_animations.run_if(not(resource_exists::<HeroAnimations>)),
-                (
-                    assign_body_mask_groups,
-                    start_block_recoil,
-                    update_hero_pose,
-                )
+                (assign_body_mask_groups, start_recoil, update_hero_pose)
                     .chain()
                     .run_if(resource_exists::<HeroAnimations>),
                 sync_hero_equipment,
@@ -56,6 +52,8 @@ pub enum HeroPose {
     BlockImpact,
     Grabbed,
     Shove,
+    Hit,
+    Death,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -85,7 +83,7 @@ struct HeroClip {
 }
 
 impl HeroClip {
-    const ALL: [HeroClip; 15] = [
+    const ALL: [HeroClip; 17] = [
         HeroClip::new(HeroPose::Idle, HeroStance::GreatSword),
         HeroClip::new(HeroPose::Walk, HeroStance::GreatSword),
         HeroClip::new(HeroPose::Run, HeroStance::GreatSword),
@@ -101,6 +99,8 @@ impl HeroClip {
         HeroClip::new(HeroPose::BlockImpact, HeroStance::SwordAndShield),
         HeroClip::new(HeroPose::Grabbed, HeroStance::SwordAndShield),
         HeroClip::new(HeroPose::Shove, HeroStance::SwordAndShield),
+        HeroClip::new(HeroPose::Hit, HeroStance::SwordAndShield),
+        HeroClip::new(HeroPose::Death, HeroStance::SwordAndShield),
     ];
 
     const fn new(pose: HeroPose, stance: HeroStance) -> Self {
@@ -110,9 +110,15 @@ impl HeroClip {
     fn for_pose(pose: HeroPose, stance: HeroStance) -> Self {
         let stance = match (pose, stance) {
             (HeroPose::Attack, HeroStance::Unarmed)
-            | (HeroPose::Guard | HeroPose::BlockImpact | HeroPose::Grabbed | HeroPose::Shove, _) => {
-                HeroStance::SwordAndShield
-            }
+            | (
+                HeroPose::Guard
+                | HeroPose::BlockImpact
+                | HeroPose::Grabbed
+                | HeroPose::Shove
+                | HeroPose::Hit
+                | HeroPose::Death,
+                _,
+            ) => HeroStance::SwordAndShield,
             _ => stance,
         };
         Self { pose, stance }
@@ -135,6 +141,8 @@ impl HeroClip {
             (_, HeroPose::BlockImpact) => "sword_block_impact",
             (_, HeroPose::Grabbed) => "grabbed",
             (_, HeroPose::Shove) => "shove",
+            (_, HeroPose::Hit) => "sword_hit",
+            (_, HeroPose::Death) => "sword_death",
         }
     }
 }
@@ -143,16 +151,27 @@ impl HeroPose {
     fn loops(self) -> bool {
         !matches!(
             self,
-            HeroPose::Attack | HeroPose::BlockImpact | HeroPose::Grabbed | HeroPose::Shove
+            HeroPose::Attack
+                | HeroPose::BlockImpact
+                | HeroPose::Grabbed
+                | HeroPose::Shove
+                | HeroPose::Hit
+                | HeroPose::Death
         )
     }
+}
+
+#[derive(Clone, Copy)]
+struct Recoil {
+    pose: HeroPose,
+    seconds_left: f32,
 }
 
 #[derive(Component)]
 pub struct HeroModel {
     pub wanted: HeroPose,
     pub guarding: bool,
-    recoil_seconds_left: f32,
+    recoil: Option<Recoil>,
     restart_recoil: bool,
     body_masks_assigned: bool,
     stance: HeroStance,
@@ -173,6 +192,7 @@ struct HeroAnimations {
     nodes: HashMap<HeroClip, AnimationNodeIndex>,
     layers: BodyLayers,
     block_impact_seconds: f32,
+    hit_seconds: f32,
     grabbed_speed: f32,
     shove_speed: f32,
 }
@@ -182,11 +202,16 @@ struct BodyLayers {
     walking_legs: AnimationNodeIndex,
     guarding_upper_body: AnimationNodeIndex,
     recoiling_upper_body: AnimationNodeIndex,
+    hit_upper_body: AnimationNodeIndex,
 }
 
 impl BodyLayers {
-    fn upper_body_nodes(self) -> [AnimationNodeIndex; 2] {
-        [self.guarding_upper_body, self.recoiling_upper_body]
+    fn upper_body_nodes(self) -> [AnimationNodeIndex; 3] {
+        [
+            self.guarding_upper_body,
+            self.recoiling_upper_body,
+            self.hit_upper_body,
+        ]
     }
 }
 
@@ -210,7 +235,7 @@ pub fn hero_model_bundle(assets: &AssetServer) -> impl Bundle {
         HeroModel {
             wanted: HeroPose::Idle,
             guarding: false,
-            recoil_seconds_left: 0.0,
+            recoil: None,
             restart_recoil: false,
             body_masks_assigned: false,
             stance: HeroStance::Unarmed,
@@ -343,6 +368,7 @@ fn build_hero_animations(
     let mut handles = HashMap::new();
     let mut own_clips: HashMap<&str, Handle<AnimationClip>> = HashMap::new();
     let mut block_impact_seconds = 0.0;
+    let mut hit_seconds = 0.0;
     let mut grabbed_speed = 1.0;
     let mut shove_speed = 1.0;
     for hero_clip in HeroClip::ALL {
@@ -366,6 +392,7 @@ fn build_hero_animations(
         if let Some(animation) = clips.get(&clip) {
             match hero_clip.pose {
                 HeroPose::BlockImpact => block_impact_seconds = animation.duration(),
+                HeroPose::Hit => hit_seconds = animation.duration(),
                 HeroPose::Grabbed => {
                     grabbed_speed =
                         animation.duration() / (DESERTER_GRAB_TICKS as f32 * TICK_SECONDS);
@@ -401,30 +428,68 @@ fn build_hero_animations(
             1.0,
             root,
         ),
+        hit_upper_body: graph.add_clip_with_mask(
+            handles[&HeroClip::new(HeroPose::Hit, HeroStance::SwordAndShield)].clone(),
+            1 << LOWER_BODY_GROUP,
+            1.0,
+            root,
+        ),
     };
     commands.insert_resource(HeroAnimations {
         graph: graphs.add(graph),
         nodes,
         layers,
         block_impact_seconds,
+        hit_seconds,
         grabbed_speed,
         shove_speed,
     });
 }
 
-fn start_block_recoil(
+fn start_recoil(
     time: Res<Time>,
     animations: Res<HeroAnimations>,
     mut outputs: MessageReader<SimulationOutput>,
     mut heroes: Query<&mut HeroModel>,
 ) {
-    let blocked = outputs
-        .read()
-        .any(|SimulationOutput(event)| matches!(event, SimulationEvent::PlayerBlocked { .. }));
+    let mut blocked = false;
+    let mut wounded = false;
+    let mut held = false;
+    for SimulationOutput(event) in outputs.read() {
+        match *event {
+            SimulationEvent::PlayerBlocked { .. } => blocked = true,
+            SimulationEvent::PlayerDamaged { health, .. } => wounded |= health > 0,
+            SimulationEvent::PlayerGrabbed { .. }
+            | SimulationEvent::PlayerBitten { .. }
+            | SimulationEvent::PlayerDied => held = true,
+            _ => {}
+        }
+    }
+    let started = if blocked {
+        Some(Recoil {
+            pose: HeroPose::BlockImpact,
+            seconds_left: animations.block_impact_seconds,
+        })
+    } else if wounded && !held {
+        Some(Recoil {
+            pose: HeroPose::Hit,
+            seconds_left: animations.hit_seconds,
+        })
+    } else {
+        None
+    };
     for mut hero in &mut heroes {
-        hero.recoil_seconds_left = (hero.recoil_seconds_left - time.delta_secs()).max(0.0);
-        if blocked {
-            hero.recoil_seconds_left = animations.block_impact_seconds;
+        if let Some(recoil) = hero.recoil.as_mut() {
+            recoil.seconds_left -= time.delta_secs();
+        }
+        if hero.recoil.is_some_and(|recoil| recoil.seconds_left <= 0.0) {
+            hero.recoil = None;
+        }
+        if held {
+            hero.recoil = None;
+        }
+        if started.is_some() {
+            hero.recoil = started;
             hero.restart_recoil = true;
         }
     }
@@ -475,29 +540,29 @@ fn assign_bone_groups(
 }
 
 fn plan_pose(hero: &HeroModel, animations: &HeroAnimations) -> Option<PosePlan> {
-    let recoiling = hero.recoil_seconds_left > 0.0;
+    let recoil = hero.recoil.map(|recoil| recoil.pose);
     let moving = matches!(hero.wanted, HeroPose::Walk | HeroPose::Run);
-    if hero.wanted != HeroPose::Attack && (recoiling || hero.guarding) && moving {
+    if hero.wanted != HeroPose::Attack && (recoil.is_some() || hero.guarding) && moving {
         let layers = animations.layers;
         return Some(PosePlan {
             main: layers.walking_legs,
             main_loops: true,
             main_speed: GUARD_WALK_ANIMATION_SPEED,
-            upper_body: Some(if recoiling {
-                layers.recoiling_upper_body
-            } else {
-                layers.guarding_upper_body
+            upper_body: Some(match recoil {
+                Some(HeroPose::Hit) => layers.hit_upper_body,
+                Some(_) => layers.recoiling_upper_body,
+                None => layers.guarding_upper_body,
             }),
-            upper_body_loops: !recoiling,
+            upper_body_loops: recoil.is_none(),
         });
     }
     let pose = if matches!(
         hero.wanted,
-        HeroPose::Attack | HeroPose::Grabbed | HeroPose::Shove
+        HeroPose::Attack | HeroPose::Grabbed | HeroPose::Shove | HeroPose::Death
     ) {
         hero.wanted
-    } else if recoiling {
-        HeroPose::BlockImpact
+    } else if let Some(recoil) = recoil {
+        recoil
     } else if hero.guarding {
         HeroPose::Guard
     } else {

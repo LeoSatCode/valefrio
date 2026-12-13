@@ -280,6 +280,35 @@ fn a_hit_during_the_wind_up_cancels_the_strike() {
 }
 
 #[test]
+fn the_deserter_death_tells_where_he_fell() {
+    let mut simulation = arena(1.8);
+    let mut events = Vec::new();
+    let mut last_position = FOE_HOME;
+
+    for _ in 0..4 {
+        if let Some(foe) = simulation.creature(FOE) {
+            last_position = foe.position;
+        }
+        simulation.player_mut().position = last_position + GroundVector::new(0.0, 1.8);
+        simulation.player_mut().facing = GroundVector::new(0.0, -1.0);
+        simulation.player_mut().health = PLAYER_MAX_HEALTH;
+        events.extend(swing(&mut simulation));
+        events.extend(run(&mut simulation, SWING.ticks_left_at_strike()));
+    }
+
+    let fallen_at = events.iter().find_map(|event| match event {
+        SimulationEvent::CreatureDied {
+            creature_id,
+            position,
+        } if *creature_id == FOE => Some(*position),
+        _ => None,
+    });
+    let fallen_at = fallen_at.expect("the deserter should have died");
+    assert!(fallen_at.distance_to(last_position) < 0.5);
+    assert!(fallen_at.distance_to(GroundVector::ZERO) > 1.0);
+}
+
+#[test]
 fn four_short_sword_hits_kill_a_deserter_and_free_the_way() {
     let mut simulation = arena(1.8);
     let mut events = Vec::new();
@@ -292,7 +321,10 @@ fn four_short_sword_hits_kill_a_deserter_and_free_the_way() {
         events.extend(run(&mut simulation, SWING.ticks_left_at_strike()));
     }
 
-    assert!(events.contains(&SimulationEvent::CreatureDied { creature_id: FOE }));
+    assert!(events.iter().any(|event| matches!(
+        event,
+        SimulationEvent::CreatureDied { creature_id, .. } if *creature_id == FOE
+    )));
     assert!(simulation.creature(FOE).is_none());
     assert!(simulation.fighter(FOE).is_none());
     assert_eq!(DESERTER_MAX_HEALTH.div_ceil(SWING.damage), 4);

@@ -360,7 +360,7 @@ fn apply_creature_events(
                     }
                 }
             }
-            SimulationEvent::CreatureDied { creature_id } => {
+            SimulationEvent::CreatureDied { creature_id, .. } => {
                 for (_, mut creature) in &mut creatures {
                     if creature.id == creature_id {
                         creature.pose = CreaturePose::Dying;

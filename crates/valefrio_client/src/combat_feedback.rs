@@ -18,7 +18,9 @@ const WOUND_COLOR: Color = Color::srgb(0.45, 0.02, 0.02);
 const WOUND_FLASH_ALPHA: f32 = 0.22;
 const VEIL_LAYER: i32 = 1000;
 const WOUND_FADE_PER_SECOND: f32 = 1.6;
-const DEATH_FADE_PER_SECOND: f32 = 0.9;
+const DEATH_FADE_PER_SECOND: f32 = 1.25;
+const DEATH_FADE_DELAY_SECONDS: f32 = 1.6;
+const RESPAWN_FADE_PER_SECOND: f32 = 1.8;
 const DEATH_TEXT_SIZE: f32 = 42.0;
 const DEATH_MESSAGE: &str = "Tombaste";
 const SHIELD_BLOCK_SOUND: &str = "audio/weapons/shield_block.ogg";
@@ -51,6 +53,7 @@ struct HealthGauge {
     wound: f32,
     dead: bool,
     darkness: f32,
+    dead_seconds: f32,
 }
 
 impl Default for HealthGauge {
@@ -61,6 +64,7 @@ impl Default for HealthGauge {
             wound: 0.0,
             dead: false,
             darkness: 0.0,
+            dead_seconds: 0.0,
         }
     }
 }
@@ -252,10 +256,17 @@ fn draw_wound_and_death(
 ) {
     let seconds = time.delta_secs();
     gauge.wound = (gauge.wound - WOUND_FADE_PER_SECOND * seconds).max(0.0);
-    gauge.darkness = if gauge.dead {
-        (gauge.darkness + DEATH_FADE_PER_SECOND * seconds).min(1.0)
+    gauge.dead_seconds = if gauge.dead {
+        gauge.dead_seconds + seconds
     } else {
-        (gauge.darkness - DEATH_FADE_PER_SECOND * 2.0 * seconds).max(0.0)
+        0.0
+    };
+    gauge.darkness = if gauge.dead_seconds > DEATH_FADE_DELAY_SECONDS {
+        (gauge.darkness + DEATH_FADE_PER_SECOND * seconds).min(1.0)
+    } else if gauge.dead {
+        gauge.darkness
+    } else {
+        (gauge.darkness - RESPAWN_FADE_PER_SECOND * seconds).max(0.0)
     };
     for mut background in &mut wounds {
         background.0 = WOUND_COLOR.with_alpha(gauge.wound);

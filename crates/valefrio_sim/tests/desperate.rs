@@ -411,7 +411,10 @@ fn a_swing_started_as_he_crouches_lands_during_the_lunge_and_stops_it() {
     let mut events = simulation.tick(&[PlayerCommand::Attack]);
     events.extend(run(&mut simulation, GREAT_SWORD_SWING.strike_tick));
 
-    assert!(events.contains(&SimulationEvent::CreatureDied { creature_id: FOE }));
+    assert!(events.iter().any(|event| matches!(
+        event,
+        SimulationEvent::CreatureDied { creature_id, .. } if *creature_id == FOE
+    )));
     assert!(
         !events
             .iter()

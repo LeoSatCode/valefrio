@@ -639,11 +639,17 @@ impl Simulation {
             health: fighter.health,
         });
         if fighter.health == 0 {
+            let position = self
+                .creature(creature_id)
+                .map_or(GroundVector::ZERO, |creature| creature.position);
             self.fighters
                 .retain(|fighter| fighter.creature_id != creature_id);
             self.creatures.retain(|creature| creature.id != creature_id);
             self.release_player(creature_id, events);
-            events.push(SimulationEvent::CreatureDied { creature_id });
+            events.push(SimulationEvent::CreatureDied {
+                creature_id,
+                position,
+            });
             return;
         }
         let action = if !fighter.desperate && fighter.health <= DESERTER_DESPERATE_HEALTH {

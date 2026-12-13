@@ -35,6 +35,8 @@ SWORD_AND_SHIELD_CLIPS = [
     ("sword_attack", "slash.fbx"),
     ("sword_block", "block.fbx"),
     ("sword_block_impact", "block_impact.fbx"),
+    ("sword_hit", "hit.fbx"),
+    ("sword_death", "death.fbx"),
 ]
 SWORD_AND_SHIELD_BASE_CLIP = "sword_idle"
 GRABBED_SOURCE = "Being Strangled.fbx"
@@ -52,6 +54,8 @@ PREVIEW_FRACTIONS = {
     "sword_block_impact": (0.0, 0.2, 0.35, 0.5, 0.75, 1.0),
     "grabbed": (0.0, 0.15, 0.4, 0.7, 1.0),
     "shove": (0.0, 0.2, 0.35, 0.6, 1.0),
+    "sword_hit": (0.0, 0.2, 0.35, 0.5, 0.75, 1.0),
+    "sword_death": (0.0, 0.2, 0.4, 0.6, 0.8, 1.0),
 }
 
 SWORD_GRIP_Z = 2.55
@@ -327,6 +331,9 @@ actions["shove"] = build_pose_sequence(armature, "shove", [
     (SHOVE_GUARD_FRAME, pose_of(armature, guard, int(sum(guard.frame_range) / 2))),
 ])
 keep_hips_in_place(armature, actions["shove"])
+keep_hips_in_place(armature, actions["sword_hit"])
+for clip_name in ("sword_hit", "sword_death"):
+    move_from_the_guard_arms(armature, actions[clip_name], actions[SWORD_AND_SHIELD_BASE_CLIP])
 steady_shield_arm(armature, actions["sword_block_impact"], actions["sword_block"])
 for clip_name in ("sword_block", "sword_block_impact"):
     actions[f"{clip_name}_upper"] = upper_body_over_walking_hips(

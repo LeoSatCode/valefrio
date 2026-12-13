@@ -117,6 +117,7 @@ pub enum SimulationEvent {
     },
     CreatureDied {
         creature_id: CreatureId,
+        position: GroundVector,
     },
     CreatureHealed {
         creature_id: CreatureId,

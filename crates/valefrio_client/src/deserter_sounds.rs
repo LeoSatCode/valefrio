@@ -30,6 +30,14 @@ const SHOVE_THUD_VOLUME: f32 = 0.8;
 const SHOVE_THUD_PLAYBACK_SPEED: f32 = 0.75;
 const SHOVED_GRUNT_PLAYBACK_SPEED: f32 = 0.8;
 const CHEST_HEIGHT: f32 = 1.2;
+const DEATH_SOUND: &str = "audio/creatures/deserter_death_0.ogg";
+const DEATH_VOLUME: f32 = 0.38;
+const HURT_SOUNDS: [&str; 3] = [
+    "audio/creatures/deserter_hurt_0.ogg",
+    "audio/creatures/deserter_hurt_1.ogg",
+    "audio/creatures/deserter_hurt_2.ogg",
+];
+const HURT_VOLUME: f32 = 0.72;
 
 pub struct DeserterSoundsPlugin;
 
@@ -51,6 +59,8 @@ struct DeserterSounds {
     bite_growl: Handle<AudioSource>,
     bite: Handle<AudioSource>,
     shove_thud: Handle<AudioSource>,
+    death: Handle<AudioSource>,
+    hurt: Vec<Handle<AudioSource>>,
 }
 
 #[derive(Component)]
@@ -99,6 +109,11 @@ fn load_deserter_sounds(mut commands: Commands, asset_server: Res<AssetServer>) 
         bite_growl: asset_server.load(BITE_GROWL_SOUND),
         bite: asset_server.load(BITE_SOUND),
         shove_thud: asset_server.load(SHOVE_THUD_SOUND),
+        death: asset_server.load(DEATH_SOUND),
+        hurt: HURT_SOUNDS
+            .iter()
+            .map(|path| asset_server.load(*path))
+            .collect(),
     });
 }
 
@@ -109,9 +124,33 @@ fn play_deserter_sounds(
     mixer: Res<AudioMixer>,
     sounds: Res<DeserterSounds>,
     voices: Query<(Entity, &DeserterVoice)>,
+    mut hurt_cycle: Local<usize>,
 ) {
-    for SimulationOutput(event) in outputs.read() {
+    let events: Vec<SimulationEvent> = outputs
+        .read()
+        .map(|SimulationOutput(event)| *event)
+        .collect();
+    for event in &events {
         let (creature_id, played) = match *event {
+            SimulationEvent::CreatureDamaged {
+                creature_id,
+                health,
+                ..
+            } if health > 0 && !screams_this_tick(&events, creature_id) => {
+                *hurt_cycle += 1;
+                (
+                    creature_id,
+                    vec![
+                        DeserterSound::new(
+                            "DeserterHurt",
+                            &sounds.hurt[*hurt_cycle % sounds.hurt.len()],
+                            HURT_VOLUME,
+                            HEAD_HEIGHT,
+                        )
+                        .voiced(),
+                    ],
+                )
+            }
             SimulationEvent::CreatureStruck { creature_id, .. } => (
                 creature_id,
                 vec![
@@ -195,23 +234,53 @@ fn play_deserter_sounds(
                 };
                 (creature_id, vec![sound])
             }
-            SimulationEvent::CreatureDied { creature_id } => {
+            SimulationEvent::CreatureDied { creature_id, .. } => {
                 silence_voices(&mut commands, &voices, creature_id);
-                continue;
+                (
+                    creature_id,
+                    vec![
+                        DeserterSound::new(
+                            "DeserterDeath",
+                            &sounds.death,
+                            DEATH_VOLUME,
+                            HEAD_HEIGHT,
+                        )
+                        .voiced(),
+                    ],
+                )
             }
             _ => continue,
         };
-        let Some(creature) = simulation.0.creature(creature_id) else {
+        let position = match *event {
+            SimulationEvent::CreatureDied { position, .. } => Some(position),
+            _ => simulation
+                .0
+                .creature(creature_id)
+                .map(|creature| creature.position),
+        };
+        let Some(position) = position else {
             continue;
         };
         for sound in played {
-            let point = Vec3::new(creature.position.x, sound.height, creature.position.z);
+            let point = Vec3::new(position.x, sound.height, position.z);
             let entity = spawn_spatial_sound(&mut commands, &mixer, &sound, point);
             if sound.voice {
                 commands.entity(entity).insert(DeserterVoice(creature_id));
             }
         }
     }
+}
+
+fn screams_this_tick(events: &[SimulationEvent], creature_id: CreatureId) -> bool {
+    events.iter().any(|event| {
+        matches!(
+            event,
+            SimulationEvent::CreatureActionChanged {
+                creature_id: id,
+                action: CreatureAction::Disarm,
+            } if *id == creature_id
+        )
+    })
 }
 
 fn play_weapons_drop(

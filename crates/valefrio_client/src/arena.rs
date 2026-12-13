@@ -129,7 +129,7 @@ fn apply_player_moves(
                     HeroPose::Grabbed
                 }
                 SimulationEvent::PlayerShoved { .. } => HeroPose::Shove,
-                SimulationEvent::PlayerDied => HeroPose::Idle,
+                SimulationEvent::PlayerDied => HeroPose::Death,
                 SimulationEvent::PlayerRespawned { position, facing } => {
                     interp.current = Vec3::new(position.x, 0.0, position.z);
                     interp.previous = interp.current;
@@ -175,8 +175,11 @@ fn apply_player_moves(
                 | SimulationEvent::PlayerBitten { .. }
                 | SimulationEvent::PlayerDamaged { .. } => continue,
             };
+            let respawned = matches!(event, SimulationEvent::PlayerRespawned { .. });
             for &child in children {
-                if let Ok(mut model) = models.get_mut(child) {
+                if let Ok(mut model) = models.get_mut(child)
+                    && (model.wanted != HeroPose::Death || respawned)
+                {
                     model.wanted = pose;
                 }
             }
