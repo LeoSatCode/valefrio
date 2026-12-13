@@ -24,7 +24,7 @@ RIGHT_HAND = "mixamorig:RightHand"
 LEFT_HAND = "mixamorig:LeftHand"
 SWORD_MATERIAL = "Mat_ShortSword"
 SHIELD_MATERIAL = "Mat_Shield_Front"
-PALM_TOWARD_FINGERS = 0.6
+HAND_WEIGHT_THRESHOLD = 0.5
 SHIELD_FROM_WRIST = 0.06
 WORLD_FORWARD = Vector((0.0, -1.0, 0.0))
 WORLD_UP = Vector((0.0, 0.0, 1.0))
@@ -180,6 +180,24 @@ def frame_matrix(origin, x_axis, y_axis, z_axis, pivot):
     return Matrix.Translation(origin) @ orientation @ Matrix.Translation(-pivot)
 
 
+def hand_center(armature, bone_name):
+    armature.data.pose_position = "REST"
+    bpy.context.view_layer.update()
+    points = []
+    for body in (child for child in armature.children if child.type == "MESH"):
+        group = body.vertex_groups.get(bone_name)
+        if group is None:
+            continue
+        for vertex in body.data.vertices:
+            if any(
+                element.group == group.index and element.weight > HAND_WEIGHT_THRESHOLD
+                for element in vertex.groups
+            ):
+                points.append(body.matrix_world @ vertex.co)
+    armature.data.pose_position = "POSE"
+    return sum(points, Vector()) / len(points)
+
+
 def attach_sword(armature, sword, held_action):
     grip, blade_down = sword_grip(sword)
     posed = posed_rotation(armature, RIGHT_HAND, held_action)
@@ -190,7 +208,7 @@ def attach_sword(armature, sword, held_action):
     z_axis = -blade if blade_down else blade
     x_axis = (fingers - z_axis * fingers.dot(z_axis)).normalized()
     y_axis = z_axis.cross(x_axis).normalized()
-    palm = head.lerp(tail, PALM_TOWARD_FINGERS)
+    palm = hand_center(armature, RIGHT_HAND)
     place(sword, armature, RIGHT_HAND, frame_matrix(palm, x_axis, y_axis, z_axis, grip))
     sword.name = "ShortSword"
     print(f"SWORD palm={tuple(round(c, 3) for c in palm)} blade_local={tuple(blade_local)}")

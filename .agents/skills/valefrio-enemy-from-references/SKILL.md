@@ -41,7 +41,7 @@ This was done live in Blender through the MCP, not by a script; repeat it the sa
 - Flat shading (clears custom split normals), matte materials, no normal maps, atlas from `Models/deserter/textures/`.
 - Each clip is loaded from its FBX and pushed as a muted NLA track; export with `NLA_TRACKS`. Names in the GLB: `idle`, `walk`, `run`, `attack`, `block`, `impact`, `death`.
 - Weapons come from `deserter.blend` by material (`Mat_ShortSword`, `Mat_Shield_Front`), with the transform applied, and are parented to `mixamorig:RightHand` / `LeftHand` **in the rest pose** (`pose_position = "REST"`, set `matrix_world`, back to `POSE`); placing them while posed makes them float away.
-- The sword finds its grip by the widest slice (the guard) and the nearer end (the pommel). Blade axis = the hand's local axis that points up in the idle; palm at 60% of the hand bone.
+- The sword finds its grip by the widest slice (the guard) and the nearer end (the pommel). Blade axis = the hand's local axis that points up in the idle. The grip goes to the center of the vertices weighted over 0.5 to `RightHand` (`hand_center`): the Mixamo hand bone runs past the end of the mesh, so a point along the bone left the sword about 4 cm outside the fist.
 - The shield faces the local axis that points forward in the **idle**. Mixamo rolls the left hand differently per clip, so in walk and run the shield tilts; fixing it would need a per-clip offset in the client.
 - Always look at `screenshots/deserter/<clip>_<front|side|above>.png` before using the GLB.
 
