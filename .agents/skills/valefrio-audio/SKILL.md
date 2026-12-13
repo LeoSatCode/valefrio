@@ -13,6 +13,7 @@ Audio is presentation, so all of it lives in `crates/valefrio_client`. The simul
 | `src/audio_mixer.rs` (`AudioMixerPlugin`) | `AudioMixer` resource, `SoundCategory`, `VolumeControl`, `MixedSound`, loading and saving `audio.cfg`, applying level changes to sounds that are already playing |
 | `src/pause_menu.rs` (`PauseMenuPlugin`) | `Esc` menu (`PAUSA`) and the `Configurações de Áudio` screen with the four sliders; saves the mixer when the audio screen is left |
 | `src/ui_theme.rs` | Shared palette, `UI_FONT_PATH` and `ui_text_font`, used by the pause menu and `inventory_ui.rs` so every window looks the same |
+| `src/hero_voice.rs` (`HeroVoicePlugin`) | The hero's voice, from the simulation events of one tick (`strongest_cry`): death (`PlayerDied`) beats a bite cry (`PlayerBitten`), which beats a pain grunt (`PlayerDamaged` with health left, skipped when `PlayerBlocked` came in the same tick: the shield sound says it); a new cry cuts the last one; tagged `SessionEntity` |
 | `src/hero_sounds.rs` (`HeroSoundsPlugin`) | Panting on exhaustion; footsteps and weapon swings, fired by animation events on the hero's clips; per-weapon sound table |
 | `src/containers.rs` | Chest lock and lid sounds, loot bag open and close sounds |
 | `src/ambience.rs` (`AmbiencePlugin`) | Ambience: the dungeon air and torch loops, and random spatial details (drips, pebbles) around the hero |
@@ -57,7 +58,7 @@ Licenses: `assets/audio/KENNEY_RPG_AUDIO_LICENSE.txt`, `assets/audio/KENNEY_IMPA
 
 ## Sounds tied to animation frames
 - A sound that belongs to a body movement (a foot touching the ground, a blade cutting the air) is fired by an **animation event**, not by a timer or by the simulation event. It then stays in sync with the clip, its speed and blending.
-- `hero.rs::build_hero_animations` calls `hero_sounds::add_hero_sound_events(clip_name, clip)` for every clip once, when the hero animations are built.
+- `hero.rs::build_hero_animations` calls `hero_sounds::add_hero_sound_events(clip_name, clip)` once per clip name, on the hero's own copy of the clip (see `bevy-020-notes`, "Animation events"), when the hero animations are built; the build waits until every clip of `hero.glb` is in `Assets<AnimationClip>`.
 - The frames are counted at **24 per second** (`HERO_CLIP_FRAMES_PER_SECOND`), the rate Blender uses when it imports `hero.glb`. `frame / 24` is the time in seconds inside the clip.
 - **Weapon swing:** `WEAPON_SWING_FRAMES` gives each attack clip its frame: `attack` 17, `sword_attack` 16 (the right hand's peak speed in `tools/measure_hero_timing.py`). On `attack`, The hand only starts its fast arc at frame 17 (peak speed at frames 20 and 26). Frames 0 to 16 are the wind-up, so a sound at the start of the 110-tick attack would play before the blade moves.
 - **Which weapon:** `PlayerAttacked` carries `weapon: ItemKind`, and `remember_attacking_weapon` loads that weapon's sound into `AttackingWeapon`. `play_weapon_swing` (an observer on `WeaponSwing`) plays it. To give a new weapon its own swing, add a match arm in `weapon_swing_sound`; a weapon without an arm swings in silence. A new weapon with a different attack clip needs its own entry in `WEAPON_SWING_FRAMES` too; `weapon_swing_sound` also returns the playback speed.
@@ -107,6 +108,7 @@ The level a player hears is the file's loudness plus `20 * log10(base volume)`. 
 | Hero walking / running step (shod) | -31 / -27 dB | reference |
 | Barefoot step | -36 / -33 dB | 5 dB softer |
 | Panting | -28 dB | like a running step |
+| Hero pain grunt (`hurt_*`, unfa, matched to the same loudness) / bite cry (`bitten_*`, the longest unfa grunts) / death (Replix, pitched 0.95) | -21 / -21 / -19 dB | 10 to 12 dB louder: getting hurt must be heard over the fight. All three pass through `in_stone_room` |
 | Deserter panting (close; quieter further away) | -26 dB | 5 dB louder: it tells the player to strike now |
 | Deserter scream | -20 dB | 11 dB louder: the change of phase must be heard |
 | Deserter weapons drop / lunge grunt | -22 / -21 dB | 9 to 10 dB louder |

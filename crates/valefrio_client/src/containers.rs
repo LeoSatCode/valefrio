@@ -8,6 +8,7 @@ use valefrio_sim::{
 };
 
 use crate::audio_mixer::{AudioMixer, SoundCategory};
+use crate::session::{SessionEntity, SessionSet, session_started};
 use crate::simulation_bridge::{SimulationOutput, SimulationWorld};
 
 const CHEST_MODEL: &str = "models/containers/chest.glb";
@@ -46,6 +47,12 @@ impl Plugin for ContainersPlugin {
                 load_loot_bag_sounds,
                 spawn_container_placeholders,
             ),
+        )
+        .add_systems(
+            Update,
+            spawn_container_placeholders
+                .in_set(SessionSet::Respawn)
+                .run_if(session_started),
         )
         .add_systems(
             Update,
@@ -252,6 +259,7 @@ fn spawn_container_mesh(
     let root = commands
         .spawn((
             Name::new(container.kind.display_name()),
+            SessionEntity,
             Transform::from_translation(position).with_rotation(Quat::from_rotation_y(yaw)),
             Visibility::default(),
         ))

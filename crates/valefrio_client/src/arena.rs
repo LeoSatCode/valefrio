@@ -2,6 +2,7 @@ use bevy::prelude::*;
 use valefrio_sim::{Gait, GroundVector, SimulationEvent};
 
 use crate::hero::{HeroModel, HeroPose, hero_model_bundle, prepare_hero_rig};
+use crate::session::{SessionEntity, SessionSet, session_started};
 use crate::simulation_bridge::{SimulationOutput, SimulationSet, SimulationWorld};
 
 const TORCH_OFFSET: Vec3 = Vec3::new(0.3, 2.1, 0.3);
@@ -21,6 +22,12 @@ impl Plugin for ArenaPlugin {
             ..default()
         })
         .add_systems(Startup, spawn_player)
+        .add_systems(
+            Update,
+            spawn_player
+                .in_set(SessionSet::Respawn)
+                .run_if(session_started),
+        )
         .add_systems(FixedUpdate, apply_player_moves.after(SimulationSet::Step))
         .add_systems(
             Update,
@@ -53,6 +60,7 @@ fn spawn_player(
         .spawn((
             Name::new("Player"),
             PlayerAvatar,
+            SessionEntity,
             InterpolatedPosition {
                 previous: initial,
                 current: initial,

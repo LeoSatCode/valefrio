@@ -2,6 +2,7 @@ use bevy::prelude::*;
 use valefrio_sim::{PLAYER_MAX_HEALTH, SimulationEvent};
 
 use crate::audio_mixer::{AudioMixer, SoundCategory};
+use crate::session::{SessionSet, session_started};
 use crate::simulation_bridge::{SimulationOutput, SimulationSet};
 use crate::ui_theme::{TEXT_PRIMARY, UI_FONT_PATH, ui_text_font};
 
@@ -33,7 +34,13 @@ impl Plugin for CombatFeedbackPlugin {
         app.init_resource::<HealthGauge>()
             .add_systems(Startup, spawn_combat_overlay)
             .add_systems(FixedUpdate, read_combat_events.after(SimulationSet::Step))
-            .add_systems(Update, (draw_health_bar, draw_wound_and_death));
+            .add_systems(Update, (draw_health_bar, draw_wound_and_death))
+            .add_systems(
+                Update,
+                reset_health_gauge
+                    .in_set(SessionSet::Respawn)
+                    .run_if(session_started),
+            );
     }
 }
 
@@ -211,6 +218,10 @@ fn read_combat_events(
             _ => {}
         }
     }
+}
+
+fn reset_health_gauge(mut gauge: ResMut<HealthGauge>) {
+    *gauge = HealthGauge::default();
 }
 
 type FillOnly = (With<HealthFill>, Without<HealthLoss>);

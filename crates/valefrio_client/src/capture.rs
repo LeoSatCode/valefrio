@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 
+use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use bevy::render::view::screenshot::{Screenshot, save_to_disk};
 use valefrio_sim::{
@@ -9,6 +10,7 @@ use valefrio_sim::{
 
 use crate::audio_mixer::{AudioMixer, SoundCategory, VolumeControl};
 use crate::pause_menu::{PauseMenuScreen, PauseMenuState};
+use crate::session::RestartRequested;
 use crate::simulation_bridge::{PendingCommands, SimulationOutput, SimulationSet, SimulationWorld};
 
 const CAPTURE_DIRECTORY_ENV: &str = "VALEFRIO_CAPTURE_DIR";
@@ -43,6 +45,7 @@ enum Step {
     OpenPauseMenu,
     OpenAudioSettings,
     ClosePauseMenu,
+    Restart,
     Exit,
 }
 
@@ -166,6 +169,10 @@ const SCRIPT: &[Step] = &[
     Step::Wait(10),
     Step::ClosePauseMenu,
     Step::Wait(20),
+    Step::Restart,
+    Step::Wait(90),
+    Step::Shot("restarted.png"),
+    Step::Wait(20),
     Step::Exit,
 ];
 
@@ -211,6 +218,12 @@ impl CaptureScript {
     }
 }
 
+#[derive(SystemParam)]
+struct SessionRequests<'w> {
+    exit: MessageWriter<'w, AppExit>,
+    restart: MessageWriter<'w, RestartRequested>,
+}
+
 fn keep_saved_audio_settings_untouched(mut mixer: ResMut<AudioMixer>) {
     mixer.forget_settings_file();
 }
@@ -222,7 +235,7 @@ fn run_capture_script(
     mut pause_menu: ResMut<PauseMenuState>,
     mut mixer: ResMut<AudioMixer>,
     mut outputs: MessageReader<SimulationOutput>,
-    mut exit: MessageWriter<AppExit>,
+    mut requests: SessionRequests,
 ) {
     let mut blocked = false;
     for SimulationOutput(event) in outputs.read() {
@@ -234,7 +247,7 @@ fn run_capture_script(
     script.frames_in_step += 1;
     if script.frames_in_step > STEP_TIMEOUT_FRAMES {
         error!("capture step {} never finished", script.step);
-        exit.write(AppExit::error());
+        requests.exit.write(AppExit::error());
         return;
     }
     let finished = match step {
@@ -287,8 +300,12 @@ fn run_capture_script(
             pause_menu.show(None);
             true
         }
+        Step::Restart => {
+            requests.restart.write(RestartRequested);
+            true
+        }
         Step::Exit => {
-            exit.write(AppExit::Success);
+            requests.exit.write(AppExit::Success);
             true
         }
     };

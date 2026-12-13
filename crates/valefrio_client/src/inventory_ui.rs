@@ -12,6 +12,7 @@ use valefrio_sim::{
 
 use crate::equipment_icons::EquipmentIcons;
 use crate::pause_menu::pause_menu_closed;
+use crate::session::{SessionSet, session_started};
 use crate::simulation_bridge::{PendingCommands, SimulationOutput, SimulationWorld};
 use crate::ui_theme::{
     BORDER_OUTER, CHEST_HEADER_BG, CHEST_INNER_BORDER, CHEST_OUTER_BORDER, CLOSE_BG,
@@ -40,6 +41,12 @@ impl Plugin for InventoryUiPlugin {
             .add_systems(Startup, setup_ui)
             .add_systems(
                 Update,
+                close_windows_for_new_session
+                    .in_set(SessionSet::Respawn)
+                    .run_if(session_started),
+            )
+            .add_systems(
+                Update,
                 (
                     handle_hotkeys.run_if(pause_menu_closed),
                     sync_windows,
@@ -60,6 +67,15 @@ pub struct InventoryUiState {
     dragging_item: Option<DraggedItem>,
     suppress_slot_click: bool,
     dirty: bool,
+}
+
+fn close_windows_for_new_session(mut state: ResMut<InventoryUiState>) {
+    state.equipment_open = false;
+    state.bag_open = false;
+    state.dragging_panel = None;
+    state.dragging_item = None;
+    state.suppress_slot_click = false;
+    state.dirty = true;
 }
 
 impl InventoryUiState {

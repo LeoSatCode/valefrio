@@ -4,6 +4,7 @@ use valefrio_sim::{
     EquipmentItem, GroundVector, InteractionTarget, ItemInstanceId, ItemKind, SimulationEvent,
 };
 
+use crate::session::{SessionEntity, SessionSet, session_started};
 use crate::simulation_bridge::{SimulationOutput, SimulationSet, SimulationWorld};
 
 const PROMPT_BG: Color = Color::srgba(0.09, 0.08, 0.07, 0.92);
@@ -17,6 +18,12 @@ impl Plugin for GroundItemsPlugin {
         app.add_systems(
             Startup,
             (load_item_models, spawn_initial_items, setup_pickup_prompt).chain(),
+        )
+        .add_systems(
+            Update,
+            spawn_initial_items
+                .in_set(SessionSet::Respawn)
+                .run_if(session_started),
         )
         .add_systems(FixedUpdate, sync_ground_items.after(SimulationSet::Step))
         .add_systems(Update, update_pickup_prompt);
@@ -108,6 +115,7 @@ fn spawn_ground_item(
     commands.spawn((
         Name::new(item.kind.display_name()),
         GroundItemVisual(item.id),
+        SessionEntity,
         WorldAssetRoot(scene.clone()),
         Transform::from_translation(Vec3::new(position.x, 0.0, position.z))
             .with_rotation(Quat::from_rotation_y(yaw)),

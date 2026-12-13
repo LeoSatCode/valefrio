@@ -6,6 +6,7 @@ use crate::arena::PlayerAvatar;
 const CAMERA_OFFSET: Vec3 = Vec3::new(0.0, 5.5, 4.5);
 const FOCUS_HEIGHT: f32 = 0.9;
 const FOLLOW_SMOOTHING: f32 = 6.0;
+const SNAP_DISTANCE: f32 = 6.0;
 const FOG_COLOR: Color = Color::srgb(0.01, 0.01, 0.015);
 const FOG_DENSITY: f32 = 0.04;
 
@@ -55,7 +56,12 @@ fn follow_player(
     let focus = player.translation.with_y(FOCUS_HEIGHT);
     let blend = 1.0 - (-FOLLOW_SMOOTHING * time.delta_secs()).exp();
     for mut camera in &mut cameras {
-        let eye = camera.translation.lerp(focus + CAMERA_OFFSET, blend);
+        let wanted = focus + CAMERA_OFFSET;
+        let eye = if camera.translation.distance(wanted) > SNAP_DISTANCE {
+            wanted
+        } else {
+            camera.translation.lerp(wanted, blend)
+        };
         *camera = Transform::from_translation(eye).looking_at(eye - CAMERA_OFFSET, Vec3::Y);
     }
 }

@@ -4,6 +4,7 @@ use valefrio_sim::{CreatureAction, CreatureId, SimulationEvent};
 
 use crate::audio_mixer::{AudioMixer, SoundCategory};
 use crate::dropped_weapons::DroppedWeapon;
+use crate::session::SessionEntity;
 use crate::simulation_bridge::{SimulationOutput, SimulationSet, SimulationWorld};
 
 const HEARING_SCALE: f32 = 0.25;
@@ -249,6 +250,7 @@ fn spawn_spatial_sound(
     commands
         .spawn((
             Name::new(sound.name),
+            SessionEntity,
             mixer.mixed_sound(
                 sound.source.clone(),
                 SoundCategory::Effects,

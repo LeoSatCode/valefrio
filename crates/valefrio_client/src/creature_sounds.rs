@@ -4,6 +4,7 @@ use valefrio_sim::{CreatureId, GroundVector, SimulationEvent};
 
 use crate::arena::PlayerAvatar;
 use crate::audio_mixer::{AudioMixer, SoundCategory};
+use crate::session::{SessionEntity, SessionStarted};
 use crate::simulation_bridge::SimulationOutput;
 
 const CRAWL_STEP_SOUNDS: [&str; 5] = [
@@ -176,6 +177,7 @@ fn play_unseen_creature_steps(
             } => {
                 commands.spawn((
                     Name::new("UnseenCreature"),
+                    SessionEntity,
                     UnseenCreature {
                         id: creature_id,
                         last_position: sound_point(position),
@@ -250,6 +252,7 @@ fn play_step(
         .with_speed(STEP_PLAYBACK_SPEEDS[index % STEP_PLAYBACK_SPEEDS.len()]);
     commands.spawn((
         Name::new("LurkerStep"),
+        SessionEntity,
         mixer.mixed_sound(
             variants[index % variants.len()].clone(),
             SoundCategory::Effects,
@@ -266,11 +269,15 @@ fn sound_point(position: GroundVector) -> Vec3 {
 
 fn play_first_sighting_sting(
     mut outputs: MessageReader<SimulationOutput>,
+    mut started: MessageReader<SessionStarted>,
     mut already_seen: Local<bool>,
     mut commands: Commands,
     asset_server: Res<AssetServer>,
     mixer: Res<AudioMixer>,
 ) {
+    if started.read().count() > 0 {
+        *already_seen = false;
+    }
     for SimulationOutput(event) in outputs.read() {
         if *already_seen
             || !matches!(

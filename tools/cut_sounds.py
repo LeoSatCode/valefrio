@@ -29,6 +29,8 @@ STONE_CRUMBLE = "521956__kastenfrosch__stone-crumble-2.ogg"
 STONES_FALLING = "567251__iwanplays__stones-falling.wav"
 MAPLE_FIRE = "519520__nivatius__maple-fire.mp3"
 PANTING = "395563__soundsforhim__panting.mp3"
+PAIN_GRUNTS = "610998__unfa__medium-male-pain-grunts.mp3"
+MALE_DEATH = "173126__replix__death-sound-male.mp3"
 DEMON_SCREAM = "435651__wakerone__zombie-demon-scream.mp3"
 LUNGE_GRUNTS = "517848__mf-gloom__grunt-lunge.mp3"
 MONSTER_BITE = "467701__lucasduff__monster-bite.mp3"
@@ -98,8 +100,8 @@ BAREFOOT_STONE_TAKES = [
     (BARE_FEET_ON_STONE, 2.011),
     (BARE_FEET_ON_STONE, 2.477),
 ]
-STONE_ROOM_SOUNDS = {"footsteps/boot_stone_step", "footsteps/barefoot_stone_step"}
-LOUDNESS_MATCHED_SOUNDS = {"ambience/pebbles": -30.0}
+STONE_ROOM_SOUNDS = {"footsteps/boot_stone_step", "footsteps/barefoot_stone_step", "hero/hurt", "hero/bitten", "hero/death"}
+LOUDNESS_MATCHED_SOUNDS = {"ambience/pebbles": -30.0, "hero/hurt": -20.0}
 
 SOUNDS = {
     "footsteps/boot_stone_step": single_hits(BOOT_STONE_TAKES, 0.25),
@@ -115,6 +117,9 @@ SOUNDS = {
         [layer(STONES_FALLING, 0.32, 3.8, pitch=0.8)],
     ],
     "hero/panting": [[layer(PANTING, 0.15, 5.0)]],
+    "hero/hurt": single_hits([(PAIN_GRUNTS, start) for start in [4.9, 7.1, 19.25, 21.8]], 0.85),
+    "hero/bitten": [[layer(PAIN_GRUNTS, 12.6, 1.2)], [layer(PAIN_GRUNTS, 16.15, 1.25)]],
+    "hero/death": [[layer(MALE_DEATH, 0.5, 1.15, pitch=0.95)]],
     "creatures/deserter_panting": [[layer(PANTING, 5.85, 2.4, pitch=0.8)]],
     "creatures/deserter_scream": [[layer(DEMON_SCREAM, 0.07, 2.1, pitch=0.9)]],
     "creatures/deserter_lunge": [[layer(LUNGE_GRUNTS, 3.98, 0.5, pitch=0.85)]],

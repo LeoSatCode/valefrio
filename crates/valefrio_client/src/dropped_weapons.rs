@@ -2,6 +2,7 @@ use bevy::prelude::*;
 use valefrio_sim::{CreatureAction, CreatureId, CreatureKind, GroundVector, SimulationEvent};
 
 use crate::creatures::CreatureModel;
+use crate::session::SessionEntity;
 use crate::simulation_bridge::{SimulationOutput, SimulationSet, SimulationWorld};
 
 const HELD_WEAPON_NODES: [&str; 2] = ["ShortSword", "BrokenShield"];
@@ -42,10 +43,13 @@ fn start_disarm(mut commands: Commands, mut outputs: MessageReader<SimulationOut
             action: CreatureAction::Disarm,
         } = *event
         {
-            commands.spawn(PendingWeaponDrop {
-                creature_id,
-                ticks_left: WEAPONS_LEAVE_HANDS_TICKS,
-            });
+            commands.spawn((
+                PendingWeaponDrop {
+                    creature_id,
+                    ticks_left: WEAPONS_LEAVE_HANDS_TICKS,
+                },
+                SessionEntity,
+            ));
         }
     }
 }
@@ -93,6 +97,7 @@ fn drop_weapons(
             commands.spawn((
                 Name::new("DroppedWeapon"),
                 DroppedWeapon(creature_id),
+                SessionEntity,
                 WorldAssetRoot(asset_server.load(GltfAssetLabel::Scene(0).from_asset(model))),
                 Transform::from_translation(Vec3::new(point.x, 0.0, point.z))
                     .with_rotation(Quat::from_rotation_y(yaw)),

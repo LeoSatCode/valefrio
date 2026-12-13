@@ -1,6 +1,7 @@
 use bevy::prelude::*;
 use valefrio_sim::SimulationEvent;
 
+use crate::session::{SessionSet, session_started};
 use crate::simulation_bridge::{SimulationOutput, SimulationSet};
 
 const BAR_WIDTH: f32 = 180.0;
@@ -20,8 +21,18 @@ impl Plugin for StaminaBarPlugin {
         app.init_resource::<StaminaGauge>()
             .add_systems(Startup, spawn_stamina_bar)
             .add_systems(FixedUpdate, read_stamina_changes.after(SimulationSet::Step))
-            .add_systems(Update, draw_stamina_bar);
+            .add_systems(Update, draw_stamina_bar)
+            .add_systems(
+                Update,
+                reset_stamina_gauge
+                    .in_set(SessionSet::Respawn)
+                    .run_if(session_started),
+            );
     }
+}
+
+fn reset_stamina_gauge(mut gauge: ResMut<StaminaGauge>) {
+    *gauge = StaminaGauge::default();
 }
 
 #[derive(Resource)]

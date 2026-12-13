@@ -329,19 +329,41 @@ fn build_hero_animations(
     let Some(gltf) = gltfs.get(&assets.gltf) else {
         return;
     };
+    let clips_still_loading = HeroClip::ALL
+        .iter()
+        .map(|hero_clip| hero_clip.name())
+        .chain([GUARDING_UPPER_BODY_CLIP, RECOILING_UPPER_BODY_CLIP])
+        .filter_map(|name| gltf.named_animations.get(name))
+        .any(|clip| !clips.contains(clip));
+    if clips_still_loading {
+        return;
+    }
     let mut graph = AnimationGraph::new();
     let mut nodes = HashMap::new();
     let mut handles = HashMap::new();
+    let mut own_clips: HashMap<&str, Handle<AnimationClip>> = HashMap::new();
     let mut block_impact_seconds = 0.0;
     let mut grabbed_speed = 1.0;
     let mut shove_speed = 1.0;
     for hero_clip in HeroClip::ALL {
-        let Some(clip) = gltf.named_animations.get(hero_clip.name()) else {
-            error!("Hero animation clip '{}' is missing", hero_clip.name());
+        let name = hero_clip.name();
+        let Some(source) = gltf.named_animations.get(name) else {
+            error!("Hero animation clip '{name}' is missing");
             continue;
         };
-        if let Some(mut animation) = clips.get_mut(clip) {
-            add_hero_sound_events(hero_clip.name(), &mut animation);
+        let clip = match own_clips.get(name) {
+            Some(clip) => clip.clone(),
+            None => {
+                let Some(mut animation) = clips.get(source).cloned() else {
+                    continue;
+                };
+                add_hero_sound_events(name, &mut animation);
+                let clip = clips.add(animation);
+                own_clips.insert(name, clip.clone());
+                clip
+            }
+        };
+        if let Some(animation) = clips.get(&clip) {
             match hero_clip.pose {
                 HeroPose::BlockImpact => block_impact_seconds = animation.duration(),
                 HeroPose::Grabbed => {

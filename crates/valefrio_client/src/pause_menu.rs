@@ -7,6 +7,7 @@ use bevy::ui_widgets::{
 
 use crate::audio_mixer::{AudioMixer, SoundCategory, VolumeControl};
 use crate::inventory_ui::{InventoryUiState, handle_hotkeys};
+use crate::session::RestartRequested;
 use crate::simulation_bridge::SimulationWorld;
 use crate::ui_theme::{
     BORDER_OUTER, CHEST_HEADER_BG, CHEST_INNER_BORDER, CLOSE_BG, CLOSE_HOVER_BG, SLOT_BG,
@@ -80,6 +81,7 @@ struct PauseMenuRoot;
 
 #[derive(Component, Clone, Copy)]
 enum MenuButton {
+    Restart,
     OpenAudioSettings,
     Back,
     Close,
@@ -162,13 +164,14 @@ fn sync_pause_menu(
 
 fn spawn_main_screen(parent: &mut ChildSpawnerCommands, font: &Handle<Font>) {
     spawn_menu_window(parent, "PAUSA", MAIN_MENU_WIDTH, font, |body| {
+        spawn_menu_button(body, "Recomeçar do Início", MenuButton::Restart, font);
         spawn_menu_button(
             body,
             "Configurações de Áudio",
             MenuButton::OpenAudioSettings,
             font,
         );
-        spawn_footer_hint(body, "[ESC] Retornar à masmorra", font);
+        spawn_footer_hint(body, "[ESC] Retornar à masmorra    [F5] Recomeçar", font);
     });
 }
 
@@ -511,11 +514,16 @@ fn on_menu_button_click(
     click: On<PointerClick>,
     buttons: Query<&MenuButton>,
     mut state: ResMut<PauseMenuState>,
+    mut restarts: MessageWriter<RestartRequested>,
 ) {
     let Ok(button) = buttons.get(click.event_target()) else {
         return;
     };
     let next = match button {
+        MenuButton::Restart => {
+            restarts.write(RestartRequested);
+            None
+        }
         MenuButton::OpenAudioSettings => Some(PauseMenuScreen::AudioSettings),
         MenuButton::Back => Some(PauseMenuScreen::Main),
         MenuButton::Close => None,

@@ -4,6 +4,7 @@ use bevy::prelude::*;
 use valefrio_sim::{EquipmentSlot, ItemKind, SimulationEvent, SurfaceKind};
 
 use crate::audio_mixer::{AudioMixer, SoundCategory};
+use crate::session::SessionEntity;
 use crate::simulation_bridge::{SimulationOutput, SimulationWorld};
 
 const HERO_CLIP_FRAMES_PER_SECOND: f32 = 24.0;
@@ -287,6 +288,7 @@ fn pant_when_exhausted(
         if exhausted && !*was_exhausted {
             commands.spawn((
                 Name::new("HeroPanting"),
+                SessionEntity,
                 mixer.mixed_sound(
                     asset_server.load(PANTING_SOUND),
                     SoundCategory::Effects,

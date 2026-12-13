@@ -13,6 +13,7 @@ use valefrio_sim::{
 
 use crate::arena::facing_rotation;
 use crate::creature_sounds::{LurkerGait, add_lurker_step_events};
+use crate::session::{SessionEntity, SessionSet, session_started};
 use crate::simulation_bridge::{SimulationOutput, SimulationWorld};
 
 const LURKER_MODEL: &str = "models/creatures/the_thing.glb";
@@ -56,6 +57,12 @@ pub struct CreaturesPlugin;
 impl Plugin for CreaturesPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Startup, (load_creature_assets, spawn_initial_creatures))
+            .add_systems(
+                Update,
+                spawn_initial_creatures
+                    .in_set(SessionSet::Respawn)
+                    .run_if(session_started),
+            )
             .add_systems(
                 Update,
                 (
@@ -152,6 +159,7 @@ fn spawn_creature_model(commands: &mut Commands, asset_server: &AssetServer, cre
     commands
         .spawn((
             Name::new(format!("Creature{}", creature.id.0)),
+            SessionEntity,
             CreatureModel {
                 id: creature.id,
                 kind: creature.kind,
@@ -249,11 +257,15 @@ fn build_creature_animations(
     else {
         return;
     };
-    for (handle, gait) in [(&crawl, LurkerGait::Crawl), (&dash, LurkerGait::Dash)] {
-        if let Some(mut animation) = clips.get_mut(handle) {
-            add_lurker_step_events(gait, &mut animation);
-        }
-    }
+    let (Some(mut crawl_steps), Some(mut dash_steps)) =
+        (clips.get(&crawl).cloned(), clips.get(&dash).cloned())
+    else {
+        return;
+    };
+    add_lurker_step_events(LurkerGait::Crawl, &mut crawl_steps);
+    add_lurker_step_events(LurkerGait::Dash, &mut dash_steps);
+    let crawl = clips.add(crawl_steps);
+    let dash = clips.add(dash_steps);
     let (lurker_graph, lurker_nodes) = AnimationGraph::from_clips([idle, crawl, dash]);
     let (deserter_graph, deserter_nodes) = AnimationGraph::from_clips([
         deserter_idle,

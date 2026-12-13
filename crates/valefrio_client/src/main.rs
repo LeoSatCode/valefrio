@@ -14,10 +14,12 @@ mod follow_camera;
 mod ground_items;
 mod hero;
 mod hero_sounds;
+mod hero_voice;
 mod inventory_ui;
 mod occlusion_fade;
 mod pause_menu;
 mod player_input;
+mod session;
 mod simulation_bridge;
 mod stamina_bar;
 mod ui_theme;
@@ -40,10 +42,12 @@ use follow_camera::FollowCameraPlugin;
 use ground_items::GroundItemsPlugin;
 use hero::HeroPlugin;
 use hero_sounds::HeroSoundsPlugin;
+use hero_voice::HeroVoicePlugin;
 use inventory_ui::InventoryUiPlugin;
 use occlusion_fade::OcclusionFadePlugin;
 use pause_menu::PauseMenuPlugin;
 use player_input::PlayerInputPlugin;
+use session::SessionPlugin;
 use simulation_bridge::SimulationBridgePlugin;
 use stamina_bar::StaminaBarPlugin;
 
@@ -63,7 +67,7 @@ fn main() -> AppExit {
             PlayerInputPlugin,
             (ArenaPlugin, DungeonArtPlugin),
             HeroPlugin,
-            HeroSoundsPlugin,
+            (HeroSoundsPlugin, HeroVoicePlugin),
             ContainersPlugin,
             (CreaturesPlugin, DroppedWeaponsPlugin),
             CreatureSoundsPlugin,
@@ -73,6 +77,7 @@ fn main() -> AppExit {
                 AmbiencePlugin,
                 CombatFeedbackPlugin,
                 DeserterSoundsPlugin,
+                SessionPlugin,
             ),
             FollowCameraPlugin,
             OcclusionFadePlugin,

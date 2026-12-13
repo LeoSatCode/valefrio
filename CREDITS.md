@@ -19,8 +19,10 @@
   - espada e escudo do desertor caindo na pedra: "Metal blade drop", de DraftCraft (freesound.org/s/434332), com "Planks Clattering", de Fission9 (freesound.org/s/478238), por baixo;
   - grunhido do bote: "TELV 152 Grunt 2 Lunge", de mf_gloom (freesound.org/s/517848);
   - rosnado do agarrão: "monster bite", de LucasDuff (freesound.org/s/467701);
-  - mordida: "Zombie Flesh Bites", de MrPokephile (freesound.org/s/155973).
-  Destes cinco, guardamos a prévia MP3 em alta qualidade do Freesound, não o arquivo original.
-  Também baixamos, sem uso por enquanto: "Monster Zombie Scream", de lolamadeus (freesound.org/s/179345), "Zombie scream", de mrsoundguy84859983975479387597 (freesound.org/s/678437), "Zombie Attack", de soykevin (freesound.org/s/213509), e "weapon drop.wav", de Empiremonkey (freesound.org/s/616504).
+  - mordida: "Zombie Flesh Bites", de MrPokephile (freesound.org/s/155973);
+  - voz do herói ao apanhar e ao ser mordido: "Medium Male Pain Grunts", de unfa (freesound.org/s/610998);
+  - morte do herói: "Death sound (male)", de Replix (freesound.org/s/173126).
+  Destes, guardamos a prévia MP3 em alta qualidade do Freesound, não o arquivo original.
+  Também baixamos, sem uso por enquanto: "Monster Zombie Scream", de lolamadeus (freesound.org/s/179345), "Zombie scream", de mrsoundguy84859983975479387597 (freesound.org/s/678437), "Zombie Attack", de soykevin (freesound.org/s/213509), e "weapon drop.wav", de Empiremonkey (freesound.org/s/616504), "Male Grunts", de Kodack (freesound.org/s/256603), e "Male Screams [1]", de marc3122 (freesound.org/s/556976).
 - **Susto da primeira aparição da criatura** (`assets/audio/creatures/lurker_reveal_0.ogg`): trecho de uns 4 s do vídeo "Scary Sound Effects", de Nicole Worrall, no YouTube (por volta de 0:06), coletânea de efeitos livres de direitos segundo o Leonardo. A gravação de tela fica em `tools/sound_sources/screen_recordings/lurker_reveal_capture.wav`.
 - **Golpe da espada grande** (`assets/audio/weapons/great_sword_swing.ogg`): gerado pelo próprio projeto com `tools/build_sounds.py`.
