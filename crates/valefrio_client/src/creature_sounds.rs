@@ -27,6 +27,8 @@ const CRAWL_CONTACT_FRAMES: [f32; 4] = [0.0, 10.0, 20.0, 30.0];
 const DASH_CONTACT_FRAMES: [f32; 3] = [1.0, 8.0, 13.0];
 const MIN_STEP_CLIP_WEIGHT: f32 = 0.5;
 const PAD_GAPS: [f32; 2] = [0.25, 0.6];
+const UNSEEN_STEPS_AUDIBLE_SECONDS: f32 = 12.0;
+const UNSEEN_STEPS_FADE_SECONDS: f32 = 6.0;
 const SOUND_HEIGHT: f32 = 0.2;
 const EAR_GAP: f32 = 4.0;
 const HEARING_SCALE: f32 = 0.25;
@@ -81,6 +83,14 @@ struct UnseenCreature {
     last_position: Vec3,
     distance_to_next_step: f32,
     steps_played: usize,
+    appeared_at_seconds: f32,
+}
+
+impl UnseenCreature {
+    fn step_loudness(&self, now_seconds: f32) -> f32 {
+        let remaining = UNSEEN_STEPS_AUDIBLE_SECONDS - (now_seconds - self.appeared_at_seconds);
+        (remaining / UNSEEN_STEPS_FADE_SECONDS).clamp(0.0, 1.0)
+    }
 }
 
 pub fn add_lurker_step_events(gait: LurkerGait, clip: &mut AnimationClip) {
@@ -145,11 +155,12 @@ fn play_animated_step(
     let index = cycle.0;
     cycle.0 = cycle.0.wrapping_add(1);
     let point = rig.translation().with_y(SOUND_HEIGHT);
-    play_step(&mut commands, &mixer, &sounds, step.gait, index, point);
+    play_step(&mut commands, &mixer, &sounds, step.gait, index, point, 1.0);
 }
 
 fn play_unseen_creature_steps(
     mut commands: Commands,
+    time: Res<Time>,
     mut events: MessageReader<SimulationOutput>,
     mixer: Res<AudioMixer>,
     sounds: Res<StepSounds>,
@@ -170,6 +181,7 @@ fn play_unseen_creature_steps(
                         last_position: sound_point(position),
                         distance_to_next_step: PAD_GAPS[0],
                         steps_played: 0,
+                        appeared_at_seconds: time.elapsed_secs(),
                     },
                 ));
             }
@@ -193,6 +205,10 @@ fn play_unseen_creature_steps(
                 let index = creature.steps_played;
                 creature.steps_played += 1;
                 creature.distance_to_next_step += PAD_GAPS[creature.steps_played % PAD_GAPS.len()];
+                let loudness = creature.step_loudness(time.elapsed_secs());
+                if loudness <= 0.0 {
+                    continue;
+                }
                 play_step(
                     &mut commands,
                     &mixer,
@@ -200,6 +216,7 @@ fn play_unseen_creature_steps(
                     LurkerGait::Crawl,
                     index,
                     point,
+                    loudness,
                 );
             }
             SimulationEvent::CreatureVanished { creature_id } => {
@@ -221,6 +238,7 @@ fn play_step(
     gait: LurkerGait,
     index: usize,
     point: Vec3,
+    loudness: f32,
 ) {
     let (variants, volume) = match gait {
         LurkerGait::Crawl => (&sounds.crawl, CRAWL_STEP_VOLUME),
@@ -235,7 +253,7 @@ fn play_step(
         mixer.mixed_sound(
             variants[index % variants.len()].clone(),
             SoundCategory::Effects,
-            volume,
+            volume * loudness,
             settings,
         ),
         Transform::from_translation(point),
