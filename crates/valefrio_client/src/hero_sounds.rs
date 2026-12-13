@@ -72,7 +72,7 @@ const FOOTSTEP_TIMINGS: [FootstepTiming; 6] = [
     },
     FootstepTiming {
         clip: "sword_walk",
-        contact_frames: [13.0, 26.0],
+        contact_frames: [9.0, 22.0],
         volume: WALK_FOOTSTEP_VOLUME,
     },
     FootstepTiming {

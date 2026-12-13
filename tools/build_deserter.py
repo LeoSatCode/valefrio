@@ -5,7 +5,7 @@ import bpy
 from mathutils import Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from deserter_animation import build_tired_attack, guard_arms_while_walking
+from deserter_animation import build_tired_slash, hold_weapons_like_the_guard
 from held_weapons import (
     SHIELD_MATERIAL,
     SWORD_MATERIAL,
@@ -21,6 +21,7 @@ MIXAMO = SOURCE / "mixamo"
 ATLAS = SOURCE / "textures/hungry-desertor-atlas.png"
 
 BASE_CLIP = "idle"
+SLASH_CLIP = "slash.fbx"
 CLIPS = [
     ("idle", "idle.fbx"),
     ("walk", "walk.fbx"),
@@ -30,7 +31,7 @@ CLIPS = [
     ("death", "death.fbx"),
 ]
 
-PREVIEW_FRACTIONS = {"attack": (0.0, 0.2, 0.36, 0.43, 0.5, 0.7, 0.9)}
+PREVIEW_FRACTIONS = {"attack": (0.0, 0.17, 0.3, 0.36, 0.41, 0.43, 0.5, 0.7, 0.9)}
 
 
 def import_fbx(path):
@@ -145,8 +146,8 @@ def main():
     weapons = append_weapons((SWORD_MATERIAL, SHIELD_MATERIAL))
     attach_sword(armature, weapons[SWORD_MATERIAL], actions[BASE_CLIP])
     attach_shield(armature, weapons[SHIELD_MATERIAL], actions[BASE_CLIP])
-    guard_arms_while_walking(armature, actions["walk"], actions[BASE_CLIP])
-    actions["attack"] = build_tired_attack(armature, actions[BASE_CLIP])
+    hold_weapons_like_the_guard(armature, actions["walk"], actions[BASE_CLIP])
+    actions["attack"] = build_tired_slash(armature, load_clip_action(SLASH_CLIP))
 
     if preview_dir:
         render_previews(armature, actions, preview_dir)

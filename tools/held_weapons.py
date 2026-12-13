@@ -128,7 +128,7 @@ def frame_matrix(origin, x_axis, y_axis, z_axis, pivot):
     return Matrix.Translation(origin) @ orientation @ Matrix.Translation(-pivot)
 
 
-def hand_center(armature, bone_name):
+def hand_center(armature, bone_name, grip_along=0.5):
     armature.data.pose_position = "REST"
     bpy.context.view_layer.update()
     _, wrist, knuckles = rest_frame(armature, bone_name)
@@ -149,11 +149,11 @@ def hand_center(armature, bone_name):
     armature.data.pose_position = "POSE"
     mean = sum(points, Vector()) / len(points)
     reach = [(point - wrist).dot(toward_fingers) for point in points]
-    fist_middle = (min(reach) + max(reach)) * 0.5
-    return mean + toward_fingers * (fist_middle - (mean - wrist).dot(toward_fingers))
+    grip_reach = min(reach) + (max(reach) - min(reach)) * grip_along
+    return mean + toward_fingers * (grip_reach - (mean - wrist).dot(toward_fingers))
 
 
-def attach_sword(armature, sword, held_action):
+def attach_sword(armature, sword, held_action, grip_along=0.5):
     grip, blade_down = sword_grip(sword)
     posed = posed_rotation(armature, RIGHT_HAND, held_action)
     blade_local = best_local_axis(posed, WORLD_UP)
@@ -163,7 +163,7 @@ def attach_sword(armature, sword, held_action):
     z_axis = -blade if blade_down else blade
     x_axis = (fingers - z_axis * fingers.dot(z_axis)).normalized()
     y_axis = z_axis.cross(x_axis).normalized()
-    palm = hand_center(armature, RIGHT_HAND)
+    palm = hand_center(armature, RIGHT_HAND, grip_along)
     place(sword, armature, RIGHT_HAND, frame_matrix(palm, x_axis, y_axis, z_axis, grip))
     sword.name = "ShortSword"
     print(f"SWORD palm={tuple(round(c, 3) for c in palm)} blade_local={tuple(blade_local)}")

@@ -1,69 +1,40 @@
 import math
-import random
 
 import bpy
-from mathutils import Matrix, Vector
+from mathutils import Matrix, Quaternion, Vector
 
-ARM_BONES = [
-    f"mixamorig:{side}{part}"
-    for side in ("Left", "Right")
-    for part in ("Shoulder", "Arm", "ForeArm", "Hand")
-]
-SHOULDER_BONES = ["mixamorig:LeftShoulder", "mixamorig:RightShoulder"]
-SPINE_BONES = ["mixamorig:Spine", "mixamorig:Spine1", "mixamorig:Spine2"]
 HIPS = "mixamorig:Hips"
-HEAD_BONES = ["mixamorig:Neck", "mixamorig:Head"]
-LIMBS = {
-    "right_hand": ("mixamorig:RightForeArm", "mixamorig:RightHand", Vector((-0.5, 0.4, -0.4))),
-    "left_hand": ("mixamorig:LeftForeArm", "mixamorig:LeftHand", Vector((0.5, 0.4, -0.4))),
-    "right_foot": ("mixamorig:RightLeg", "mixamorig:RightFoot", Vector((0.0, -0.6, 0.0))),
-    "left_foot": ("mixamorig:LeftLeg", "mixamorig:LeftFoot", Vector((0.0, -0.6, 0.0))),
-}
-AUTHORED_FPS = 24.0
-TIRED_ATTACK_FRAMES = 56
-TREMBLE_FRAMES = (15, 22)
-TREMBLE_SIZE = 0.012
+SPINE = "mixamorig:Spine1"
+RIGHT_ARM = "mixamorig:RightArm"
+RIGHT_FOREARM = "mixamorig:RightForeArm"
+RIGHT_HAND = "mixamorig:RightHand"
+LEFT_ARM = "mixamorig:LeftArm"
+LEFT_FOREARM = "mixamorig:LeftForeArm"
+HAND_BONES = ["mixamorig:LeftHand", "mixamorig:RightHand"]
+WORLD_UP = Vector((0.0, 0.0, 1.0))
+WORLD_SIDE = Vector((1.0, 0.0, 0.0))
 
-TIRED_ATTACK_KEYS = [
-    {"frame": 0, "hips": (0.0, 0.0, 0.0), "hips_pitch": 0, "spine": 0, "head": 0,
-     "right": None, "blade": 0, "left": (0.0, 0.0, 0.0), "shield": 0, "step": (0.0, 0.0)},
-    {"frame": 6, "hips": (0.0, 0.0, -0.04), "hips_pitch": 2, "spine": 4, "head": 5,
-     "right": "drop", "blade": 10, "left": (0.0, -0.02, 0.05), "shield": 5, "step": (0.0, 0.0)},
-    {"frame": 14, "hips": (0.0, 0.02, -0.02), "hips_pitch": -4, "spine": -5, "head": -6,
-     "right": (-0.3, -0.02, 1.45), "blade": -70, "left": (0.02, -0.08, 0.12), "shield": 10,
-     "step": (0.0, 0.0)},
-    {"frame": 20, "hips": (0.0, 0.04, -0.03), "hips_pitch": -5, "spine": -8, "head": -10,
-     "right": (-0.22, 0.1, 1.68), "blade": -115, "left": (0.03, -0.1, 0.15), "shield": 12,
-     "step": (0.0, 0.0)},
-    {"frame": 21, "hips": (0.0, -0.08, -0.06), "hips_pitch": 2, "spine": 0, "head": -2,
-     "right": (-0.2, -0.25, 1.55), "blade": -95, "left": (0.05, -0.12, 0.12), "shield": 10,
-     "step": (-0.18, 0.09)},
-    {"frame": 24, "hips": (0.0, -0.22, -0.12), "hips_pitch": 10, "spine": 10, "head": 8,
-     "right": (-0.12, -0.7, 0.9), "blade": 95, "left": (0.08, -0.1, 0.05), "shield": 0,
-     "step": (-0.35, 0.0)},
-    {"frame": 28, "hips": (0.0, -0.26, -0.18), "hips_pitch": 14, "spine": 14, "head": 10,
-     "right": (-0.1, -0.72, 0.5), "blade": 120, "left": (0.08, -0.05, 0.0), "shield": -5,
-     "step": (-0.35, 0.0)},
-    {"frame": 34, "hips": (0.0, -0.25, -0.2), "hips_pitch": 15, "spine": 17, "head": 12,
-     "right": (-0.1, -0.7, 0.52), "blade": 118, "left": (0.06, -0.03, -0.03), "shield": -5,
-     "step": (-0.35, 0.0)},
-    {"frame": 40, "hips": (0.0, -0.24, -0.17), "hips_pitch": 13, "spine": 12, "head": 9,
-     "right": (-0.11, -0.68, 0.56), "blade": 115, "left": (0.05, -0.02, -0.03), "shield": -4,
-     "step": (-0.35, 0.0)},
-    {"frame": 46, "hips": (0.0, -0.2, -0.17), "hips_pitch": 14, "spine": 16, "head": 12,
-     "right": (-0.14, -0.6, 0.6), "blade": 105, "left": (0.04, 0.0, -0.04), "shield": -3,
-     "step": (-0.35, 0.0)},
-    {"frame": 50, "hips": (0.0, -0.1, -0.1), "hips_pitch": 8, "spine": 8, "head": 6,
-     "right": (-0.3, -0.42, 0.75), "blade": 60, "left": (0.02, 0.0, -0.02), "shield": -2,
-     "step": (-0.18, 0.08)},
-    {"frame": 56, "hips": (0.0, 0.0, 0.0), "hips_pitch": 0, "spine": 0, "head": 0,
-     "right": None, "blade": 0, "left": (0.0, 0.0, 0.0), "shield": 0, "step": (0.0, 0.0)},
+CUT_SECONDS = 1.0
+CLIP_SECONDS = 7.0 / 3.0
+
+SLASH_TIMELINE = [
+    (0.0, 1.0, "smooth"),
+    (0.8, 12.0, "smooth"),
+    (0.84, 13.0, "linear"),
+    (CUT_SECONDS, 20.0, "accelerate"),
+    (CLIP_SECONDS, 46.0, "decelerate"),
 ]
-STRIKE_FRAME = 24
-ARM_REACH = 0.97
-REACH_KEYS = {14: -70.0, 20: -100.0, 21: -95.0, 24: 20.0, 28: 45.0, 34: 44.0, 40: 42.0, 46: 38.0}
-CHEST = "mixamorig:Spine2"
-ARM_LIMBS = ("right_hand", "left_hand")
+
+LUNGE_SCALE = 0.4
+RAISE_DEGREES = 55.0
+RAISE_WEIGHT = [(0.13, 0.0), (0.67, 1.0), (0.84, 1.0), (0.97, 0.0)]
+WRIST_COUNTER = 0.7
+TREMBLE_SECONDS = (0.6, 0.84)
+TREMBLE_DEGREES = 1.6
+TREMBLE_HERTZ = 11.0
+SHIELD_RAISE_DEGREES = 20.0
+SHIELD_RAISE_WEIGHT = [(0.3, 0.0), (0.75, 1.0), (1.15, 1.0), (1.7, 0.0)]
+HUNCH_DEGREES = [(0.0, 0.0), (0.33, 0.0), (0.8, -6.0), (CUT_SECONDS, 4.0), (1.15, 12.0), (2.0, 10.0), (CLIP_SECONDS, 0.0)]
 
 
 def key_bone(pose_bone, frame):
@@ -74,77 +45,9 @@ def key_bone(pose_bone, frame):
         pose_bone.keyframe_insert("rotation_euler", frame=frame)
 
 
-def sample_bases(armature, action, frame, bone_names):
-    armature.animation_data.action = action
-    bpy.context.scene.frame_set(int(frame))
-    bases = {name: armature.pose.bones[name].matrix_basis.copy() for name in bone_names}
-    armature.animation_data.action = None
-    return bases
-
-
 def middle_frame(action):
     first, last = action.frame_range
     return int(first + (last - first) * 0.5)
-
-
-def guard_arms_while_walking(armature, walk_action, idle_action):
-    guard = sample_bases(armature, idle_action, middle_frame(idle_action), ARM_BONES)
-    armature.animation_data.action = idle_action
-    bpy.context.scene.frame_set(middle_frame(idle_action))
-    idle_shoulders = {
-        name: world_matrix(armature, name).to_3x3().to_4x4() for name in SHOULDER_BONES
-    }
-    armature.animation_data.action = walk_action
-    first, last = (int(frame) for frame in walk_action.frame_range)
-    for frame in range(first, last + 1):
-        bpy.context.scene.frame_set(frame)
-        for name in ARM_BONES:
-            armature.pose.bones[name].matrix_basis = guard[name]
-        bpy.context.view_layer.update()
-        for name in SHOULDER_BONES:
-            joint = world_matrix(armature, name).to_translation()
-            set_world_matrix(armature, name, Matrix.Translation(joint) @ idle_shoulders[name])
-        for name in ARM_BONES:
-            key_bone(armature.pose.bones[name], frame)
-    armature.animation_data.action = None
-    print(f"WALK arms held in the idle guard for frames {first}-{last}")
-
-def eased(start, end, t, strike):
-    shaped = t ** 1.3 if strike else t * t * (3.0 - 2.0 * t)
-    return start + (end - start) * shaped
-
-
-def blend_value(a, b, t, strike):
-    if isinstance(a, tuple):
-        return tuple(eased(x, y, t, strike) for x, y in zip(a, b))
-    return eased(a, b, t, strike)
-
-
-def scene_frames():
-    scene = bpy.context.scene
-    return scene.render.fps / scene.render.fps_base / AUTHORED_FPS
-
-
-def pose_at(frame, resolved):
-    for before, after in zip(resolved, resolved[1:]):
-        if before["frame"] <= frame <= after["frame"]:
-            span = after["frame"] - before["frame"]
-            t = (frame - before["frame"]) / span
-            strike = after["strike"]
-            pose = {
-                key: blend_value(before[key], after[key], t, strike)
-                for key in before
-                if key not in ("frame", "strike", "reach")
-            }
-            pose["reach"] = (before["reach"], after["reach"], eased(0.0, 1.0, t, strike))
-            return pose
-    last = {
-        key: value
-        for key, value in resolved[-1].items()
-        if key not in ("frame", "strike", "reach")
-    }
-    last["reach"] = (resolved[-1]["reach"], resolved[-1]["reach"], 0.0)
-    return last
 
 
 def world_matrix(armature, name):
@@ -156,178 +59,125 @@ def set_world_matrix(armature, name, matrix):
     bpy.context.view_layer.update()
 
 
-def pitched(matrix, pivot, degrees):
-    rotation = Matrix.Rotation(math.radians(degrees), 4, "X")
-    return Matrix.Translation(pivot) @ rotation @ Matrix.Translation(-pivot) @ matrix
+def rotate_about(armature, name, axis, degrees):
+    if abs(degrees) < 1e-4 or axis.length < 1e-6:
+        return
+    current = world_matrix(armature, name)
+    pivot = current.to_translation()
+    turn = Matrix.Rotation(math.radians(degrees), 4, axis.normalized())
+    set_world_matrix(armature, name, Matrix.Translation(pivot) @ turn @ Matrix.Translation(-pivot) @ current)
 
 
-def new_empty(name):
-    empty = bpy.data.objects.new(name, None)
-    bpy.context.scene.collection.objects.link(empty)
-    empty.rotation_mode = "QUATERNION"
-    return empty
+def smoothstep(t):
+    return t * t * (3.0 - 2.0 * t)
 
 
-def elbow_error(armature, constraint, limb_bone, expected):
-    bpy.context.view_layer.update()
-    return (world_matrix(armature, limb_bone).to_translation() - expected).length
+SHAPES = {
+    "smooth": smoothstep,
+    "linear": lambda t: t,
+    "accelerate": lambda t: t ** 1.6,
+    "decelerate": lambda t: 1.0 - (1.0 - t) ** 2,
+}
 
 
-def add_limb_rig(armature, guard):
-    rig = {}
-    for limb, (upper_name, end_name, pole_offset) in LIMBS.items():
-        limb_bone = armature.pose.bones[upper_name]
-        end_bone = armature.pose.bones[end_name]
-        joint = world_matrix(armature, upper_name).to_translation()
-        end = world_matrix(armature, end_name)
-        target = new_empty(f"{limb}_target")
-        target.matrix_world = end
-        pole = new_empty(f"{limb}_pole")
-        pole.location = joint + pole_offset
-        ik = limb_bone.constraints.new("IK")
-        ik.target = target
-        ik.pole_target = pole
-        ik.chain_count = 2
-        best = min(
-            (-180.0, -90.0, 0.0, 90.0),
-            key=lambda angle: set_pole_angle(ik, angle)
-            or elbow_error(armature, ik, upper_name, joint),
-        )
-        set_pole_angle(ik, best)
-        turn = end_bone.constraints.new("COPY_ROTATION")
-        turn.target = target
-        rig[limb] = {"target": target, "pole": pole, "rest": end.copy(), "pole_rest": pole.location.copy(), "constraints": [
-            (limb_bone, ik),
-            (end_bone, turn),
-        ]}
-        print(f"RIG {limb} pole_angle={best}")
-    return rig
+def source_frame(seconds):
+    for (start, start_frame, _), (end, end_frame, shape) in zip(SLASH_TIMELINE, SLASH_TIMELINE[1:]):
+        if seconds <= end:
+            t = (seconds - start) / (end - start)
+            return start_frame + (end_frame - start_frame) * SHAPES[shape](t)
+    return SLASH_TIMELINE[-1][1]
 
 
-def set_pole_angle(constraint, degrees):
-    constraint.pole_angle = math.radians(degrees)
+def curve(points, seconds):
+    if seconds <= points[0][0]:
+        return points[0][1]
+    for (start, start_value), (end, end_value) in zip(points, points[1:]):
+        if seconds <= end:
+            t = smoothstep((seconds - start) / (end - start))
+            return start_value + (end_value - start_value) * t
+    return points[-1][1]
 
 
-def build_tired_attack(armature, idle_action):
+def elevation_axis(armature, upper, lower):
+    direction = world_matrix(armature, lower).to_translation() - world_matrix(armature, upper).to_translation()
+    return direction.cross(WORLD_UP)
+
+
+def tremble(seconds):
+    start, end = TREMBLE_SECONDS
+    if not start <= seconds <= end:
+        return 0.0
+    fade = math.sin(math.pi * (seconds - start) / (end - start))
+    return TREMBLE_DEGREES * fade * math.sin(2.0 * math.pi * TREMBLE_HERTZ * seconds)
+
+
+def shorten_lunge(armature, start):
+    hips = world_matrix(armature, HIPS)
+    travel = hips.to_translation() - start
+    shortened = Vector((start.x + travel.x * LUNGE_SCALE, start.y + travel.y * LUNGE_SCALE, hips.to_translation().z))
+    set_world_matrix(armature, HIPS, Matrix.Translation(shortened - hips.to_translation()) @ hips)
+
+
+def tired_pose(armature, seconds):
+    rotate_about(armature, SPINE, WORLD_SIDE, curve(HUNCH_DEGREES, seconds))
+    raise_degrees = RAISE_DEGREES * curve(RAISE_WEIGHT, seconds) + tremble(seconds)
+    raise_axis = elevation_axis(armature, RIGHT_ARM, RIGHT_FOREARM)
+    rotate_about(armature, RIGHT_ARM, raise_axis, raise_degrees)
+    rotate_about(armature, RIGHT_HAND, raise_axis, -WRIST_COUNTER * raise_degrees)
+    shield_degrees = SHIELD_RAISE_DEGREES * curve(SHIELD_RAISE_WEIGHT, seconds)
+    rotate_about(armature, LEFT_ARM, elevation_axis(armature, LEFT_ARM, LEFT_FOREARM), shield_degrees)
+
+
+def build_tired_slash(armature, slash_action):
+    scene = bpy.context.scene
+    fps = scene.render.fps
+    last_frame = round(CLIP_SECONDS * fps)
     names = [bone.name for bone in armature.pose.bones]
-    guard = sample_bases(armature, idle_action, middle_frame(idle_action), names)
-    for name in names:
-        armature.pose.bones[name].matrix_basis = guard[name]
-    bpy.context.view_layer.update()
-    rest = {name: world_matrix(armature, name) for name in names}
-    drop = rest["mixamorig:RightHand"].to_translation() + Vector((0.0, 0.0, -0.08))
-    resolved = [
-        {**key, "right": tuple(drop) if key["right"] == "drop" else key["right"]}
-        for key in TIRED_ATTACK_KEYS
-    ]
-    rest_right = tuple(rest["mixamorig:RightHand"].to_translation())
-    resolved = [
-        {**key, "right": rest_right if key["right"] is None else key["right"]}
-        for key in resolved
-    ]
-    scale = scene_frames()
-    resolved = [
-        {
-            **key,
-            "frame": round(key["frame"] * scale),
-            "strike": key["frame"] == STRIKE_FRAME,
-            "reach": REACH_KEYS.get(key["frame"]),
-        }
-        for key in resolved
-    ]
-    last_frame = resolved[-1]["frame"]
-    tremble = range(round(TREMBLE_FRAMES[0] * scale), round(TREMBLE_FRAMES[1] * scale))
-    arm_length = sum(
-        armature.pose.bones[name].length * armature.matrix_world.to_scale().x
-        for name in ("mixamorig:RightArm", "mixamorig:RightForeArm")
-    )
-    rig = add_limb_rig(armature, guard)
-    random.seed(7)
-    source = bpy.data.actions.new("tired_attack_source")
-    armature.animation_data.action = source
+    armature.animation_data.action = slash_action
+    scene.frame_set(int(SLASH_TIMELINE[0][1]))
+    lunge_start = world_matrix(armature, HIPS).to_translation()
+    poses = []
     for frame in range(last_frame + 1):
-        pose = pose_at(frame, resolved)
+        seconds = frame / fps
+        source = source_frame(seconds)
+        for bone in armature.pose.bones:
+            bone.matrix_basis = Matrix()
+        scene.frame_set(int(source), subframe=source - int(source))
+        shorten_lunge(armature, lunge_start)
+        tired_pose(armature, seconds)
+        poses.append({name: armature.pose.bones[name].matrix_basis.copy() for name in names})
+    attack = bpy.data.actions.new("attack")
+    armature.animation_data.action = attack
+    previous = {}
+    for frame, pose in enumerate(poses):
         for name in names:
-            armature.pose.bones[name].matrix_basis = guard[name]
-        bpy.context.view_layer.update()
-        hips = world_matrix(armature, HIPS)
-        hips = Matrix.Translation(Vector(pose["hips"])) @ pitched(
-            hips, hips.to_translation(), pose["hips_pitch"]
-        )
-        set_world_matrix(armature, HIPS, hips)
-        for name, degrees in [(bone, pose["spine"]) for bone in SPINE_BONES] + [
-            (bone, pose["head"] * 0.5) for bone in HEAD_BONES
-        ]:
-            current = world_matrix(armature, name)
-            set_world_matrix(armature, name, pitched(current, current.to_translation(), degrees))
-        for name in [HIPS, *SPINE_BONES, *HEAD_BONES]:
-            key_bone(armature.pose.bones[name], frame)
-        chest_motion = world_matrix(armature, CHEST) @ rest[CHEST].inverted()
-        for limb in ARM_LIMBS:
-            pole = rig[limb]["pole"]
-            pole.location = chest_motion @ rig[limb]["pole_rest"]
-            pole.keyframe_insert("location", frame=frame)
-        right = reached_hand(armature, Vector(pose["right"]), pose["reach"], arm_length)
-        if frame in tremble:
-            right += Vector([random.uniform(-TREMBLE_SIZE, TREMBLE_SIZE) for _ in range(3)])
-        place_target(rig["right_hand"], right, pose["blade"], frame)
-        left = chest_motion @ rig["left_hand"]["rest"].to_translation() + Vector(pose["left"])
-        place_target(rig["left_hand"], left, pose["shield"], frame)
-        step_forward, step_lift = pose["step"]
-        place_target(rig["right_foot"], rig["right_foot"]["rest"].to_translation(), 0.0, frame)
-        left_foot = rig["left_foot"]["rest"].to_translation() + Vector((0.0, step_forward, step_lift))
-        place_target(rig["left_foot"], left_foot, 0.0, frame)
-    baked = bake(armature, last_frame)
-    for limb in rig.values():
-        for bone, constraint in limb["constraints"]:
-            if constraint.name in bone.constraints:
-                bone.constraints.remove(constraint)
-        bpy.data.objects.remove(limb["target"], do_unlink=True)
-        bpy.data.objects.remove(limb["pole"], do_unlink=True)
-    bpy.data.actions.remove(source)
+            bone = armature.pose.bones[name]
+            bone.matrix_basis = pose[name]
+            if bone.rotation_mode == "QUATERNION" and name in previous:
+                bone.rotation_quaternion.make_compatible(previous[name])
+            previous[name] = Quaternion(bone.rotation_quaternion)
+            key_bone(bone, frame)
     armature.animation_data.action = None
-    print(f"TIRED ATTACK frames=0-{last_frame} strike={round(STRIKE_FRAME * scale)}")
-    return baked
+    print(f"TIRED SLASH frames=0-{last_frame} cut={round(CUT_SECONDS * fps)}")
+    return attack
 
 
-def reach_point(armature, down_degrees, arm_length):
-    shoulder = world_matrix(armature, "mixamorig:RightArm").to_translation()
-    angle = math.radians(down_degrees)
-    direction = Vector((0.15, -math.cos(angle), -math.sin(angle))).normalized()
-    return shoulder + direction * arm_length * ARM_REACH
-
-
-def reached_hand(armature, planned, reach, arm_length):
-    start, end, t = reach
-    if start is None and end is None:
-        return planned
-    if start is not None and end is not None:
-        return reach_point(armature, start + (end - start) * t, arm_length)
-    start_point = planned if start is None else reach_point(armature, start, arm_length)
-    end_point = planned if end is None else reach_point(armature, end, arm_length)
-    return start_point.lerp(end_point, t)
-
-
-def place_target(limb, location, pitch_degrees, frame):
-    rest = limb["rest"]
-    rotation = Matrix.Rotation(math.radians(pitch_degrees), 4, "X") @ rest.to_3x3().to_4x4()
-    limb["target"].matrix_world = Matrix.Translation(location) @ rotation
-    limb["target"].keyframe_insert("location", frame=frame)
-    limb["target"].keyframe_insert("rotation_quaternion", frame=frame)
-
-
-def bake(armature, last_frame):
-    bpy.context.view_layer.objects.active = armature
-    armature.select_set(True)
-    bpy.ops.object.mode_set(mode="POSE")
-    bpy.ops.nla.bake(
-        frame_start=0,
-        frame_end=last_frame,
-        only_selected=False,
-        visual_keying=True,
-        clear_constraints=False,
-        use_current_action=False,
-        bake_types={"POSE"},
-    )
-    bpy.ops.object.mode_set(mode="OBJECT")
-    return armature.animation_data.action
+def hold_weapons_like_the_guard(armature, action, idle_action):
+    armature.animation_data.action = idle_action
+    bpy.context.scene.frame_set(middle_frame(idle_action))
+    hips = world_matrix(armature, HIPS).to_quaternion()
+    guard_grip = {
+        name: hips.inverted() @ world_matrix(armature, name).to_quaternion() for name in HAND_BONES
+    }
+    armature.animation_data.action = action
+    first, last = (int(frame) for frame in action.frame_range)
+    for frame in range(first, last + 1):
+        bpy.context.scene.frame_set(frame)
+        hips = world_matrix(armature, HIPS).to_quaternion()
+        for name in HAND_BONES:
+            wrist = world_matrix(armature, name).to_translation()
+            grip = (hips @ guard_grip[name]).to_matrix().to_4x4()
+            set_world_matrix(armature, name, Matrix.Translation(wrist) @ grip)
+            key_bone(armature.pose.bones[name], frame)
+    armature.animation_data.action = None
+    print(f"HANDS hold the guard grip in {action.name} for frames {first}-{last}")
