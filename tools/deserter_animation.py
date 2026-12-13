@@ -235,3 +235,68 @@ def hold_weapons_like_the_guard(armature, action, idle_action):
             key_bone(armature.pose.bones[name], frame)
     armature.animation_data.action = None
     print(f"HANDS hold the guard grip in {action.name} for frames {first}-{last}")
+
+
+HANGING_BLADE = Vector((0.0, -0.45, -1.0)).normalized()
+
+
+def let_the_sword_hang(armature, action, idle_action):
+    armature.animation_data.action = idle_action
+    bpy.context.scene.frame_set(middle_frame(idle_action))
+    idle_hand = world_matrix(armature, RIGHT_HAND).to_3x3().normalized()
+    blade_local = max(
+        (sign * axis for axis in (Vector((1.0, 0.0, 0.0)), Vector((0.0, 1.0, 0.0)), Vector((0.0, 0.0, 1.0)))
+         for sign in (1.0, -1.0)),
+        key=lambda axis: (idle_hand @ axis).dot(WORLD_UP),
+    )
+    armature.animation_data.action = action
+    first, last = (int(frame) for frame in action.frame_range)
+    for frame in range(first, last + 1):
+        bpy.context.scene.frame_set(frame)
+        hand = world_matrix(armature, RIGHT_HAND)
+        blade = (hand.to_3x3().normalized() @ blade_local).normalized()
+        turn = blade.rotation_difference(HANGING_BLADE).to_matrix().to_4x4()
+        wrist = hand.to_translation()
+        set_world_matrix(armature, RIGHT_HAND, Matrix.Translation(wrist) @ turn @ Matrix.Translation(-wrist) @ hand)
+        key_bone(armature.pose.bones[RIGHT_HAND], frame)
+    armature.animation_data.action = None
+    print(f"SWORD hangs in {action.name} for frames {first}-{last}")
+
+
+def keep_hips_in_place(armature, action):
+    armature.animation_data.action = action
+    first, last = (int(frame) for frame in action.frame_range)
+    bpy.context.scene.frame_set(first)
+    anchor = world_matrix(armature, HIPS).to_translation()
+    for frame in range(first, last + 1):
+        bpy.context.scene.frame_set(frame)
+        hips = world_matrix(armature, HIPS)
+        position = hips.to_translation()
+        planted = Vector((anchor.x, anchor.y, position.z))
+        set_world_matrix(armature, HIPS, Matrix.Translation(planted - position) @ hips)
+        key_bone(armature.pose.bones[HIPS], frame)
+    armature.animation_data.action = None
+    print(f"HIPS stay in place in {action.name} for frames {first}-{last}")
+
+
+def cut_action(armature, action, first, last, name):
+    names = [bone.name for bone in armature.pose.bones]
+    armature.animation_data.action = action
+    poses = []
+    for frame in range(first, last + 1):
+        bpy.context.scene.frame_set(frame)
+        poses.append({bone: armature.pose.bones[bone].matrix_basis.copy() for bone in names})
+    cut = bpy.data.actions.new(name)
+    armature.animation_data.action = cut
+    previous = {}
+    for frame, pose in enumerate(poses, start=1):
+        for bone_name in names:
+            bone = armature.pose.bones[bone_name]
+            bone.matrix_basis = pose[bone_name]
+            if bone.rotation_mode == "QUATERNION" and bone_name in previous:
+                bone.rotation_quaternion.make_compatible(previous[bone_name])
+            previous[bone_name] = Quaternion(bone.rotation_quaternion)
+            key_bone(bone, frame)
+    armature.animation_data.action = None
+    print(f"CUT {name} from {action.name} frames {first}-{last}")
+    return cut

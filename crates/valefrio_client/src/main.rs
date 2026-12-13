@@ -6,6 +6,8 @@ mod combat_feedback;
 mod containers;
 mod creature_sounds;
 mod creatures;
+mod deserter_sounds;
+mod dropped_weapons;
 mod dungeon_art;
 mod equipment_icons;
 mod follow_camera;
@@ -31,6 +33,8 @@ use combat_feedback::CombatFeedbackPlugin;
 use containers::ContainersPlugin;
 use creature_sounds::CreatureSoundsPlugin;
 use creatures::CreaturesPlugin;
+use deserter_sounds::DeserterSoundsPlugin;
+use dropped_weapons::DroppedWeaponsPlugin;
 use dungeon_art::DungeonArtPlugin;
 use follow_camera::FollowCameraPlugin;
 use ground_items::GroundItemsPlugin;
@@ -61,13 +65,14 @@ fn main() -> AppExit {
             HeroPlugin,
             HeroSoundsPlugin,
             ContainersPlugin,
-            CreaturesPlugin,
+            (CreaturesPlugin, DroppedWeaponsPlugin),
             CreatureSoundsPlugin,
             (
                 GroundItemsPlugin,
                 StaminaBarPlugin,
                 AmbiencePlugin,
                 CombatFeedbackPlugin,
+                DeserterSoundsPlugin,
             ),
             FollowCameraPlugin,
             OcclusionFadePlugin,

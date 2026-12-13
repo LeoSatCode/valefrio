@@ -5,7 +5,13 @@ import bpy
 from mathutils import Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from deserter_animation import build_tired_slash, hold_weapons_like_the_guard, move_from_the_guard_arms
+from deserter_animation import (
+    build_tired_slash,
+    hold_weapons_like_the_guard,
+    keep_hips_in_place,
+    let_the_sword_hang,
+    move_from_the_guard_arms,
+)
 from measure_arm_spread import check_arm_spread
 from held_weapons import (
     SHIELD_MATERIAL,
@@ -30,15 +36,24 @@ CLIPS = [
     ("block", "block.fbx"),
     ("impact", "impact.fbx"),
     ("death", "death.fbx"),
+    ("winded", "winded.fbx"),
+    ("scream", "scream.fbx"),
+    ("lunge", "lunge.fbx"),
+    ("bite", "bite.fbx"),
 ]
 
-CLIPS_IN_GAME = ("idle", "walk", "attack", "impact", "death")
+CLIPS_IN_GAME = ("idle", "walk", "attack", "impact", "death", "winded", "scream", "lunge", "bite")
 DEATH_ARMS_RELEASE_FRAMES = 24
+DESPERATE_CLIPS = ("scream", "lunge", "bite")
 
 PREVIEW_FRACTIONS = {
     "attack": (0.0, 0.17, 0.3, 0.36, 0.41, 0.43, 0.5, 0.7, 0.9),
     "impact": (0.0, 0.2, 0.5, 1.0),
     "death": (0.0, 0.15, 0.35, 1.0),
+    "winded": (0.0, 0.25, 0.5, 0.75),
+    "scream": (0.0, 0.15, 0.45, 0.7),
+    "lunge": (0.0, 0.23, 0.38, 0.5, 0.65, 0.85),
+    "bite": (0.0, 0.22, 0.4, 0.6),
 }
 
 
@@ -157,6 +172,10 @@ def main():
     hold_weapons_like_the_guard(armature, actions["walk"], actions[BASE_CLIP])
     move_from_the_guard_arms(armature, actions["impact"], actions[BASE_CLIP])
     move_from_the_guard_arms(armature, actions["death"], actions[BASE_CLIP], DEATH_ARMS_RELEASE_FRAMES)
+    for clip_name in DESPERATE_CLIPS:
+        move_from_the_guard_arms(armature, actions[clip_name], actions["winded"])
+    let_the_sword_hang(armature, actions["winded"], actions[BASE_CLIP])
+    keep_hips_in_place(armature, actions["lunge"])
     slash = load_clip_action(SLASH_CLIP)
     move_from_the_guard_arms(armature, slash, actions[BASE_CLIP])
     actions["attack"] = build_tired_slash(armature, slash)

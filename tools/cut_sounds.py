@@ -29,6 +29,12 @@ STONE_CRUMBLE = "521956__kastenfrosch__stone-crumble-2.ogg"
 STONES_FALLING = "567251__iwanplays__stones-falling.wav"
 MAPLE_FIRE = "519520__nivatius__maple-fire.mp3"
 PANTING = "395563__soundsforhim__panting.mp3"
+DEMON_SCREAM = "435651__wakerone__zombie-demon-scream.mp3"
+LUNGE_GRUNTS = "517848__mf-gloom__grunt-lunge.mp3"
+MONSTER_BITE = "467701__lucasduff__monster-bite.mp3"
+FLESH_BITES = "155973__mrpokephile__zombie-flesh-bites.mp3"
+BLADE_DROPS = "434332__draftcraft__metal-blade-drop.mp3"
+PLANKS_CLATTERING = "478238__fission9__planks-clattering.mp3"
 LURKER_REVEAL_CAPTURE = "../screen_recordings/lurker_reveal_capture.wav"
 
 SOURCE_FILTERS = {
@@ -109,6 +115,14 @@ SOUNDS = {
         [layer(STONES_FALLING, 0.32, 3.8, pitch=0.8)],
     ],
     "hero/panting": [[layer(PANTING, 0.15, 5.0)]],
+    "creatures/deserter_panting": [[layer(PANTING, 5.85, 2.4, pitch=0.8)]],
+    "creatures/deserter_scream": [[layer(DEMON_SCREAM, 0.07, 2.1, pitch=0.9)]],
+    "creatures/deserter_lunge": [[layer(LUNGE_GRUNTS, 3.98, 0.5, pitch=0.85)]],
+    "creatures/deserter_bite_growl": [[layer(MONSTER_BITE, 0.38, 1.4, pitch=0.9)]],
+    "creatures/deserter_bite": [[layer(FLESH_BITES, 9.27, 0.7, pitch=0.9)]],
+    "weapons/deserter_weapons_drop": [
+        [layer(BLADE_DROPS, 2.78, 1.2), layer(PLANKS_CLATTERING, 1.55, 1.0, pitch=0.85, gain=0.6, delay=0.07)],
+    ],
 }
 
 

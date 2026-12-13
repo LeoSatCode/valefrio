@@ -1,9 +1,8 @@
-use bevy::audio::SpatialScale;
 use bevy::prelude::*;
 use valefrio_sim::{PLAYER_MAX_HEALTH, SimulationEvent};
 
 use crate::audio_mixer::{AudioMixer, SoundCategory};
-use crate::simulation_bridge::{SimulationOutput, SimulationSet, SimulationWorld};
+use crate::simulation_bridge::{SimulationOutput, SimulationSet};
 use crate::ui_theme::{TEXT_PRIMARY, UI_FONT_PATH, ui_text_font};
 
 const BAR_WIDTH: f32 = 220.0;
@@ -21,11 +20,6 @@ const WOUND_FADE_PER_SECOND: f32 = 1.6;
 const DEATH_FADE_PER_SECOND: f32 = 0.9;
 const DEATH_TEXT_SIZE: f32 = 42.0;
 const DEATH_MESSAGE: &str = "Tombaste";
-const STRIKE_SOUND: &str = "audio/weapons/great_sword_swing.ogg";
-const STRIKE_VOLUME: f32 = 0.55;
-const STRIKE_PLAYBACK_SPEED: f32 = 0.78;
-const STRIKE_HEARING_SCALE: f32 = 0.25;
-const STRIKE_SOUND_HEIGHT: f32 = 1.2;
 const SHIELD_BLOCK_SOUND: &str = "audio/weapons/shield_block.ogg";
 const SHIELD_BLOCK_VOLUME: f32 = 0.9;
 const GUARD_BREAK_SOUND: &str = "audio/weapons/shield_guard_break.ogg";
@@ -65,10 +59,7 @@ impl Default for HealthGauge {
 }
 
 #[derive(Resource)]
-struct StrikeSound(Handle<AudioSource>);
-
-#[derive(Resource)]
-struct ShieldSounds {
+struct CombatSounds {
     block: Handle<AudioSource>,
     guard_break: Handle<AudioSource>,
 }
@@ -89,8 +80,7 @@ struct DeathVeil;
 struct DeathText;
 
 fn spawn_combat_overlay(mut commands: Commands, asset_server: Res<AssetServer>) {
-    commands.insert_resource(StrikeSound(asset_server.load(STRIKE_SOUND)));
-    commands.insert_resource(ShieldSounds {
+    commands.insert_resource(CombatSounds {
         block: asset_server.load(SHIELD_BLOCK_SOUND),
         guard_break: asset_server.load(GUARD_BREAK_SOUND),
     });
@@ -174,10 +164,8 @@ fn read_combat_events(
     mut commands: Commands,
     mut outputs: MessageReader<SimulationOutput>,
     mut gauge: ResMut<HealthGauge>,
-    simulation: Res<SimulationWorld>,
     mixer: Res<AudioMixer>,
-    strike: Res<StrikeSound>,
-    shield: Res<ShieldSounds>,
+    sounds: Res<CombatSounds>,
 ) {
     let mut blocked = false;
     for SimulationOutput(event) in outputs.read() {
@@ -187,7 +175,7 @@ fn read_combat_events(
                 commands.spawn((
                     Name::new("ShieldBlock"),
                     mixer.mixed_sound(
-                        shield.block.clone(),
+                        sounds.block.clone(),
                         SoundCategory::Effects,
                         SHIELD_BLOCK_VOLUME,
                         PlaybackSettings::DESPAWN,
@@ -198,7 +186,7 @@ fn read_combat_events(
                 commands.spawn((
                     Name::new("GuardBreak"),
                     mixer.mixed_sound(
-                        shield.guard_break.clone(),
+                        sounds.guard_break.clone(),
                         SoundCategory::Effects,
                         GUARD_BREAK_VOLUME,
                         PlaybackSettings::DESPAWN,
@@ -219,30 +207,6 @@ fn read_combat_events(
                 gauge.health = 1.0;
                 gauge.shown_loss = 1.0;
                 gauge.wound = 0.0;
-            }
-            SimulationEvent::CreatureStruck { creature_id, .. } => {
-                let Some(creature) = simulation.0.creature(creature_id) else {
-                    continue;
-                };
-                let point = Vec3::new(
-                    creature.position.x,
-                    STRIKE_SOUND_HEIGHT,
-                    creature.position.z,
-                );
-                let settings = PlaybackSettings::DESPAWN
-                    .with_spatial(true)
-                    .with_spatial_scale(SpatialScale::new(STRIKE_HEARING_SCALE))
-                    .with_speed(STRIKE_PLAYBACK_SPEED);
-                commands.spawn((
-                    Name::new("DeserterStrike"),
-                    mixer.mixed_sound(
-                        strike.0.clone(),
-                        SoundCategory::Effects,
-                        STRIKE_VOLUME,
-                        settings,
-                    ),
-                    Transform::from_translation(point),
-                ));
             }
             _ => {}
         }

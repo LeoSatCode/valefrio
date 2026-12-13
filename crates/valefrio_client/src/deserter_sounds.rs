@@ -1,0 +1,236 @@
+use bevy::audio::SpatialScale;
+use bevy::prelude::*;
+use valefrio_sim::{CreatureAction, CreatureId, SimulationEvent};
+
+use crate::audio_mixer::{AudioMixer, SoundCategory};
+use crate::dropped_weapons::DroppedWeapon;
+use crate::simulation_bridge::{SimulationOutput, SimulationSet, SimulationWorld};
+
+const HEARING_SCALE: f32 = 0.25;
+const HEAD_HEIGHT: f32 = 1.5;
+const STRIKE_HEIGHT: f32 = 1.2;
+const FLOOR_HEIGHT: f32 = 0.1;
+const STRIKE_SOUND: &str = "audio/weapons/great_sword_swing.ogg";
+const STRIKE_VOLUME: f32 = 0.55;
+const STRIKE_PLAYBACK_SPEED: f32 = 0.78;
+const PANTING_SOUND: &str = "audio/creatures/deserter_panting_0.ogg";
+const PANTING_VOLUME: f32 = 0.75;
+const SCREAM_SOUND: &str = "audio/creatures/deserter_scream_0.ogg";
+const SCREAM_VOLUME: f32 = 0.7;
+const WEAPONS_DROP_SOUND: &str = "audio/weapons/deserter_weapons_drop_0.ogg";
+const WEAPONS_DROP_VOLUME: f32 = 0.55;
+const LUNGE_SOUND: &str = "audio/creatures/deserter_lunge_0.ogg";
+const LUNGE_VOLUME: f32 = 0.33;
+const BITE_GROWL_SOUND: &str = "audio/creatures/deserter_bite_growl_0.ogg";
+const BITE_GROWL_VOLUME: f32 = 0.5;
+const BITE_SOUND: &str = "audio/creatures/deserter_bite_0.ogg";
+const BITE_VOLUME: f32 = 1.0;
+
+pub struct DeserterSoundsPlugin;
+
+impl Plugin for DeserterSoundsPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_systems(Startup, load_deserter_sounds)
+            .add_systems(FixedUpdate, play_deserter_sounds.after(SimulationSet::Step))
+            .add_systems(Update, play_weapons_drop);
+    }
+}
+
+#[derive(Resource)]
+struct DeserterSounds {
+    strike: Handle<AudioSource>,
+    panting: Handle<AudioSource>,
+    scream: Handle<AudioSource>,
+    weapons_drop: Handle<AudioSource>,
+    lunge: Handle<AudioSource>,
+    bite_growl: Handle<AudioSource>,
+    bite: Handle<AudioSource>,
+}
+
+#[derive(Component)]
+struct DeserterVoice(CreatureId);
+
+struct DeserterSound {
+    name: &'static str,
+    source: Handle<AudioSource>,
+    volume: f32,
+    height: f32,
+    speed: f32,
+    voice: bool,
+}
+
+impl DeserterSound {
+    fn new(name: &'static str, source: &Handle<AudioSource>, volume: f32, height: f32) -> Self {
+        Self {
+            name,
+            source: source.clone(),
+            volume,
+            height,
+            speed: 1.0,
+            voice: false,
+        }
+    }
+
+    fn with_speed(self, speed: f32) -> Self {
+        Self { speed, ..self }
+    }
+
+    fn voiced(self) -> Self {
+        Self {
+            voice: true,
+            ..self
+        }
+    }
+}
+
+fn load_deserter_sounds(mut commands: Commands, asset_server: Res<AssetServer>) {
+    commands.insert_resource(DeserterSounds {
+        strike: asset_server.load(STRIKE_SOUND),
+        panting: asset_server.load(PANTING_SOUND),
+        scream: asset_server.load(SCREAM_SOUND),
+        weapons_drop: asset_server.load(WEAPONS_DROP_SOUND),
+        lunge: asset_server.load(LUNGE_SOUND),
+        bite_growl: asset_server.load(BITE_GROWL_SOUND),
+        bite: asset_server.load(BITE_SOUND),
+    });
+}
+
+fn play_deserter_sounds(
+    mut commands: Commands,
+    mut outputs: MessageReader<SimulationOutput>,
+    simulation: Res<SimulationWorld>,
+    mixer: Res<AudioMixer>,
+    sounds: Res<DeserterSounds>,
+    voices: Query<(Entity, &DeserterVoice)>,
+) {
+    for SimulationOutput(event) in outputs.read() {
+        let (creature_id, sound) = match *event {
+            SimulationEvent::CreatureStruck { creature_id, .. } => (
+                creature_id,
+                DeserterSound::new(
+                    "DeserterStrike",
+                    &sounds.strike,
+                    STRIKE_VOLUME,
+                    STRIKE_HEIGHT,
+                )
+                .with_speed(STRIKE_PLAYBACK_SPEED),
+            ),
+            SimulationEvent::PlayerBitten { creature_id } => (
+                creature_id,
+                DeserterSound::new("DeserterBite", &sounds.bite, BITE_VOLUME, HEAD_HEIGHT),
+            ),
+            SimulationEvent::CreatureActionChanged {
+                creature_id,
+                action,
+            } => {
+                let sound = match action {
+                    CreatureAction::Winded => DeserterSound::new(
+                        "DeserterPanting",
+                        &sounds.panting,
+                        PANTING_VOLUME,
+                        HEAD_HEIGHT,
+                    )
+                    .voiced(),
+                    CreatureAction::Disarm => DeserterSound::new(
+                        "DeserterScream",
+                        &sounds.scream,
+                        SCREAM_VOLUME,
+                        HEAD_HEIGHT,
+                    )
+                    .voiced(),
+                    CreatureAction::Lunge => DeserterSound::new(
+                        "DeserterLunge",
+                        &sounds.lunge,
+                        LUNGE_VOLUME,
+                        HEAD_HEIGHT,
+                    ),
+                    CreatureAction::Grab => DeserterSound::new(
+                        "DeserterBiteGrowl",
+                        &sounds.bite_growl,
+                        BITE_GROWL_VOLUME,
+                        HEAD_HEIGHT,
+                    )
+                    .voiced(),
+                    CreatureAction::Flinch => {
+                        silence_voices(&mut commands, &voices, creature_id);
+                        continue;
+                    }
+                    _ => continue,
+                };
+                (creature_id, sound)
+            }
+            SimulationEvent::CreatureDied { creature_id } => {
+                silence_voices(&mut commands, &voices, creature_id);
+                continue;
+            }
+            _ => continue,
+        };
+        let Some(creature) = simulation.0.creature(creature_id) else {
+            continue;
+        };
+        let point = Vec3::new(creature.position.x, sound.height, creature.position.z);
+        let entity = spawn_spatial_sound(&mut commands, &mixer, &sound, point);
+        if sound.voice {
+            commands.entity(entity).insert(DeserterVoice(creature_id));
+        }
+    }
+}
+
+fn play_weapons_drop(
+    mut commands: Commands,
+    mixer: Res<AudioMixer>,
+    sounds: Res<DeserterSounds>,
+    dropped: Query<(&DroppedWeapon, &Transform), Added<DroppedWeapon>>,
+) {
+    let mut sounded: Vec<CreatureId> = Vec::new();
+    for (weapon, transform) in &dropped {
+        if sounded.contains(&weapon.0) {
+            continue;
+        }
+        sounded.push(weapon.0);
+        let sound = DeserterSound::new(
+            "DeserterWeaponsDrop",
+            &sounds.weapons_drop,
+            WEAPONS_DROP_VOLUME,
+            FLOOR_HEIGHT,
+        );
+        let point = transform.translation.with_y(FLOOR_HEIGHT);
+        spawn_spatial_sound(&mut commands, &mixer, &sound, point);
+    }
+}
+
+fn spawn_spatial_sound(
+    commands: &mut Commands,
+    mixer: &AudioMixer,
+    sound: &DeserterSound,
+    point: Vec3,
+) -> Entity {
+    let settings = PlaybackSettings::DESPAWN
+        .with_spatial(true)
+        .with_spatial_scale(SpatialScale::new(HEARING_SCALE))
+        .with_speed(sound.speed);
+    commands
+        .spawn((
+            Name::new(sound.name),
+            mixer.mixed_sound(
+                sound.source.clone(),
+                SoundCategory::Effects,
+                sound.volume,
+                settings,
+            ),
+            Transform::from_translation(point),
+        ))
+        .id()
+}
+
+fn silence_voices(
+    commands: &mut Commands,
+    voices: &Query<(Entity, &DeserterVoice)>,
+    creature_id: CreatureId,
+) {
+    for (entity, voice) in voices {
+        if voice.0 == creature_id {
+            commands.entity(entity).despawn();
+        }
+    }
+}

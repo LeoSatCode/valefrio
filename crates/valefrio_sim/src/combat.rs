@@ -36,6 +36,18 @@ pub const DESERTER_RECOVERY_TICKS: u32 = 80;
 pub const DESERTER_WINDED_TICKS: u32 = 150;
 pub const DESERTER_FLINCH_TICKS: u32 = 45;
 pub const DESERTER_STRIKES_PER_BREATH: u32 = 2;
+pub const DESERTER_DESPERATE_HEALTH: u32 = 30;
+pub const DESERTER_DISARM_TICKS: u32 = 90;
+pub const DESERTER_DESPERATE_SPEED: f32 = 1.3;
+pub const DESERTER_LUNGE_RANGE: f32 = 2.2;
+pub const DESERTER_CROUCH_TICKS: u32 = 36;
+pub const DESERTER_LUNGE_AIM_LOCK_TICKS: u32 = 10;
+pub const DESERTER_LUNGE_SPEED: f32 = 6.0;
+pub const DESERTER_LUNGE_TICKS: u32 = 25;
+pub const DESERTER_GRAB_REACH: f32 = 0.9;
+pub const DESERTER_GRAB_TICKS: u32 = 72;
+pub const DESERTER_BITE_DAMAGE: u32 = 20;
+pub const DESERTER_STUMBLE_TICKS: u32 = 60;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CreatureAction {
@@ -45,6 +57,11 @@ pub enum CreatureAction {
     Recover,
     Winded,
     Flinch,
+    Disarm,
+    Crouch,
+    Lunge,
+    Grab,
+    Stumble,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -54,6 +71,7 @@ pub struct Fighter {
     pub action: CreatureAction,
     pub ticks_left: u32,
     pub breath: u32,
+    pub desperate: bool,
     pub home: GroundVector,
     pub home_facing: GroundVector,
 }
@@ -70,6 +88,7 @@ impl Fighter {
             action: CreatureAction::Idle,
             ticks_left: 0,
             breath: DESERTER_STRIKES_PER_BREATH,
+            desperate: false,
             home,
             home_facing,
         }
@@ -78,8 +97,16 @@ impl Fighter {
     pub fn is_aiming(&self) -> bool {
         match self.action {
             CreatureAction::WindUp => self.ticks_left > DESERTER_AIM_LOCK_TICKS,
-            CreatureAction::Approach | CreatureAction::Recover | CreatureAction::Winded => true,
-            CreatureAction::Idle | CreatureAction::Flinch => false,
+            CreatureAction::Crouch => self.ticks_left > DESERTER_LUNGE_AIM_LOCK_TICKS,
+            CreatureAction::Approach
+            | CreatureAction::Recover
+            | CreatureAction::Winded
+            | CreatureAction::Grab => true,
+            CreatureAction::Idle
+            | CreatureAction::Flinch
+            | CreatureAction::Disarm
+            | CreatureAction::Lunge
+            | CreatureAction::Stumble => false,
         }
     }
 

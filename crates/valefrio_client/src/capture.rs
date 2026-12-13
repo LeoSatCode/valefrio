@@ -34,7 +34,7 @@ enum Step {
     WaitForPlayerDeath,
     WaitForRespawn,
     StrikeDeserter,
-    WaitForDeserterDeath,
+    KillDeserter,
     Guard(u32),
     GuardUntilBlocked,
     GuardUntilBroken,
@@ -105,6 +105,9 @@ const SCRIPT: &[Step] = &[
     Step::WaitForDeserter(CreatureAction::Recover),
     Step::Wait(4),
     Step::Shot("wounded.png"),
+    Step::WaitForDeserter(CreatureAction::Winded),
+    Step::Wait(60),
+    Step::Shot("deserter_winded.png"),
     Step::WaitForPlayerDeath,
     Step::Wait(100),
     Step::Shot("fallen.png"),
@@ -128,8 +131,24 @@ const SCRIPT: &[Step] = &[
     Step::Shot("deserter_flinch.png"),
     Step::StrikeDeserter,
     Step::StrikeDeserter,
-    Step::StrikeDeserter,
-    Step::WaitForDeserterDeath,
+    Step::WaitForDeserter(CreatureAction::Disarm),
+    Step::Wait(20),
+    Step::Shot("deserter_scream.png"),
+    Step::Wait(40),
+    Step::Shot("deserter_disarm.png"),
+    Step::WaitForDeserter(CreatureAction::Crouch),
+    Step::Wait(24),
+    Step::Shot("deserter_crouch.png"),
+    Step::WaitForDeserter(CreatureAction::Lunge),
+    Step::Wait(10),
+    Step::Shot("deserter_lunge.png"),
+    Step::WaitForDeserter(CreatureAction::Grab),
+    Step::Wait(14),
+    Step::Shot("deserter_grab.png"),
+    Step::Wait(30),
+    Step::Shot("deserter_bite.png"),
+    Step::WaitForDeserter(CreatureAction::Stumble),
+    Step::KillDeserter,
     Step::Wait(90),
     Step::Shot("deserter_dead.png"),
     Step::OpenPauseMenu,
@@ -238,7 +257,7 @@ fn run_capture_script(
         Step::WaitForPlayerDeath => !simulation.0.player_is_alive(),
         Step::WaitForRespawn => simulation.0.player_is_alive(),
         Step::StrikeDeserter => script.command_sent || hall_deserter(&simulation).is_none(),
-        Step::WaitForDeserterDeath => hall_deserter(&simulation).is_none(),
+        Step::KillDeserter => hall_deserter(&simulation).is_none(),
         Step::Attack | Step::Interact | Step::CloseContainer | Step::EquipChestContents => {
             script.command_sent
         }
@@ -305,8 +324,12 @@ fn send_capture_commands(
         pending.0.push(command);
         script.command_sent = true;
     }
-    if matches!(step, Step::StrikeDeserter)
-        && !script.command_sent
+    let strikes_now = match step {
+        Step::StrikeDeserter => !script.command_sent,
+        Step::KillDeserter => simulation.0.player().grabbed_by.is_none(),
+        _ => false,
+    };
+    if strikes_now
         && simulation.0.player_is_alive()
         && simulation.0.player().attack_ticks_left == 0
         && let Some(deserter) = hall_deserter(&simulation)

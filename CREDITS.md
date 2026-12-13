@@ -14,6 +14,13 @@
   - gotas: "Water Dripping in Cave", de Sclolex (freesound.org/s/177958);
   - pedrinhas caindo: "Gravel Stone Dirt Debris Falling Small 1 13", de Sheyvan (freesound.org/s/569746), "Stone Crumble 2", de Kastenfrosch (freesound.org/s/521956), e "Stones Falling", de iwanPlays (freesound.org/s/567251), abafados como se viessem de longe;
   - tocha: "maple fire", de Nivatius (freesound.org/s/519520);
-  - ofego do herói exausto: "Panting", de SoundsForHim (freesound.org/s/395563).
+  - ofego do herói exausto e do desertor cansado: "Panting", de SoundsForHim (freesound.org/s/395563);
+  - grito do desertor ao largar as armas: "Zombie Demon Scream", de Wakerone (freesound.org/s/435651), com o tom mais grave;
+  - espada e escudo do desertor caindo na pedra: "Metal blade drop", de DraftCraft (freesound.org/s/434332), com "Planks Clattering", de Fission9 (freesound.org/s/478238), por baixo;
+  - grunhido do bote: "TELV 152 Grunt 2 Lunge", de mf_gloom (freesound.org/s/517848);
+  - rosnado do agarrão: "monster bite", de LucasDuff (freesound.org/s/467701);
+  - mordida: "Zombie Flesh Bites", de MrPokephile (freesound.org/s/155973).
+  Destes cinco, guardamos a prévia MP3 em alta qualidade do Freesound, não o arquivo original.
+  Também baixamos, sem uso por enquanto: "Monster Zombie Scream", de lolamadeus (freesound.org/s/179345), "Zombie scream", de mrsoundguy84859983975479387597 (freesound.org/s/678437), "Zombie Attack", de soykevin (freesound.org/s/213509), e "weapon drop.wav", de Empiremonkey (freesound.org/s/616504).
 - **Susto da primeira aparição da criatura** (`assets/audio/creatures/lurker_reveal_0.ogg`): trecho de uns 4 s do vídeo "Scary Sound Effects", de Nicole Worrall, no YouTube (por volta de 0:06), coletânea de efeitos livres de direitos segundo o Leonardo. A gravação de tela fica em `tools/sound_sources/screen_recordings/lurker_reveal_capture.wav`.
 - **Golpe da espada grande** (`assets/audio/weapons/great_sword_swing.ogg`): gerado pelo próprio projeto com `tools/build_sounds.py`.

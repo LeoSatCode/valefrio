@@ -8,6 +8,7 @@ from mathutils import Matrix, Vector
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from measure_arm_spread import check_arm_spread
 from shield_recoil import steady_shield_arm, upper_body_over_walking_hips
+from deserter_animation import cut_action, keep_hips_in_place, move_from_the_guard_arms
 from held_weapons import SHIELD_MATERIAL, SWORD_MATERIAL, append_weapons, attach_shield, attach_sword as attach_short_sword
 
 ASSETS = Path("assets")
@@ -36,12 +37,16 @@ SWORD_AND_SHIELD_CLIPS = [
     ("sword_block_impact", "block_impact.fbx"),
 ]
 SWORD_AND_SHIELD_BASE_CLIP = "sword_idle"
+GRABBED_SOURCE = "Being Strangled.fbx"
+GRABBED_FRAMES = (218, 266)
+SWORD_AND_SHIELD_PREVIEWS = ("grabbed",)
 HERO_MODEL_SCALE = 0.46
 HERO_SWORD_GRIP_ALONG = 0.7
 HIPS = "mixamorig:Hips"
 PREVIEW_FRACTIONS = {
     "sword_attack": (0.0, 0.25, 0.42, 0.55, 0.75),
     "sword_block_impact": (0.0, 0.2, 0.35, 0.5, 0.75, 1.0),
+    "grabbed": (0.0, 0.15, 0.4, 0.7, 1.0),
 }
 
 SWORD_GRIP_Z = 2.55
@@ -258,7 +263,7 @@ def render_previews(armature, actions, preview_dir):
     }
     for clip_name, action in actions.items():
         armature.animation_data.action = action
-        show_held_weapons(clip_name.startswith("sword_"))
+        show_held_weapons(clip_name.startswith("sword_") or clip_name in SWORD_AND_SHIELD_PREVIEWS)
         first, last = action.frame_range
         fractions = PREVIEW_FRACTIONS.get(clip_name)
         for fraction in fractions or (0.5,):
@@ -301,6 +306,11 @@ for clip_name, file_name in CLIPS:
         actions[clip_name] = load_clip_action(armature, ANIMATIONS / file_name)
 for clip_name, file_name in SWORD_AND_SHIELD_CLIPS:
     actions[clip_name] = load_clip_action(armature, SWORD_AND_SHIELD_ANIMATIONS / file_name)
+strangled = load_clip_action(armature, ANIMATIONS / GRABBED_SOURCE)
+actions["grabbed"] = cut_action(armature, strangled, *GRABBED_FRAMES, "grabbed")
+bpy.data.actions.remove(strangled)
+keep_hips_in_place(armature, actions["grabbed"])
+move_from_the_guard_arms(armature, actions["grabbed"], actions[SWORD_AND_SHIELD_BASE_CLIP])
 steady_shield_arm(armature, actions["sword_block_impact"], actions["sword_block"])
 for clip_name in ("sword_block", "sword_block_impact"):
     actions[f"{clip_name}_upper"] = upper_body_over_walking_hips(

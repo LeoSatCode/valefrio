@@ -118,6 +118,18 @@ pub enum SimulationEvent {
     CreatureDied {
         creature_id: CreatureId,
     },
+    CreatureHealed {
+        creature_id: CreatureId,
+        amount: u32,
+        health: u32,
+    },
+    PlayerGrabbed {
+        creature_id: CreatureId,
+    },
+    PlayerBitten {
+        creature_id: CreatureId,
+    },
+    PlayerReleased,
     PlayerDamaged {
         amount: u32,
         health: u32,

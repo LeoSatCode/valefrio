@@ -4,9 +4,10 @@ use bevy::gltf::Gltf;
 use bevy::prelude::*;
 use bevy::world_serialization::WorldInstanceReady;
 use valefrio_sim::{
-    Creature, CreatureAction, CreatureId, CreatureKind, DESERTER_FLINCH_TICKS,
-    DESERTER_GUARD_WALK_SPEED, DESERTER_RECOVERY_TICKS, DESERTER_WINDUP_TICKS, GroundVector,
-    SimulationEvent, TICK_SECONDS,
+    Creature, CreatureAction, CreatureId, CreatureKind, DESERTER_CROUCH_TICKS,
+    DESERTER_DESPERATE_SPEED, DESERTER_DISARM_TICKS, DESERTER_FLINCH_TICKS, DESERTER_GRAB_TICKS,
+    DESERTER_GUARD_WALK_SPEED, DESERTER_LUNGE_TICKS, DESERTER_RECOVERY_TICKS,
+    DESERTER_STUMBLE_TICKS, DESERTER_WINDUP_TICKS, GroundVector, SimulationEvent, TICK_SECONDS,
 };
 
 use crate::arena::facing_rotation;
@@ -27,13 +28,24 @@ const DESERTER_WALK_CLIP: &str = "walk";
 const DESERTER_ATTACK_CLIP: &str = "attack";
 const DESERTER_IMPACT_CLIP: &str = "impact";
 const DESERTER_DEATH_CLIP: &str = "death";
+const DESERTER_WINDED_CLIP: &str = "winded";
+const DESERTER_SCREAM_CLIP: &str = "scream";
+const DESERTER_LUNGE_CLIP: &str = "lunge";
+const DESERTER_BITE_CLIP: &str = "bite";
+const DESERTER_CLIP_FRAMES_PER_SECOND: f32 = 30.0;
+const DESERTER_SCREAM_END_FRAME: f32 = 64.0;
+const DESERTER_LUNGE_LEAP_FRAME: f32 = 22.0;
+const DESERTER_LUNGE_LAND_FRAME: f32 = 46.0;
+const DESERTER_LUNGE_RISEN_FRAME: f32 = 88.0;
+const DESERTER_BITE_START_FRAME: f32 = 28.0;
+const DESERTER_BITE_END_FRAME: f32 = 82.0;
 const DESERTER_WALK_CLIP_SPEED: f32 = 1.42;
 const DESERTER_ATTACK_CUT_SECONDS: f32 = 1.0;
 const DESERTER_ATTACK_CLIP_SECONDS: f32 = 2.333;
 const DESERTER_IMPACT_CLIP_SECONDS: f32 = 1.0;
-const DESERTER_WINDED_IDLE_SPEED: f32 = 0.6;
 const DESERTER_SCALE: f32 = 1.0;
 const DESERTER_POSE_BLEND: Duration = Duration::from_millis(150);
+const DESERTER_WINDED_BLEND: Duration = Duration::from_millis(450);
 const FOLLOW_SHARPNESS: f32 = 25.0;
 
 pub struct CreaturesPlugin;
@@ -83,6 +95,10 @@ struct DeserterAnimations {
     attack: AnimationNodeIndex,
     impact: AnimationNodeIndex,
     death: AnimationNodeIndex,
+    winded: AnimationNodeIndex,
+    scream: AnimationNodeIndex,
+    lunge: AnimationNodeIndex,
+    bite: AnimationNodeIndex,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -94,9 +110,10 @@ enum CreaturePose {
 }
 
 #[derive(Component)]
-struct CreatureModel {
-    id: CreatureId,
-    kind: CreatureKind,
+pub(crate) struct CreatureModel {
+    pub(crate) id: CreatureId,
+    pub(crate) kind: CreatureKind,
+    desperate: bool,
     rig: Option<Entity>,
     target_position: Vec3,
     target_rotation: Quat,
@@ -134,6 +151,7 @@ fn spawn_creature_model(commands: &mut Commands, asset_server: &AssetServer, cre
             CreatureModel {
                 id: creature.id,
                 kind: creature.kind,
+                desperate: false,
                 rig: None,
                 target_position: position,
                 target_rotation: rotation,
@@ -207,12 +225,20 @@ fn build_creature_animations(
         Some(deserter_attack),
         Some(deserter_impact),
         Some(deserter_death),
+        Some(deserter_winded),
+        Some(deserter_scream),
+        Some(deserter_lunge),
+        Some(deserter_bite),
     ) = (
         deserter_clip(DESERTER_IDLE_CLIP),
         deserter_clip(DESERTER_WALK_CLIP),
         deserter_clip(DESERTER_ATTACK_CLIP),
         deserter_clip(DESERTER_IMPACT_CLIP),
         deserter_clip(DESERTER_DEATH_CLIP),
+        deserter_clip(DESERTER_WINDED_CLIP),
+        deserter_clip(DESERTER_SCREAM_CLIP),
+        deserter_clip(DESERTER_LUNGE_CLIP),
+        deserter_clip(DESERTER_BITE_CLIP),
     )
     else {
         return;
@@ -229,6 +255,10 @@ fn build_creature_animations(
         deserter_attack,
         deserter_impact,
         deserter_death,
+        deserter_winded,
+        deserter_scream,
+        deserter_lunge,
+        deserter_bite,
     ]);
     commands.insert_resource(CreatureAnimations {
         lurker: LurkerAnimations {
@@ -244,6 +274,10 @@ fn build_creature_animations(
             attack: deserter_nodes[2],
             impact: deserter_nodes[3],
             death: deserter_nodes[4],
+            winded: deserter_nodes[5],
+            scream: deserter_nodes[6],
+            lunge: deserter_nodes[7],
+            bite: deserter_nodes[8],
         },
     });
 }
@@ -252,6 +286,7 @@ fn apply_creature_events(
     mut commands: Commands,
     mut events: MessageReader<SimulationOutput>,
     asset_server: Res<AssetServer>,
+    simulation: Res<SimulationWorld>,
     mut creatures: Query<(Entity, &mut CreatureModel)>,
 ) {
     for SimulationOutput(event) in events.read() {
@@ -298,6 +333,10 @@ fn apply_creature_events(
                 for (_, mut creature) in &mut creatures {
                     if creature.id == creature_id {
                         creature.pose = CreaturePose::Acting(action);
+                        creature.desperate = simulation
+                            .0
+                            .fighter(creature_id)
+                            .is_some_and(|fighter| fighter.desperate);
                     }
                 }
             }
@@ -372,6 +411,7 @@ fn play_creature_animations(
                 &mut transitions,
                 &animations.deserter,
                 creature.pose,
+                creature.desperate,
             ),
         }
         creature.playing = Some(creature.pose);
@@ -406,11 +446,33 @@ fn ticks_to_seconds(ticks: u32) -> f32 {
     ticks as f32 * TICK_SECONDS
 }
 
+fn frame_seconds(frame: f32) -> f32 {
+    frame / DESERTER_CLIP_FRAMES_PER_SECOND
+}
+
+fn lunge_speed(action: CreatureAction) -> f32 {
+    let (from, to, ticks) = match action {
+        CreatureAction::Crouch => (0.0, DESERTER_LUNGE_LEAP_FRAME, DESERTER_CROUCH_TICKS),
+        CreatureAction::Lunge => (
+            DESERTER_LUNGE_LEAP_FRAME,
+            DESERTER_LUNGE_LAND_FRAME,
+            DESERTER_LUNGE_TICKS,
+        ),
+        _ => (
+            DESERTER_LUNGE_LAND_FRAME,
+            DESERTER_LUNGE_RISEN_FRAME,
+            DESERTER_STUMBLE_TICKS,
+        ),
+    };
+    (frame_seconds(to) - frame_seconds(from)) / ticks_to_seconds(ticks)
+}
+
 fn play_deserter_pose(
     player: &mut AnimationPlayer,
     transitions: &mut AnimationTransitions,
     animations: &DeserterAnimations,
     pose: CreaturePose,
+    desperate: bool,
 ) {
     let recovery_speed = (DESERTER_ATTACK_CLIP_SECONDS - DESERTER_ATTACK_CUT_SECONDS)
         / ticks_to_seconds(DESERTER_RECOVERY_TICKS);
@@ -420,8 +482,22 @@ fn play_deserter_pose(
         attack.set_speed(recovery_speed);
         return;
     }
-    let clip = deserter_clip(animations, pose, recovery_speed);
-    let animation = transitions.play(player, clip.node, DESERTER_POSE_BLEND);
+    if let CreaturePose::Acting(action @ (CreatureAction::Lunge | CreatureAction::Stumble)) = pose
+        && let Some(lunge) = player.animation_mut(animations.lunge)
+        && lunge.seek_time() < frame_seconds(DESERTER_LUNGE_RISEN_FRAME)
+        && (action == CreatureAction::Lunge
+            || lunge.seek_time() >= frame_seconds(DESERTER_LUNGE_LEAP_FRAME))
+    {
+        lunge.set_speed(lunge_speed(action));
+        return;
+    }
+    let clip = deserter_clip(animations, pose, recovery_speed, desperate);
+    let blend = if pose == CreaturePose::Acting(CreatureAction::Winded) {
+        DESERTER_WINDED_BLEND
+    } else {
+        DESERTER_POSE_BLEND
+    };
+    let animation = transitions.play(player, clip.node, blend);
     animation.set_speed(clip.speed).seek_to(clip.start_seconds);
     if clip.looped {
         animation.repeat();
@@ -439,6 +515,7 @@ fn deserter_clip(
     animations: &DeserterAnimations,
     pose: CreaturePose,
     recovery_speed: f32,
+    desperate: bool,
 ) -> DeserterClip {
     let once = |node, speed| DeserterClip {
         node,
@@ -453,10 +530,37 @@ fn deserter_clip(
         looped: true,
     };
     match pose {
+        CreaturePose::Acting(CreatureAction::Approach) if desperate => looped(
+            animations.walk,
+            DESERTER_DESPERATE_SPEED / DESERTER_WALK_CLIP_SPEED,
+        ),
         CreaturePose::Acting(CreatureAction::Approach) => looped(
             animations.walk,
             DESERTER_GUARD_WALK_SPEED / DESERTER_WALK_CLIP_SPEED,
         ),
+        CreaturePose::Acting(CreatureAction::Disarm) => once(
+            animations.scream,
+            frame_seconds(DESERTER_SCREAM_END_FRAME) / ticks_to_seconds(DESERTER_DISARM_TICKS),
+        ),
+        CreaturePose::Acting(action @ CreatureAction::Crouch) => {
+            once(animations.lunge, lunge_speed(action))
+        }
+        CreaturePose::Acting(action @ CreatureAction::Lunge) => DeserterClip {
+            start_seconds: frame_seconds(DESERTER_LUNGE_LEAP_FRAME),
+            ..once(animations.lunge, lunge_speed(action))
+        },
+        CreaturePose::Acting(CreatureAction::Grab) => DeserterClip {
+            start_seconds: frame_seconds(DESERTER_BITE_START_FRAME),
+            ..once(
+                animations.bite,
+                (frame_seconds(DESERTER_BITE_END_FRAME) - frame_seconds(DESERTER_BITE_START_FRAME))
+                    / ticks_to_seconds(DESERTER_GRAB_TICKS),
+            )
+        },
+        CreaturePose::Acting(action @ CreatureAction::Stumble) => DeserterClip {
+            start_seconds: frame_seconds(DESERTER_LUNGE_LAND_FRAME),
+            ..once(animations.lunge, lunge_speed(action))
+        },
         CreaturePose::Acting(CreatureAction::WindUp) => once(
             animations.attack,
             DESERTER_ATTACK_CUT_SECONDS / ticks_to_seconds(DESERTER_WINDUP_TICKS),
@@ -465,9 +569,7 @@ fn deserter_clip(
             start_seconds: DESERTER_ATTACK_CUT_SECONDS,
             ..once(animations.attack, recovery_speed)
         },
-        CreaturePose::Acting(CreatureAction::Winded) => {
-            looped(animations.idle, DESERTER_WINDED_IDLE_SPEED)
-        }
+        CreaturePose::Acting(CreatureAction::Winded) => looped(animations.winded, 1.0),
         CreaturePose::Acting(CreatureAction::Flinch) => once(
             animations.impact,
             DESERTER_IMPACT_CLIP_SECONDS / ticks_to_seconds(DESERTER_FLINCH_TICKS),

@@ -12,7 +12,8 @@ Gameplay rules (guard, block, damage) live in `valefrio-combat`; sounds tied to 
 - `tools/build_hero.py` lists the clips:
   - `CLIPS` (great sword and unarmed) in `assets/characters/animations/`;
   - `SWORD_AND_SHIELD_CLIPS` in `assets/characters/animations/sword_and_shield/` (`sword_idle`, `sword_walk`, `sword_run`, `sword_attack`, `sword_block`, `sword_block_impact`);
-  - derived clips made by script inside the build (`sword_block_upper`, `sword_block_impact_upper`).
+  - derived clips made by script inside the build (`sword_block_upper`, `sword_block_impact_upper`);
+  - `grabbed`, the hero held and bitten by the desperate deserter: frames `GRABBED_FRAMES` 218-266 of `assets/characters/animations/Being Strangled.fbx` (Mixamo "Being Strangled", 529 frames: idle until 217, hands to the throat at 221, struggling on his feet until about 385, then on his knees and down). `cut_action` copies the range into a new action from frame 1, `keep_hips_in_place` stops the hips drifting back, and `move_from_the_guard_arms(..., sword_idle)` replaces the hands-at-the-throat arms (elbows deep in the chest, shield over the face, where the deserter's head goes) with the clip's arm motion on top of the sword idle arms: he pushes forward with both arms, then flails. `SWORD_AND_SHIELD_PREVIEWS` renders it with sword and shield.
 - Build, from the repo root, then **look at the previews** in `screenshots/hero` (front, side and above per clip; `PREVIEW_FRACTIONS` picks extra frames for a clip):
   `& "C:\Program Files\Blender Foundation\Blender 5.2\blender.exe" -b --factory-startup --python tools/build_hero.py -- assets/models/hero.glb "$PWD\screenshots\hero"`
   The preview folder must be an absolute path (Blender resolves relative paths against its own folder).
@@ -26,7 +27,7 @@ Gameplay rules (guard, block, damage) live in `valefrio-combat`; sounds tied to 
 
 ## 3. Fixing a clip by script
 The user prefers the motion capture with corrections on top over a clip built from scratch. Fix in the build, never by hand in the GLB.
-- Helpers in `tools/deserter_animation.py`: `world_matrix`, `set_world_matrix`, `rotate_about` (world-axis rotation of a bone around its head), `key_bone`, `middle_frame`, `curve` (piecewise weight over seconds), `smoothstep`.
+- Helpers in `tools/deserter_animation.py`: `cut_action` (copy a frame range of a long clip into its own action), `keep_hips_in_place`, `move_from_the_guard_arms`, `world_matrix`, `set_world_matrix`, `rotate_about` (world-axis rotation of a bone around its head), `key_bone`, `middle_frame`, `curve` (piecewise weight over seconds), `smoothstep`.
 - Per-frame pattern: reset every `matrix_basis` to identity, `scene.frame_set(frame)`, override the bones you own, `view_layer.update()`, add the layer, `key_bone`. Key every frame of the range; do not rely on interpolation between sparse keys.
 - `tools/shield_recoil.py`:
   - `steady_shield_arm`: the Mixamo "Sword And Shield Impact" folded the left elbow into the chest and did not start or end in the block pose. The four left-arm bones take the `sword_block` pose, then a push (upper arm 18 degrees back around the chest's vertical axis, forearm folds 10, the hand turns 80% back so the shield keeps facing the blow) weighted by `RECOIL_WEIGHT`.
@@ -48,7 +49,8 @@ The user prefers the motion capture with corrections on top over a clip built fr
 - If a clip changed length or footfalls, run `tools/measure_hero_timing.py` and update the frames in `hero_sounds.rs`.
 
 ## 5. Client (`crates/valefrio_client/src/hero.rs`)
-- `HeroStance` comes from the equipped weapon and shield; `HeroPose` from the simulation's state (idle, walk, run, attack, guard, block impact); `HeroClip::for_pose` maps the pair to a clip name. `loops()` is false for attack and block impact.
+- `HeroStance` comes from the equipped weapon and shield; `HeroPose` from the simulation's state (idle, walk, run, attack, guard, block impact, grabbed); `HeroClip::for_pose` maps the pair to a clip name. `loops()` is false for attack, block impact and grabbed.
+- `Grabbed` comes from `PlayerGrabbed` and ends at `PlayerReleased` (or death). It plays `grabbed` once at `grabbed_speed` (clip length over `DESERTER_GRAB_TICKS`), whatever the stance, and wins over guard and recoil like the attack.
 - Mesh visibility per equipped item: `item_for_mesh_name`.
 - The animation graph has the full clips plus `BodyLayers`: `walking_legs` (`sword_walk`, upper body masked out) and two upper-body nodes (`sword_block_upper`, `sword_block_impact_upper`, lower body masked out). `assign_body_mask_groups` puts `mixamorig:Spine` and its children in group 0 and the rest in group 1, once the rig is spawned.
 - `plan_pose`: attack first; then, when guarding or recoiling and moving, the layered walk (legs at `PLAYER_GUARD_WALK_SPEED / PLAYER_WALK_SPEED`); otherwise the full recoil, guard or movement clip.
