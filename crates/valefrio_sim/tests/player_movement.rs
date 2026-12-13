@@ -1,7 +1,7 @@
 mod common;
 
 use valefrio_sim::{
-    ATTACK_DURATION_TICKS, Gait, GroundVector, PLAYER_RUN_SPEED, PLAYER_WALK_SPEED, PlayerCommand,
+    Gait, GroundVector, PLAYER_RUN_SPEED, PLAYER_WALK_SPEED, PlayerCommand, SHORT_SWORD_SWING,
     Simulation, SimulationEvent, TICK_SECONDS,
 };
 
@@ -141,7 +141,7 @@ fn an_attack_roots_the_player_until_it_finishes() {
     ));
 
     let mut finished = Vec::new();
-    for _ in 0..ATTACK_DURATION_TICKS {
+    for _ in 0..SHORT_SWORD_SWING.duration_ticks {
         finished = simulation.tick(&[move_command(0.0, 1.0), PlayerCommand::Attack]);
         if !finished.is_empty() {
             break;

@@ -7,12 +7,13 @@ use crate::audio_mixer::{AudioMixer, SoundCategory};
 use crate::simulation_bridge::{SimulationOutput, SimulationWorld};
 
 const HERO_CLIP_FRAMES_PER_SECOND: f32 = 24.0;
-const ATTACK_CLIP: &str = "attack";
-const WEAPON_SWING_FRAME: f32 = 17.0;
+const WEAPON_SWING_FRAMES: [(&str, f32); 2] = [("attack", 17.0), ("sword_attack", 16.0)];
 const WEAPON_SWING_VOLUME: f32 = 0.6;
 const PANTING_SOUND: &str = "audio/hero/panting_0.ogg";
 const PANTING_VOLUME: f32 = 0.28;
 const GREAT_SWORD_SWING_SOUND: &str = "audio/weapons/great_sword_swing.ogg";
+const GREAT_SWORD_SWING_SPEED: f32 = 1.0;
+const SHORT_SWORD_SWING_SPEED: f32 = 1.2;
 const SURFACES_WITH_FOOTSTEPS: [SurfaceKind; 2] = [SurfaceKind::Stone, SurfaceKind::Wood];
 const STONE_FOOTSTEP_SOUNDS: [&str; 8] = [
     "audio/footsteps/boot_stone_step_0.ogg",
@@ -53,7 +54,7 @@ const FOOTSTEP_PLAYBACK_SPEEDS: [f32; 4] = [1.0, 0.94, 1.05, 0.97];
 const WALK_FOOTSTEP_VOLUME: f32 = 0.3;
 const RUN_FOOTSTEP_VOLUME: f32 = 0.45;
 const MIN_FOOTSTEP_CLIP_WEIGHT: f32 = 0.5;
-const FOOTSTEP_TIMINGS: [FootstepTiming; 4] = [
+const FOOTSTEP_TIMINGS: [FootstepTiming; 6] = [
     FootstepTiming {
         clip: "walk",
         contact_frames: [9.0, 26.0],
@@ -67,6 +68,16 @@ const FOOTSTEP_TIMINGS: [FootstepTiming; 4] = [
     FootstepTiming {
         clip: "run",
         contact_frames: [5.0, 13.0],
+        volume: RUN_FOOTSTEP_VOLUME,
+    },
+    FootstepTiming {
+        clip: "sword_walk",
+        contact_frames: [13.0, 26.0],
+        volume: WALK_FOOTSTEP_VOLUME,
+    },
+    FootstepTiming {
+        clip: "sword_run",
+        contact_frames: [6.0, 15.0],
         volume: RUN_FOOTSTEP_VOLUME,
     },
     FootstepTiming {
@@ -94,7 +105,7 @@ struct WeaponSwing;
 
 #[derive(Resource, Default)]
 struct AttackingWeapon {
-    swing_sound: Option<Handle<AudioSource>>,
+    swing_sound: Option<(Handle<AudioSource>, f32)>,
 }
 
 struct FootstepTiming {
@@ -125,8 +136,11 @@ struct FootstepSounds(HashMap<(SurfaceKind, Footwear), Vec<Handle<AudioSource>>>
 struct FootstepCycle(usize);
 
 pub fn add_hero_sound_events(clip_name: &str, clip: &mut AnimationClip) {
-    if clip_name == ATTACK_CLIP {
-        clip.add_event(clip_seconds(WEAPON_SWING_FRAME), WeaponSwing);
+    if let Some(&(_, frame)) = WEAPON_SWING_FRAMES
+        .iter()
+        .find(|(clip, _)| *clip == clip_name)
+    {
+        clip.add_event(clip_seconds(frame), WeaponSwing);
     }
     let Some(timing) = FOOTSTEP_TIMINGS
         .iter()
@@ -153,14 +167,16 @@ fn clip_seconds(frame: f32) -> f32 {
     frame / HERO_CLIP_FRAMES_PER_SECOND
 }
 
-fn weapon_swing_sound(weapon: ItemKind) -> Option<&'static str> {
+fn weapon_swing_sound(weapon: ItemKind) -> Option<(&'static str, f32)> {
     match weapon {
-        ItemKind::GreatSword => Some(GREAT_SWORD_SWING_SOUND),
+        ItemKind::GreatSword => Some((GREAT_SWORD_SWING_SOUND, GREAT_SWORD_SWING_SPEED)),
+        ItemKind::ShortSword => Some((GREAT_SWORD_SWING_SOUND, SHORT_SWORD_SWING_SPEED)),
         ItemKind::RustyTorso
         | ItemKind::RustyShoulders
         | ItemKind::RustyGloves
         | ItemKind::OldPants
-        | ItemKind::RustyBoots => None,
+        | ItemKind::RustyBoots
+        | ItemKind::CrackedShield => None,
     }
 }
 
@@ -171,7 +187,8 @@ fn remember_attacking_weapon(
 ) {
     for SimulationOutput(event) in outputs.read() {
         if let SimulationEvent::PlayerAttacked { weapon, .. } = *event {
-            attacking.swing_sound = weapon_swing_sound(weapon).map(|path| asset_server.load(path));
+            attacking.swing_sound =
+                weapon_swing_sound(weapon).map(|(path, speed)| (asset_server.load(path), speed));
         }
     }
 }
@@ -182,14 +199,14 @@ fn play_weapon_swing(
     mixer: Res<AudioMixer>,
     mut commands: Commands,
 ) {
-    let Some(sound) = &attacking.swing_sound else {
+    let Some((sound, speed)) = &attacking.swing_sound else {
         return;
     };
     commands.spawn(mixer.mixed_sound(
         sound.clone(),
         SoundCategory::Effects,
         WEAPON_SWING_VOLUME,
-        PlaybackSettings::DESPAWN,
+        PlaybackSettings::DESPAWN.with_speed(*speed),
     ));
 }
 

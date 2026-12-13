@@ -84,23 +84,6 @@ fn the_deserter_ignores_a_player_beyond_its_watch_range() {
 }
 
 #[test]
-fn turning_is_reported_without_moving_the_deserter() {
-    let mut simulation = player_near_deserter(GroundVector::new(-2.0, 2.0));
-    let before = deserter(&simulation);
-
-    let events = simulation.tick(&[]);
-
-    let after = deserter(&simulation);
-    assert_eq!(after.position, before.position);
-    assert!(events.contains(&SimulationEvent::CreatureMoved {
-        creature_id: after.id,
-        position: after.position,
-        facing: after.facing,
-        speed: 0.0,
-    }));
-}
-
-#[test]
 fn the_player_cannot_walk_through_the_deserter() {
     let mut simulation = player_near_deserter(GroundVector::new(-1.5, 0.0));
 

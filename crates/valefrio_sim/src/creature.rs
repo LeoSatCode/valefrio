@@ -40,10 +40,6 @@ impl CreatureKind {
             Self::Deserter => 0.0,
         }
     }
-
-    pub const fn watches_the_player(self) -> bool {
-        matches!(self, Self::Deserter)
-    }
 }
 
 impl Creature {

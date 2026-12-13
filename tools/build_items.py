@@ -15,9 +15,13 @@ import bmesh
 import bpy
 from mathutils import Matrix, Vector
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from held_weapons import SHIELD_MATERIAL, SWORD_MATERIAL, append_weapons
+
 ASSETS = Path("assets")
 HERO_GLB = ASSETS / "models/hero.glb"
-ITEM_SCALE = 0.46
+HERO_ITEM_SCALE = 0.46
+DESERTER_ITEM_SCALE = 1.0
 GROUND_CLEARANCE = 0.005
 
 ITEMS = [
@@ -27,6 +31,10 @@ ITEMS = [
     ("rusty_gloves", ASSETS / "equippments/StarterArmor/Rusty_Gloves.fbx"),
     ("rusty_shoulders", ASSETS / "equippments/StarterArmor/Rusty_Shoulders.fbx"),
     ("rusty_torso", ASSETS / "equippments/StarterArmor/Rusty_Torso.fbx"),
+]
+DESERTER_ITEMS = [
+    ("short_sword", SWORD_MATERIAL),
+    ("cracked_shield", SHIELD_MATERIAL),
 ]
 
 
@@ -106,7 +114,7 @@ def world_bounds(meshes):
     return min_pt, max_pt
 
 
-def bake_static_ground_meshes(fbx_path, item_name):
+def load_fbx_meshes(fbx_path):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     imported = import_fbx(fbx_path)
     meshes = [obj for obj in imported if obj.type == "MESH"]
@@ -123,9 +131,17 @@ def bake_static_ground_meshes(fbx_path, item_name):
 
     for armature in armatures:
         bpy.data.objects.remove(armature, do_unlink=True)
+    return meshes
 
+
+def load_deserter_weapon(material_name):
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    return [append_weapons((material_name,))[material_name]]
+
+
+def bake_static_ground_meshes(meshes, item_name, scale):
     lay_flat = Matrix.Rotation(-math.pi / 2.0, 4, "X")
-    scale_matrix = Matrix.Scale(ITEM_SCALE, 4)
+    scale_matrix = Matrix.Scale(scale, 4)
     transform = scale_matrix @ lay_flat
 
     for obj in meshes:
@@ -197,8 +213,15 @@ output_dir = Path(args[0])
 preview_dir = Path(args[1]) if len(args) > 1 else None
 output_dir.mkdir(parents=True, exist_ok=True)
 
-for item_name, fbx_path in ITEMS:
-    meshes = bake_static_ground_meshes(fbx_path, item_name)
+loaders = [
+    (item_name, lambda path=fbx_path: load_fbx_meshes(path), HERO_ITEM_SCALE)
+    for item_name, fbx_path in ITEMS
+] + [
+    (item_name, lambda material=material: load_deserter_weapon(material), DESERTER_ITEM_SCALE)
+    for item_name, material in DESERTER_ITEMS
+]
+for item_name, load, scale in loaders:
+    meshes = bake_static_ground_meshes(load(), item_name, scale)
     if preview_dir:
         render_item_previews(meshes, item_name, preview_dir)
     output_path = output_dir / f"{item_name}.glb"

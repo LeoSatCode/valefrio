@@ -6,7 +6,7 @@ use valefrio_sim::{
 };
 
 #[test]
-fn starter_loadout_equips_starter_armor_and_greatsword_with_empty_head() {
+fn starter_loadout_equips_starter_armor_sword_and_shield_with_empty_head() {
     let simulation = common::in_main_hall();
     let loadout = &simulation.player().loadout;
 
@@ -37,7 +37,13 @@ fn starter_loadout_equips_starter_armor_and_greatsword_with_empty_head() {
         loadout
             .equipped(EquipmentSlot::Weapon)
             .map(|item| item.kind),
-        Some(ItemKind::GreatSword)
+        Some(ItemKind::ShortSword)
+    );
+    assert_eq!(
+        loadout
+            .equipped(EquipmentSlot::OffHand)
+            .map(|item| item.kind),
+        Some(ItemKind::CrackedShield)
     );
     assert!(simulation.player().inventory.items().is_empty());
 }
@@ -335,4 +341,40 @@ fn moving_and_unequipping_to_specific_inventory_slots_preserves_positions() {
             reason: EquipmentError::PlayerBusy,
         }]
     );
+}
+
+#[test]
+fn the_shield_goes_to_the_off_hand_and_leaves_the_sword_in_place() {
+    let mut simulation = common::in_main_hall();
+    let shield = simulation
+        .player_mut()
+        .loadout
+        .unequip(EquipmentSlot::OffHand)
+        .expect("the starter kit carries a shield");
+    simulation
+        .player_mut()
+        .inventory
+        .add(shield)
+        .expect("the saddlebag has room");
+
+    let events = simulation.tick(&[PlayerCommand::EquipItem { item_id: shield.id }]);
+
+    assert!(matches!(
+        events.as_slice(),
+        [SimulationEvent::ItemEquipped { .. }]
+    ));
+    let loadout = &simulation.player().loadout;
+    assert_eq!(
+        loadout
+            .equipped(EquipmentSlot::OffHand)
+            .map(|item| item.kind),
+        Some(ItemKind::CrackedShield)
+    );
+    assert_eq!(
+        loadout
+            .equipped(EquipmentSlot::Weapon)
+            .map(|item| item.kind),
+        Some(ItemKind::ShortSword)
+    );
+    assert_eq!(ItemKind::CrackedShield.slot(), EquipmentSlot::OffHand);
 }

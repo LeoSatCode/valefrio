@@ -5,11 +5,16 @@ import bmesh
 import bpy
 from mathutils import Matrix, Vector
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from deserter_animation import guard_arms_while_walking
+from held_weapons import SHIELD_MATERIAL, SWORD_MATERIAL, append_weapons, attach_shield, attach_sword as attach_short_sword
+
 ASSETS = Path("assets")
 ANIMATIONS = ASSETS / "characters/animations"
 BODY = ASSETS / "characters/Character_Base.fbx"
 ARMOR = sorted((ASSETS / "equippments/StarterArmor").glob("*.fbx"))
 SWORD = ASSETS / "weapons/GreatSword.fbx"
+SWORD_AND_SHIELD_ANIMATIONS = Path("Models/deserter/mixamo")
 
 BASE_CLIP = "idle"
 CLIPS = [
@@ -21,6 +26,16 @@ CLIPS = [
     ("unarmed_walk", "Unarmed Walk Forward.fbx"),
     ("unarmed_run", "Unarmed Run Forward.fbx"),
 ]
+SWORD_AND_SHIELD_CLIPS = [
+    ("sword_idle", "idle.fbx"),
+    ("sword_walk", "walk.fbx"),
+    ("sword_run", "run.fbx"),
+    ("sword_attack", "slash.fbx"),
+]
+SWORD_AND_SHIELD_BASE_CLIP = "sword_idle"
+HERO_MODEL_SCALE = 0.46
+HIPS = "mixamorig:Hips"
+PREVIEW_FRACTIONS = {"sword_attack": (0.0, 0.25, 0.42, 0.55, 0.75)}
 
 SWORD_GRIP_Z = 2.55
 RIGHT_HAND = "mixamorig:RightHand"
@@ -177,13 +192,44 @@ def push_clip(armature, clip_name, action):
     print(f"CLIP {clip_name} frames={first}-{last}")
 
 
-def load_clip_action(armature, file_name):
-    imported = import_fbx(ANIMATIONS / file_name)
+def action_fcurves(action):
+    return [
+        fcurve
+        for layer in action.layers
+        for strip in layer.strips
+        for channelbag in strip.channelbags
+        for fcurve in channelbag.fcurves
+    ]
+
+
+def scale_hips_travel(action, factor):
+    for fcurve in action_fcurves(action):
+        if HIPS in fcurve.data_path and fcurve.data_path.endswith("location"):
+            for point in fcurve.keyframe_points:
+                point.co.y *= factor
+                point.handle_left.y *= factor
+                point.handle_right.y *= factor
+
+
+def load_clip_action(armature, path):
+    imported = import_fbx(path)
     source = find_armature(imported)
     action = source.animation_data.action
+    hips_ratio = armature.data.bones[HIPS].head_local.length / source.data.bones[HIPS].head_local.length
+    if abs(hips_ratio - 1.0) > 0.01:
+        scale_hips_travel(action, hips_ratio)
     for obj in imported:
         bpy.data.objects.remove(obj, do_unlink=True)
     return action
+
+
+def show_held_weapons(sword_and_shield):
+    for name, visible in (
+        ("GreatSword", not sword_and_shield),
+        ("ShortSword", sword_and_shield),
+        ("BrokenShield", sword_and_shield),
+    ):
+        bpy.data.objects[name].hide_render = not visible
 
 
 def render_previews(armature, actions, preview_dir):
@@ -205,14 +251,22 @@ def render_previews(armature, actions, preview_dir):
     }
     for clip_name, action in actions.items():
         armature.animation_data.action = action
-        middle = int(sum(action.frame_range) / 2)
-        scene.frame_set(middle)
-        for view, position in views.items():
-            camera.location = position
-            direction = Vector((0.0, 0.0, 2.0)) - position
-            camera.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
-            scene.render.filepath = str(preview_dir / f"{clip_name}_{view}.png")
-            bpy.ops.render.render(write_still=True)
+        show_held_weapons(clip_name.startswith("sword_"))
+        first, last = action.frame_range
+        fractions = PREVIEW_FRACTIONS.get(clip_name)
+        for fraction in fractions or (0.5,):
+            frame = int(round(first + (last - first) * fraction))
+            scene.frame_set(frame)
+            suffix = f"_{frame:02d}" if fractions else ""
+            for view, position in views.items():
+                camera.location = position
+                direction = Vector((0.0, 0.0, 2.0)) - position
+                camera.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
+                scene.render.filepath = str(preview_dir / f"{clip_name}{suffix}_{view}.png")
+                bpy.ops.render.render(write_still=True)
+    show_held_weapons(False)
+    for name in ("ShortSword", "BrokenShield"):
+        bpy.data.objects[name].hide_render = False
     armature.animation_data.action = None
 
 
@@ -237,14 +291,21 @@ bpy.context.scene.frame_set(int(actions[BASE_CLIP].frame_range[0]))
 attach_sword(armature)
 for clip_name, file_name in CLIPS:
     if clip_name != BASE_CLIP:
-        actions[clip_name] = load_clip_action(armature, file_name)
+        actions[clip_name] = load_clip_action(armature, ANIMATIONS / file_name)
+for clip_name, file_name in SWORD_AND_SHIELD_CLIPS:
+    actions[clip_name] = load_clip_action(armature, SWORD_AND_SHIELD_ANIMATIONS / file_name)
+held = append_weapons((SWORD_MATERIAL, SHIELD_MATERIAL), 1.0 / HERO_MODEL_SCALE)
+attach_short_sword(armature, held[SWORD_MATERIAL], actions[SWORD_AND_SHIELD_BASE_CLIP])
+attach_shield(armature, held[SHIELD_MATERIAL], actions[SWORD_AND_SHIELD_BASE_CLIP], 1.0 / HERO_MODEL_SCALE)
+for clip_name in ("sword_walk", "sword_run"):
+    guard_arms_while_walking(armature, actions[clip_name], actions[SWORD_AND_SHIELD_BASE_CLIP])
 
 if preview_dir:
     render_previews(armature, actions, preview_dir)
 
 armature.animation_data.action = None
-for clip_name, _ in CLIPS:
-    push_clip(armature, clip_name, actions[clip_name])
+for clip_name, action in actions.items():
+    push_clip(armature, clip_name, action)
 
 bpy.context.scene.frame_set(0)
 output_path.parent.mkdir(parents=True, exist_ok=True)

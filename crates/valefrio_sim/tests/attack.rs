@@ -87,7 +87,7 @@ fn the_attack_reports_the_equipped_weapon() {
     assert!(matches!(
         events.as_slice(),
         [SimulationEvent::PlayerAttacked {
-            weapon: ItemKind::GreatSword,
+            weapon: ItemKind::ShortSword,
             ..
         }]
     ));

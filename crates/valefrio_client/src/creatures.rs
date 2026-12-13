@@ -1,7 +1,13 @@
+use std::time::Duration;
+
 use bevy::gltf::Gltf;
 use bevy::prelude::*;
 use bevy::world_serialization::WorldInstanceReady;
-use valefrio_sim::{Creature, CreatureId, CreatureKind, GroundVector, SimulationEvent};
+use valefrio_sim::{
+    Creature, CreatureAction, CreatureId, CreatureKind, DESERTER_FLINCH_TICKS,
+    DESERTER_GUARD_WALK_SPEED, DESERTER_RECOVERY_TICKS, DESERTER_WINDUP_TICKS, GroundVector,
+    SimulationEvent, TICK_SECONDS,
+};
 
 use crate::arena::facing_rotation;
 use crate::creature_sounds::{LurkerGait, add_lurker_step_events};
@@ -17,7 +23,17 @@ const LURKER_DASH_CLIP_SPEED: f32 = 2.676 * LURKER_SCALE;
 const LURKER_DASH_THRESHOLD: f32 = 1.5;
 const DESERTER_MODEL: &str = "models/creatures/deserter.glb";
 const DESERTER_IDLE_CLIP: &str = "idle";
+const DESERTER_WALK_CLIP: &str = "walk";
+const DESERTER_ATTACK_CLIP: &str = "attack";
+const DESERTER_IMPACT_CLIP: &str = "impact";
+const DESERTER_DEATH_CLIP: &str = "death";
+const DESERTER_WALK_CLIP_SPEED: f32 = 1.42;
+const DESERTER_ATTACK_CUT_SECONDS: f32 = 1.0;
+const DESERTER_ATTACK_CLIP_SECONDS: f32 = 2.333;
+const DESERTER_IMPACT_CLIP_SECONDS: f32 = 1.0;
+const DESERTER_WINDED_IDLE_SPEED: f32 = 0.6;
 const DESERTER_SCALE: f32 = 1.0;
+const DESERTER_POSE_BLEND: Duration = Duration::from_millis(150);
 const FOLLOW_SHARPNESS: f32 = 25.0;
 
 pub struct CreaturesPlugin;
@@ -63,12 +79,18 @@ struct LurkerAnimations {
 struct DeserterAnimations {
     graph: Handle<AnimationGraph>,
     idle: AnimationNodeIndex,
+    walk: AnimationNodeIndex,
+    attack: AnimationNodeIndex,
+    impact: AnimationNodeIndex,
+    death: AnimationNodeIndex,
 }
 
 #[derive(Clone, Copy, PartialEq)]
 enum CreaturePose {
     Idle,
     Crawling { speed: f32 },
+    Acting(CreatureAction),
+    Dying,
 }
 
 #[derive(Component)]
@@ -171,12 +193,28 @@ fn build_creature_animations(
     else {
         return;
     };
-    let (Some(idle), Some(crawl), Some(dash), Some(deserter_idle)) = (
+    let (Some(idle), Some(crawl), Some(dash)) = (
         named_clip(lurker, LURKER_MODEL, LURKER_IDLE_CLIP),
         named_clip(lurker, LURKER_MODEL, LURKER_CRAWL_CLIP),
         named_clip(lurker, LURKER_MODEL, LURKER_DASH_CLIP),
-        named_clip(deserter, DESERTER_MODEL, DESERTER_IDLE_CLIP),
     ) else {
+        return;
+    };
+    let deserter_clip = |name: &str| named_clip(deserter, DESERTER_MODEL, name);
+    let (
+        Some(deserter_idle),
+        Some(deserter_walk),
+        Some(deserter_attack),
+        Some(deserter_impact),
+        Some(deserter_death),
+    ) = (
+        deserter_clip(DESERTER_IDLE_CLIP),
+        deserter_clip(DESERTER_WALK_CLIP),
+        deserter_clip(DESERTER_ATTACK_CLIP),
+        deserter_clip(DESERTER_IMPACT_CLIP),
+        deserter_clip(DESERTER_DEATH_CLIP),
+    )
+    else {
         return;
     };
     for (handle, gait) in [(&crawl, LurkerGait::Crawl), (&dash, LurkerGait::Dash)] {
@@ -185,7 +223,13 @@ fn build_creature_animations(
         }
     }
     let (lurker_graph, lurker_nodes) = AnimationGraph::from_clips([idle, crawl, dash]);
-    let (deserter_graph, deserter_nodes) = AnimationGraph::from_clips([deserter_idle]);
+    let (deserter_graph, deserter_nodes) = AnimationGraph::from_clips([
+        deserter_idle,
+        deserter_walk,
+        deserter_attack,
+        deserter_impact,
+        deserter_death,
+    ]);
     commands.insert_resource(CreatureAnimations {
         lurker: LurkerAnimations {
             graph: graphs.add(lurker_graph),
@@ -196,6 +240,10 @@ fn build_creature_animations(
         deserter: DeserterAnimations {
             graph: graphs.add(deserter_graph),
             idle: deserter_nodes[0],
+            walk: deserter_nodes[1],
+            attack: deserter_nodes[2],
+            impact: deserter_nodes[3],
+            death: deserter_nodes[4],
         },
     });
 }
@@ -233,11 +281,31 @@ fn apply_creature_events(
                 {
                     creature.target_position = ground_point(position);
                     creature.target_rotation = facing_rotation(facing);
+                    if creature.kind == CreatureKind::Deserter {
+                        continue;
+                    }
                     creature.pose = if speed > 0.0 {
                         CreaturePose::Crawling { speed }
                     } else {
                         CreaturePose::Idle
                     };
+                }
+            }
+            SimulationEvent::CreatureActionChanged {
+                creature_id,
+                action,
+            } => {
+                for (_, mut creature) in &mut creatures {
+                    if creature.id == creature_id {
+                        creature.pose = CreaturePose::Acting(action);
+                    }
+                }
+            }
+            SimulationEvent::CreatureDied { creature_id } => {
+                for (_, mut creature) in &mut creatures {
+                    if creature.id == creature_id {
+                        creature.pose = CreaturePose::Dying;
+                    }
                 }
             }
             SimulationEvent::CreatureVanished { creature_id } => {
@@ -267,7 +335,11 @@ fn play_creature_animations(
     mut commands: Commands,
     animations: Res<CreatureAnimations>,
     mut creatures: Query<&mut CreatureModel>,
-    mut players: Query<(&mut AnimationPlayer, Option<&AnimationGraphHandle>)>,
+    mut players: Query<(
+        &mut AnimationPlayer,
+        Option<&AnimationGraphHandle>,
+        Option<&mut AnimationTransitions>,
+    )>,
 ) {
     for mut creature in &mut creatures {
         if creature.playing == Some(creature.pose) {
@@ -276,27 +348,31 @@ fn play_creature_animations(
         let Some(rig) = creature.rig else {
             continue;
         };
-        let Ok((mut player, graph)) = players.get_mut(rig) else {
+        let Ok((mut player, graph, transitions)) = players.get_mut(rig) else {
             continue;
         };
-        if graph.is_none() {
+        let (Some(_), Some(mut transitions)) = (graph, transitions) else {
             let graph = match creature.kind {
                 CreatureKind::Lurker => &animations.lurker.graph,
                 CreatureKind::Deserter => &animations.deserter.graph,
             };
-            commands
-                .entity(rig)
-                .insert(AnimationGraphHandle(graph.clone()));
+            commands.entity(rig).insert((
+                AnimationGraphHandle(graph.clone()),
+                AnimationTransitions::new(),
+            ));
             continue;
-        }
-        player.stop_all();
+        };
         match creature.kind {
             CreatureKind::Lurker => {
+                player.stop_all();
                 play_lurker_pose(&mut player, &animations.lurker, creature.pose)
             }
-            CreatureKind::Deserter => {
-                player.play(animations.deserter.idle).repeat();
-            }
+            CreatureKind::Deserter => play_deserter_pose(
+                &mut player,
+                &mut transitions,
+                &animations.deserter,
+                creature.pose,
+            ),
         }
         creature.playing = Some(creature.pose);
     }
@@ -308,7 +384,7 @@ fn play_lurker_pose(
     pose: CreaturePose,
 ) {
     match pose {
-        CreaturePose::Idle => {
+        CreaturePose::Idle | CreaturePose::Acting(_) | CreaturePose::Dying => {
             player.play(animations.idle).repeat();
         }
         CreaturePose::Crawling { speed } if speed >= LURKER_DASH_THRESHOLD => {
@@ -323,5 +399,82 @@ fn play_lurker_pose(
                 .repeat()
                 .set_speed(speed / LURKER_CRAWL_CLIP_SPEED);
         }
+    }
+}
+
+fn ticks_to_seconds(ticks: u32) -> f32 {
+    ticks as f32 * TICK_SECONDS
+}
+
+fn play_deserter_pose(
+    player: &mut AnimationPlayer,
+    transitions: &mut AnimationTransitions,
+    animations: &DeserterAnimations,
+    pose: CreaturePose,
+) {
+    let recovery_speed = (DESERTER_ATTACK_CLIP_SECONDS - DESERTER_ATTACK_CUT_SECONDS)
+        / ticks_to_seconds(DESERTER_RECOVERY_TICKS);
+    if pose == CreaturePose::Acting(CreatureAction::Recover)
+        && let Some(attack) = player.animation_mut(animations.attack)
+    {
+        attack.set_speed(recovery_speed);
+        return;
+    }
+    let clip = deserter_clip(animations, pose, recovery_speed);
+    let animation = transitions.play(player, clip.node, DESERTER_POSE_BLEND);
+    animation.set_speed(clip.speed).seek_to(clip.start_seconds);
+    if clip.looped {
+        animation.repeat();
+    }
+}
+
+struct DeserterClip {
+    node: AnimationNodeIndex,
+    speed: f32,
+    start_seconds: f32,
+    looped: bool,
+}
+
+fn deserter_clip(
+    animations: &DeserterAnimations,
+    pose: CreaturePose,
+    recovery_speed: f32,
+) -> DeserterClip {
+    let once = |node, speed| DeserterClip {
+        node,
+        speed,
+        start_seconds: 0.0,
+        looped: false,
+    };
+    let looped = |node, speed| DeserterClip {
+        node,
+        speed,
+        start_seconds: 0.0,
+        looped: true,
+    };
+    match pose {
+        CreaturePose::Acting(CreatureAction::Approach) => looped(
+            animations.walk,
+            DESERTER_GUARD_WALK_SPEED / DESERTER_WALK_CLIP_SPEED,
+        ),
+        CreaturePose::Acting(CreatureAction::WindUp) => once(
+            animations.attack,
+            DESERTER_ATTACK_CUT_SECONDS / ticks_to_seconds(DESERTER_WINDUP_TICKS),
+        ),
+        CreaturePose::Acting(CreatureAction::Recover) => DeserterClip {
+            start_seconds: DESERTER_ATTACK_CUT_SECONDS,
+            ..once(animations.attack, recovery_speed)
+        },
+        CreaturePose::Acting(CreatureAction::Winded) => {
+            looped(animations.idle, DESERTER_WINDED_IDLE_SPEED)
+        }
+        CreaturePose::Acting(CreatureAction::Flinch) => once(
+            animations.impact,
+            DESERTER_IMPACT_CLIP_SECONDS / ticks_to_seconds(DESERTER_FLINCH_TICKS),
+        ),
+        CreaturePose::Dying => once(animations.death, 1.0),
+        CreaturePose::Acting(CreatureAction::Idle)
+        | CreaturePose::Idle
+        | CreaturePose::Crawling { .. } => looped(animations.idle, 1.0),
     }
 }

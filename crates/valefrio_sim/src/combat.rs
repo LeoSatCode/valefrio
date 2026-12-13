@@ -1,0 +1,124 @@
+use serde::{Deserialize, Serialize};
+
+use crate::{CreatureId, GroundVector, ItemKind};
+
+pub const PLAYER_MAX_HEALTH: u32 = 100;
+pub const PLAYER_RESPAWN_TICKS: u32 = 180;
+pub const STRIKE_ARC_COSINE: f32 = 0.35;
+pub const GREAT_SWORD_SWING: WeaponSwing = WeaponSwing {
+    duration_ticks: 110,
+    strike_tick: 42,
+    damage: 35,
+    reach: 2.2,
+};
+pub const SHORT_SWORD_SWING: WeaponSwing = WeaponSwing {
+    duration_ticks: 92,
+    strike_tick: 40,
+    damage: 25,
+    reach: 1.8,
+};
+pub const DESERTER_MAX_HEALTH: u32 = 100;
+pub const DESERTER_STRIKE_DAMAGE: u32 = 25;
+pub const DESERTER_GUARD_WALK_SPEED: f32 = 0.9;
+pub const DESERTER_ENGAGE_RANGE: f32 = 1.5;
+pub const DESERTER_STRIKE_REACH: f32 = 1.9;
+pub const DESERTER_STRIKE_ARC_COSINE: f32 = 0.5;
+pub const DESERTER_WINDUP_TICKS: u32 = 60;
+pub const DESERTER_AIM_LOCK_TICKS: u32 = 20;
+pub const DESERTER_RECOVERY_TICKS: u32 = 80;
+pub const DESERTER_WINDED_TICKS: u32 = 150;
+pub const DESERTER_FLINCH_TICKS: u32 = 45;
+pub const DESERTER_STRIKES_PER_BREATH: u32 = 2;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CreatureAction {
+    Idle,
+    Approach,
+    WindUp,
+    Recover,
+    Winded,
+    Flinch,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Fighter {
+    pub creature_id: CreatureId,
+    pub health: u32,
+    pub action: CreatureAction,
+    pub ticks_left: u32,
+    pub breath: u32,
+    pub home: GroundVector,
+    pub home_facing: GroundVector,
+}
+
+impl Fighter {
+    pub fn deserter(
+        creature_id: CreatureId,
+        home: GroundVector,
+        home_facing: GroundVector,
+    ) -> Self {
+        Self {
+            creature_id,
+            health: DESERTER_MAX_HEALTH,
+            action: CreatureAction::Idle,
+            ticks_left: 0,
+            breath: DESERTER_STRIKES_PER_BREATH,
+            home,
+            home_facing,
+        }
+    }
+
+    pub fn is_aiming(&self) -> bool {
+        match self.action {
+            CreatureAction::WindUp => self.ticks_left > DESERTER_AIM_LOCK_TICKS,
+            CreatureAction::Approach | CreatureAction::Recover | CreatureAction::Winded => true,
+            CreatureAction::Idle | CreatureAction::Flinch => false,
+        }
+    }
+
+    pub fn restored(self) -> Self {
+        Self::deserter(self.creature_id, self.home, self.home_facing)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct WeaponSwing {
+    pub duration_ticks: u32,
+    pub strike_tick: u32,
+    pub damage: u32,
+    pub reach: f32,
+}
+
+impl WeaponSwing {
+    pub const fn ticks_left_at_strike(self) -> u32 {
+        self.duration_ticks - self.strike_tick
+    }
+}
+
+pub const fn weapon_swing(weapon: ItemKind) -> Option<WeaponSwing> {
+    match weapon {
+        ItemKind::GreatSword => Some(GREAT_SWORD_SWING),
+        ItemKind::ShortSword => Some(SHORT_SWORD_SWING),
+        ItemKind::RustyTorso
+        | ItemKind::RustyShoulders
+        | ItemKind::RustyGloves
+        | ItemKind::OldPants
+        | ItemKind::RustyBoots
+        | ItemKind::CrackedShield => None,
+    }
+}
+
+pub fn within_arc(
+    origin: GroundVector,
+    facing: GroundVector,
+    target: GroundVector,
+    reach: f32,
+    arc_cosine: f32,
+) -> bool {
+    let offset = target - origin;
+    if offset.length() > reach {
+        return false;
+    }
+    let direction = offset.normalized();
+    direction.is_zero() || facing.x * direction.x + facing.z * direction.z >= arc_cosine
+}

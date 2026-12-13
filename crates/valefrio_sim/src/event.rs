@@ -1,8 +1,8 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    AttackError, ContainerId, ContainerKind, CreatureId, CreatureKind, EquipmentError,
-    EquipmentItem, EquipmentSlot, Gait, GroundVector, ItemKind, TriggerId,
+    AttackError, ContainerId, ContainerKind, CreatureAction, CreatureId, CreatureKind,
+    EquipmentError, EquipmentItem, EquipmentSlot, Gait, GroundVector, ItemKind, TriggerId,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -94,6 +94,31 @@ pub enum SimulationEvent {
     },
     CreatureVanished {
         creature_id: CreatureId,
+    },
+    CreatureActionChanged {
+        creature_id: CreatureId,
+        action: CreatureAction,
+    },
+    CreatureStruck {
+        creature_id: CreatureId,
+        landed: bool,
+    },
+    CreatureDamaged {
+        creature_id: CreatureId,
+        amount: u32,
+        health: u32,
+    },
+    CreatureDied {
+        creature_id: CreatureId,
+    },
+    PlayerDamaged {
+        amount: u32,
+        health: u32,
+    },
+    PlayerDied,
+    PlayerRespawned {
+        position: GroundVector,
+        facing: GroundVector,
     },
     EquipmentActionRejected {
         reason: EquipmentError,

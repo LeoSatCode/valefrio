@@ -43,19 +43,14 @@ fn item_model_path(kind: ItemKind) -> &'static str {
         ItemKind::OldPants => "models/items/old_pants.glb",
         ItemKind::RustyBoots => "models/items/rusty_boots.glb",
         ItemKind::GreatSword => "models/items/great_sword.glb",
+        ItemKind::ShortSword => "models/items/short_sword.glb",
+        ItemKind::CrackedShield => "models/items/cracked_shield.glb",
     }
 }
 
 fn load_item_models(mut commands: Commands, asset_server: Res<AssetServer>) {
     let mut handles = HashMap::new();
-    for kind in [
-        ItemKind::RustyTorso,
-        ItemKind::RustyShoulders,
-        ItemKind::RustyGloves,
-        ItemKind::OldPants,
-        ItemKind::RustyBoots,
-        ItemKind::GreatSword,
-    ] {
+    for kind in ItemKind::ALL {
         let handle = asset_server.load(GltfAssetLabel::Scene(0).from_asset(item_model_path(kind)));
         handles.insert(kind, handle);
     }

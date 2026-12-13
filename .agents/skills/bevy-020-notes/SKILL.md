@@ -41,7 +41,7 @@ Toolchain: Rust 1.100, Bevy 0.20.1 (`default-features = false`; features are lis
 - **`ValueChange::is_final` is not a reliable "done" signal:** a click on the track (`TrackClick::Snap`) only sends `is_final: false`. To persist a value, save when the screen closes or the app exits, not on `is_final`.
 - **Saving on exit:** closing the window writes `AppExit` from `exit_on_all_closed` in `Last` (in `ExitSystems`). A system in `Last` with `.after(ExitSystems).run_if(on_message::<AppExit>)` still runs before the app stops.
 - **Animation events:** `AnimationClip::add_event(seconds, event)` triggers an `#[derive(AnimationEvent, Clone)]` on the `AnimationPlayer` entity when the clip passes that time; `add_event_fn(seconds, |commands, player, time, weight| ..)` also gives the clip's blend weight. Add them by editing the clip asset (`Assets<AnimationClip>::get_mut`) once, before the clip plays. During an `AnimationTransitions` blend, the clip fading out still fires its events, so check `weight` when a duplicate matters (footsteps).
-- **Frames of a glTF clip:** Blender imports `hero.glb` at 24 frames per second, so a frame number read there is `frame / 24` seconds in Bevy. The 110-tick attack is 44 frames: `44 / 24 = 110 / 60`.
+- **Frames of a glTF clip:** Blender imports `hero.glb` at 24 frames per second, so a frame number read there is `frame / 24` seconds in Bevy. The 110-tick great sword attack is 44 frames: `44 / 24 = 110 / 60`; the 92-tick `sword_attack` is about 37.
 - **Volume of a playing sound:** `PlaybackSettings` volume is read only at spawn. To change it later, query `&mut AudioSink` and call `set_volume` (trait `bevy::audio::AudioSinkPlayback`). Valefrio does this for every sound through `AudioMixer` (skill `valefrio-audio`).
 - **Same key, two systems:** when two plugins react to `Esc`, order them explicitly (`toggle_pause_menu.before(handle_hotkeys)`) and gate the other with a run condition. Otherwise one key press closes a panel and opens the menu in the same frame.
 - **Changing one entity's material changes every entity that shares the handle.** Anything faded or tinted per entity (walls behind the hero, `occlusion_fade.rs`) needs its own `materials.add(..)`. Switch `alpha_mode` to `AlphaMode::Blend` only while alpha < 1 and back to `Opaque`, so untouched walls stay in the opaque pass.
@@ -54,7 +54,7 @@ The code has no comments, so the non-obvious reasons live here:
 - **Hero scale:** the hero model is about 3.9 units tall in Blender and must be about 1.8 m in the game, hence the scale constant in `hero.rs`.
 - **Torch light:** it is attached to the hero and carries `NotShadowCaster`; if the hero cast its shadow, it would cover the whole room.
 - **Follow camera:** it aims at the hero's chest, not the feet. Offset (0, 5.5, 4.5): walls on the hero's +z side hide him, hence the occlusion fade.
-- **Attack length:** 110 ticks match the `attack` animation (55 frames at 30 fps). No cancel is the cadenced-combat commitment.
+- **Attack length:** each weapon's `WeaponSwing::duration_ticks` matches its clip: 110 ticks for `attack` (great sword, 55 frames at 30 fps), 92 for `sword_attack` (short sword, 46 frames). No cancel is the cadenced-combat commitment.
 - **Sword in `GreatSword.fbx`:** tip at z=-0.1, guard at z~2.25, pommel at z~3.1; the grip sits between 2.3 and 3.0 (used by `tools/build_hero.py` to place it in the hand).
 
 ## Project conventions (non-negotiable)

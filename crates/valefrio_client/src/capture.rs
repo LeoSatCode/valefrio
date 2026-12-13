@@ -2,7 +2,9 @@ use std::path::PathBuf;
 
 use bevy::prelude::*;
 use bevy::render::view::screenshot::{Screenshot, save_to_disk};
-use valefrio_sim::{ContainerKind, Gait, GroundVector, PlayerCommand};
+use valefrio_sim::{
+    ContainerKind, Creature, CreatureAction, CreatureKind, Gait, GroundVector, PlayerCommand,
+};
 
 use crate::audio_mixer::{AudioMixer, SoundCategory, VolumeControl};
 use crate::pause_menu::{PauseMenuScreen, PauseMenuState};
@@ -26,6 +28,11 @@ enum Step {
     WalkTo(GroundVector),
     WalkToChest,
     Interact,
+    WaitForDeserter(CreatureAction),
+    WaitForPlayerDeath,
+    WaitForRespawn,
+    StrikeDeserter,
+    WaitForDeserterDeath,
     EquipChestContents,
     CloseContainer,
     OpenPauseMenu,
@@ -76,18 +83,40 @@ const SCRIPT: &[Step] = &[
     Step::Wait(30),
     Step::Shot("equipped.png"),
     Step::CloseContainer,
-    Step::Wait(10),
+    Step::Walk(GroundVector::new(0.0, 1.0), 24),
+    Step::Wait(30),
+    Step::Shot("equipped_front.png"),
     Step::Attack,
     Step::Wait(18),
     Step::Shot("attack.png"),
     Step::Wait(110),
-    Step::WalkTo(GroundVector::new(-2.0, -4.5)),
-    Step::WalkTo(GroundVector::new(-5.5, -3.8)),
-    Step::Wait(120),
-    Step::Shot("deserter.png"),
-    Step::WalkTo(GroundVector::new(-2.6, -6.2)),
+    Step::WalkTo(GroundVector::new(-1.0, -3.0)),
+    Step::WaitForDeserter(CreatureAction::Approach),
+    Step::Wait(40),
+    Step::Shot("deserter_guard.png"),
+    Step::WaitForDeserter(CreatureAction::WindUp),
+    Step::Wait(35),
+    Step::Shot("deserter_windup.png"),
+    Step::WaitForDeserter(CreatureAction::Recover),
+    Step::Wait(4),
+    Step::Shot("wounded.png"),
+    Step::WaitForPlayerDeath,
+    Step::Wait(100),
+    Step::Shot("fallen.png"),
+    Step::WaitForRespawn,
+    Step::Wait(30),
+    Step::Shot("respawned.png"),
+    Step::WalkTo(GroundVector::new(-1.0, -3.0)),
+    Step::WaitForDeserter(CreatureAction::WindUp),
+    Step::StrikeDeserter,
+    Step::Wait(48),
+    Step::Shot("deserter_flinch.png"),
+    Step::StrikeDeserter,
+    Step::StrikeDeserter,
+    Step::StrikeDeserter,
+    Step::WaitForDeserterDeath,
     Step::Wait(90),
-    Step::Shot("deserter_turn.png"),
+    Step::Shot("deserter_dead.png"),
     Step::OpenPauseMenu,
     Step::Wait(12),
     Step::Shot("pause_menu.png"),
@@ -176,6 +205,16 @@ fn run_capture_script(
             simulation.0.player().position.distance_to(target) <= ARRIVAL_DISTANCE
         }
         Step::WalkToChest => direction_to_chest(&simulation).is_none(),
+        Step::WaitForDeserter(action) => hall_deserter(&simulation).is_some_and(|deserter| {
+            simulation
+                .0
+                .fighter(deserter.id)
+                .is_some_and(|fighter| fighter.action == action)
+        }),
+        Step::WaitForPlayerDeath => !simulation.0.player_is_alive(),
+        Step::WaitForRespawn => simulation.0.player_is_alive(),
+        Step::StrikeDeserter => script.command_sent || hall_deserter(&simulation).is_none(),
+        Step::WaitForDeserterDeath => hall_deserter(&simulation).is_none(),
         Step::Attack | Step::Interact | Step::CloseContainer | Step::EquipChestContents => {
             script.command_sent
         }
@@ -242,6 +281,20 @@ fn send_capture_commands(
         pending.0.push(command);
         script.command_sent = true;
     }
+    if matches!(step, Step::StrikeDeserter)
+        && !script.command_sent
+        && simulation.0.player_is_alive()
+        && simulation.0.player().attack_ticks_left == 0
+        && let Some(deserter) = hall_deserter(&simulation)
+    {
+        let direction = (deserter.position - simulation.0.player().position).normalized();
+        pending.0.push(PlayerCommand::Move {
+            direction,
+            gait: Gait::Walk,
+        });
+        pending.0.push(PlayerCommand::Attack);
+        script.command_sent = true;
+    }
     if matches!(step, Step::EquipChestContents) && !script.command_sent {
         pending.0.extend(equip_chest_contents(&simulation));
         script.command_sent = true;
@@ -261,6 +314,15 @@ fn equip_chest_contents(simulation: &SimulationWorld) -> Vec<PlayerCommand> {
             item_id: item.id,
         })
         .collect()
+}
+
+fn hall_deserter(simulation: &SimulationWorld) -> Option<Creature> {
+    simulation
+        .0
+        .creatures()
+        .iter()
+        .copied()
+        .find(|creature| creature.kind == CreatureKind::Deserter)
 }
 
 fn direction_to_chest(simulation: &SimulationWorld) -> Option<GroundVector> {

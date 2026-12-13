@@ -114,6 +114,13 @@ fn apply_player_moves(
                     HeroPose::Attack
                 }
                 SimulationEvent::PlayerAttackFinished => HeroPose::Idle,
+                SimulationEvent::PlayerDied => HeroPose::Idle,
+                SimulationEvent::PlayerRespawned { position, facing } => {
+                    interp.current = Vec3::new(position.x, 0.0, position.z);
+                    interp.previous = interp.current;
+                    target_facing.0 = facing_rotation(facing);
+                    HeroPose::Idle
+                }
                 SimulationEvent::AttackRejected { .. } => continue,
                 SimulationEvent::ItemEquipped { .. }
                 | SimulationEvent::SlotUnequipped { .. }
@@ -134,7 +141,12 @@ fn apply_player_moves(
                 | SimulationEvent::StaminaChanged { .. }
                 | SimulationEvent::CreatureAppeared { .. }
                 | SimulationEvent::CreatureMoved { .. }
-                | SimulationEvent::CreatureVanished { .. } => continue,
+                | SimulationEvent::CreatureVanished { .. }
+                | SimulationEvent::CreatureActionChanged { .. }
+                | SimulationEvent::CreatureStruck { .. }
+                | SimulationEvent::CreatureDamaged { .. }
+                | SimulationEvent::CreatureDied { .. }
+                | SimulationEvent::PlayerDamaged { .. } => continue,
             };
             for &child in children {
                 if let Ok(mut model) = models.get_mut(child) {

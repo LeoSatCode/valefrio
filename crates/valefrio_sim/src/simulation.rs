@@ -3,17 +3,21 @@ use serde::{Deserialize, Serialize};
 use crate::trigger::CreatureDash;
 use crate::{
     CONTAINER_INTERACT_RANGE, CONTAINER_UNLOCK_TICKS, Collider, Container, ContainerId,
-    ContainerKind, Creature, CreatureId, CreatureKind, DESERTER_TURN_SPEED, DESERTER_WATCH_RANGE,
-    DungeonLayout, EquipmentError, EquipmentItem, EquipmentSlot, GroundItem, GroundVector,
-    Inventory, ItemInstanceId, ItemKind, LURKER_DASH_SPEED, LURKER_PROWL_SPEED, Loadout, Obstacle,
-    PlayerCommand, SimulationEvent, Stamina, SurfaceKind, SurfacePatch, Trigger, TriggerAction,
-    TriggerCondition, TriggerId, WallCrack,
+    ContainerKind, Creature, CreatureAction, CreatureId, CreatureKind, DESERTER_BODY_RADIUS,
+    DESERTER_ENGAGE_RANGE, DESERTER_FLINCH_TICKS, DESERTER_GUARD_WALK_SPEED,
+    DESERTER_RECOVERY_TICKS, DESERTER_STRIKE_ARC_COSINE, DESERTER_STRIKE_DAMAGE,
+    DESERTER_STRIKE_REACH, DESERTER_STRIKES_PER_BREATH, DESERTER_TURN_SPEED, DESERTER_WATCH_RANGE,
+    DESERTER_WINDED_TICKS, DESERTER_WINDUP_TICKS, DungeonLayout, EquipmentError, EquipmentItem,
+    EquipmentSlot, Fighter, GroundItem, GroundVector, Inventory, ItemInstanceId, ItemKind,
+    LURKER_DASH_SPEED, LURKER_PROWL_SPEED, Loadout, Obstacle, PLAYER_MAX_HEALTH,
+    PLAYER_RESPAWN_TICKS, PlayerCommand, STRIKE_ARC_COSINE, SimulationEvent, Stamina, SurfaceKind,
+    SurfacePatch, Trigger, TriggerAction, TriggerCondition, TriggerId, WallCrack, WeaponSwing,
+    weapon_swing, within_arc,
 };
 
 pub const TICK_SECONDS: f32 = 1.0 / 60.0;
 pub const PLAYER_WALK_SPEED: f32 = 1.6;
 pub const PLAYER_RUN_SPEED: f32 = 3.2;
-pub const ATTACK_DURATION_TICKS: u32 = 110;
 pub const PICKUP_RANGE: f32 = 1.5;
 pub const DROP_DISTANCE: f32 = 0.65;
 pub const PLAYER_RADIUS: f32 = 0.3;
@@ -24,6 +28,10 @@ const HALL_CHEST_POSITION: GroundVector = GroundVector::new(7.0, 1.0);
 const HALL_CHEST_YAW: f32 = std::f32::consts::FRAC_PI_2;
 const HALL_DESERTER_POSITION: GroundVector = GroundVector::new(-5.0, -6.0);
 const HALL_ENTRANCE: GroundVector = GroundVector::new(10.0, 1.0);
+const HALL_DESERTER_ID: CreatureId = CreatureId(3);
+const DESERTER_GIVE_UP_RANGE: f32 = 9.0;
+pub const PLAYER_RESPAWN_POSITION: GroundVector = GroundVector::new(8.6, 1.0);
+pub const PLAYER_RESPAWN_FACING: GroundVector = GroundVector::new(-1.0, 0.0);
 const MIDDLE_ROOM_CRACK: WallCrack =
     WallCrack::new(GroundVector::new(25.0, 1.0), GroundVector::new(-1.0, 0.0));
 const HALL_CRACK: WallCrack =
@@ -96,6 +104,9 @@ pub struct PlayerState {
     pub running_unlocked: bool,
     pub stamina: Stamina,
     pub attack_ticks_left: u32,
+    pub attack_swing: Option<WeaponSwing>,
+    pub health: u32,
+    pub respawn_ticks_left: u32,
     pub inventory: Inventory,
     pub loadout: Loadout,
 }
@@ -110,6 +121,9 @@ impl Default for PlayerState {
             running_unlocked: false,
             stamina: Stamina::default(),
             attack_ticks_left: 0,
+            attack_swing: None,
+            health: PLAYER_MAX_HEALTH,
+            respawn_ticks_left: 0,
             inventory: Inventory::default(),
             loadout: Loadout::default(),
         }
@@ -132,6 +146,7 @@ pub struct Simulation {
     opening: Option<ContainerOpening>,
     surfaces: Vec<SurfacePatch>,
     creatures: Vec<Creature>,
+    fighters: Vec<Fighter>,
     obstacles: Vec<Obstacle>,
     layout: DungeonLayout,
     wall_cracks: Vec<WallCrack>,
@@ -163,6 +178,7 @@ impl Default for Simulation {
         ));
 
         let layout = DungeonLayout::test_level();
+        let deserter = hall_deserter();
         Self {
             player: PlayerState {
                 position: layout.player_start(),
@@ -181,7 +197,12 @@ impl Default for Simulation {
                 GroundVector::new(2.5, -0.5),
                 GroundVector::new(5.5, 2.5),
             )],
-            creatures: vec![hall_deserter()],
+            creatures: vec![deserter],
+            fighters: vec![Fighter::deserter(
+                deserter.id,
+                deserter.position,
+                deserter.facing,
+            )],
             wall_cracks: vec![MIDDLE_ROOM_CRACK, HALL_CRACK],
             triggers: vec![lurker_crossing(), running_unlock(), lurker_prowl()],
             dashes: Vec::new(),
@@ -289,6 +310,33 @@ impl Simulation {
         self.creatures.push(creature);
     }
 
+    pub fn creature(&self, id: CreatureId) -> Option<&Creature> {
+        self.creatures.iter().find(|creature| creature.id == id)
+    }
+
+    pub fn fighters(&self) -> &[Fighter] {
+        &self.fighters
+    }
+
+    pub fn fighter(&self, id: CreatureId) -> Option<&Fighter> {
+        self.fighters
+            .iter()
+            .find(|fighter| fighter.creature_id == id)
+    }
+
+    pub fn spawn_fighter(&mut self, creature: Creature) {
+        self.creatures.push(creature);
+        self.fighters.push(Fighter::deserter(
+            creature.id,
+            creature.position,
+            creature.facing,
+        ));
+    }
+
+    pub fn player_is_alive(&self) -> bool {
+        self.player.health > 0 && self.player.respawn_ticks_left == 0
+    }
+
     pub fn wall_cracks(&self) -> &[WallCrack] {
         &self.wall_cracks
     }
@@ -326,34 +374,269 @@ impl Simulation {
     }
 
     pub fn tick(&mut self, commands: &[PlayerCommand]) -> Vec<SimulationEvent> {
-        let mut events = self.tick_player(commands);
+        let mut events = if self.player.respawn_ticks_left > 0 {
+            self.wait_for_respawn()
+        } else {
+            self.tick_player(commands)
+        };
         self.update_stamina(&mut events);
         self.fire_triggers(&mut events);
         self.advance_dashes(&mut events);
-        self.watch_player(&mut events);
+        self.advance_fighters(&mut events);
         events
     }
 
-    fn watch_player(&mut self, events: &mut Vec<SimulationEvent>) {
-        let player = self.player.position;
-        for creature in &mut self.creatures {
-            if creature.hidden
-                || !creature.kind.watches_the_player()
-                || creature.position.distance_to(player) > DESERTER_WATCH_RANGE
-            {
+    fn wait_for_respawn(&mut self) -> Vec<SimulationEvent> {
+        let mut events = Vec::new();
+        self.player.respawn_ticks_left -= 1;
+        if self.player.respawn_ticks_left == 0 {
+            self.respawn_player(&mut events);
+        }
+        events
+    }
+
+    fn respawn_player(&mut self, events: &mut Vec<SimulationEvent>) {
+        self.player.position = PLAYER_RESPAWN_POSITION;
+        self.player.facing = PLAYER_RESPAWN_FACING;
+        self.player.health = PLAYER_MAX_HEALTH;
+        self.player.stamina = Stamina::default();
+        events.push(SimulationEvent::PlayerRespawned {
+            position: self.player.position,
+            facing: self.player.facing,
+        });
+        events.push(SimulationEvent::StaminaChanged {
+            stamina: self.player.stamina.fraction(),
+            exhausted: false,
+        });
+        for index in 0..self.fighters.len() {
+            let fighter = self.fighters[index].restored();
+            self.fighters[index] = fighter;
+            let Some(creature) = self
+                .creatures
+                .iter_mut()
+                .find(|creature| creature.id == fighter.creature_id)
+            else {
                 continue;
-            }
-            let turned = creature.turned_toward(player, DESERTER_TURN_SPEED * TICK_SECONDS);
-            if turned.facing == creature.facing {
-                continue;
-            }
-            *creature = turned;
+            };
+            creature.position = fighter.home;
+            creature.facing = fighter.home_facing;
             events.push(SimulationEvent::CreatureMoved {
                 creature_id: creature.id,
                 position: creature.position,
                 facing: creature.facing,
                 speed: 0.0,
             });
+            events.push(SimulationEvent::CreatureActionChanged {
+                creature_id: creature.id,
+                action: CreatureAction::Idle,
+            });
+        }
+    }
+
+    fn damage_player(&mut self, amount: u32, events: &mut Vec<SimulationEvent>) {
+        if !self.player_is_alive() {
+            return;
+        }
+        self.player.health = self.player.health.saturating_sub(amount);
+        events.push(SimulationEvent::PlayerDamaged {
+            amount,
+            health: self.player.health,
+        });
+        if self.player.health > 0 {
+            return;
+        }
+        self.player.respawn_ticks_left = PLAYER_RESPAWN_TICKS;
+        self.player.attack_ticks_left = 0;
+        self.player.attack_swing = None;
+        self.player.moving = false;
+        self.opening = None;
+        if let Some(container_id) = self.open_container.take() {
+            events.push(SimulationEvent::ContainerClosed { container_id });
+        }
+        events.push(SimulationEvent::PlayerDied);
+    }
+
+    fn resolve_player_strike(&mut self, swing: WeaponSwing, events: &mut Vec<SimulationEvent>) {
+        let origin = self.player.position;
+        let facing = self.player.facing;
+        let reach = swing.reach;
+        let struck: Vec<CreatureId> = self
+            .creatures
+            .iter()
+            .filter(|creature| !creature.hidden && self.fighter(creature.id).is_some())
+            .filter(|creature| {
+                within_arc(
+                    origin,
+                    facing,
+                    creature.position,
+                    reach + creature.kind.body_radius(),
+                    STRIKE_ARC_COSINE,
+                )
+            })
+            .map(|creature| creature.id)
+            .collect();
+        for creature_id in struck {
+            self.damage_creature(creature_id, swing.damage, events);
+        }
+    }
+
+    fn damage_creature(
+        &mut self,
+        creature_id: CreatureId,
+        amount: u32,
+        events: &mut Vec<SimulationEvent>,
+    ) {
+        let Some(fighter) = self
+            .fighters
+            .iter_mut()
+            .find(|fighter| fighter.creature_id == creature_id)
+        else {
+            return;
+        };
+        fighter.health = fighter.health.saturating_sub(amount);
+        events.push(SimulationEvent::CreatureDamaged {
+            creature_id,
+            amount,
+            health: fighter.health,
+        });
+        if fighter.health == 0 {
+            self.fighters
+                .retain(|fighter| fighter.creature_id != creature_id);
+            self.creatures.retain(|creature| creature.id != creature_id);
+            events.push(SimulationEvent::CreatureDied { creature_id });
+            return;
+        }
+        fighter.action = CreatureAction::Flinch;
+        fighter.ticks_left = DESERTER_FLINCH_TICKS;
+        events.push(SimulationEvent::CreatureActionChanged {
+            creature_id,
+            action: CreatureAction::Flinch,
+        });
+    }
+
+    fn advance_fighters(&mut self, events: &mut Vec<SimulationEvent>) {
+        let ids: Vec<CreatureId> = self
+            .fighters
+            .iter()
+            .map(|fighter| fighter.creature_id)
+            .collect();
+        for creature_id in ids {
+            self.advance_fighter(creature_id, events);
+        }
+    }
+
+    fn advance_fighter(&mut self, creature_id: CreatureId, events: &mut Vec<SimulationEvent>) {
+        let (Some(&fighter), Some(&creature)) =
+            (self.fighter(creature_id), self.creature(creature_id))
+        else {
+            return;
+        };
+        let mut fighter = fighter;
+        let mut creature = creature;
+        let player = self.player.position;
+        let before = creature;
+        let previous_action = fighter.action;
+        let mut speed = 0.0;
+        if self.player_is_alive() {
+            if fighter.is_aiming() {
+                creature = creature.turned_toward(player, DESERTER_TURN_SPEED * TICK_SECONDS);
+            }
+            let distance = creature.position.distance_to(player);
+            let rested_action = if distance <= DESERTER_WATCH_RANGE {
+                CreatureAction::Approach
+            } else {
+                CreatureAction::Idle
+            };
+            fighter.ticks_left = fighter.ticks_left.saturating_sub(1);
+            match fighter.action {
+                CreatureAction::Idle => fighter.action = rested_action,
+                CreatureAction::Approach if distance > DESERTER_GIVE_UP_RANGE => {
+                    fighter.action = CreatureAction::Idle;
+                }
+                CreatureAction::Approach if distance <= DESERTER_ENGAGE_RANGE => {
+                    if fighter.breath == 0 {
+                        fighter.action = CreatureAction::Winded;
+                        fighter.ticks_left = DESERTER_WINDED_TICKS;
+                    } else {
+                        fighter.action = CreatureAction::WindUp;
+                        fighter.ticks_left = DESERTER_WINDUP_TICKS;
+                    }
+                }
+                CreatureAction::Approach => {
+                    let toward = (player - creature.position).normalized();
+                    let wanted =
+                        creature.position + toward * (DESERTER_GUARD_WALK_SPEED * TICK_SECONDS);
+                    creature.position =
+                        self.resolve_circle(wanted, DESERTER_BODY_RADIUS, Some(creature_id));
+                    speed = DESERTER_GUARD_WALK_SPEED;
+                }
+                CreatureAction::WindUp if fighter.ticks_left == 0 => {
+                    let landed = within_arc(
+                        creature.position,
+                        creature.facing,
+                        player,
+                        DESERTER_STRIKE_REACH,
+                        DESERTER_STRIKE_ARC_COSINE,
+                    );
+                    events.push(SimulationEvent::CreatureStruck {
+                        creature_id,
+                        landed,
+                    });
+                    fighter.breath = fighter.breath.saturating_sub(1);
+                    fighter.action = CreatureAction::Recover;
+                    fighter.ticks_left = DESERTER_RECOVERY_TICKS;
+                    if landed {
+                        self.damage_player(DESERTER_STRIKE_DAMAGE, events);
+                    }
+                }
+                CreatureAction::Recover if fighter.ticks_left == 0 => {
+                    if fighter.breath == 0 {
+                        fighter.action = CreatureAction::Winded;
+                        fighter.ticks_left = DESERTER_WINDED_TICKS;
+                    } else {
+                        fighter.action = rested_action;
+                    }
+                }
+                CreatureAction::Winded if fighter.ticks_left == 0 => {
+                    fighter.breath = DESERTER_STRIKES_PER_BREATH;
+                    fighter.action = rested_action;
+                }
+                CreatureAction::Flinch if fighter.ticks_left == 0 => {
+                    fighter.action = rested_action;
+                }
+                _ => {}
+            }
+        } else {
+            fighter.action = CreatureAction::Idle;
+            fighter.ticks_left = 0;
+        }
+        if creature != before {
+            events.push(SimulationEvent::CreatureMoved {
+                creature_id,
+                position: creature.position,
+                facing: creature.facing,
+                speed,
+            });
+        }
+        if fighter.action != previous_action {
+            events.push(SimulationEvent::CreatureActionChanged {
+                creature_id,
+                action: fighter.action,
+            });
+        }
+        if let Some(slot) = self
+            .fighters
+            .iter_mut()
+            .find(|slot| slot.creature_id == creature_id)
+        {
+            *slot = fighter;
+        }
+        if let Some(slot) = self
+            .creatures
+            .iter_mut()
+            .find(|slot| slot.id == creature_id)
+        {
+            *slot = creature;
         }
     }
 
@@ -526,7 +809,13 @@ impl Simulation {
         if self.player.attack_ticks_left > 0 {
             reject_busy_commands(commands, &mut events);
             self.player.attack_ticks_left -= 1;
+            if let Some(swing) = self.player.attack_swing
+                && self.player.attack_ticks_left == swing.ticks_left_at_strike()
+            {
+                self.resolve_player_strike(swing, &mut events);
+            }
             if self.player.attack_ticks_left == 0 {
+                self.player.attack_swing = None;
                 events.push(SimulationEvent::PlayerAttackFinished);
             }
             return events;
@@ -632,9 +921,10 @@ impl Simulation {
             }
         }
         if commands.contains(&PlayerCommand::Attack) {
-            match self.player.loadout.equipped(EquipmentSlot::Weapon) {
-                Some(weapon) => {
-                    self.start_attack(direction, weapon.kind, &mut events);
+            let weapon = self.player.loadout.equipped(EquipmentSlot::Weapon);
+            match weapon.and_then(|weapon| weapon_swing(weapon.kind).map(|swing| (weapon, swing))) {
+                Some((weapon, swing)) => {
+                    self.start_attack(direction, weapon.kind, swing, &mut events);
                     return events;
                 }
                 None => events.push(SimulationEvent::AttackRejected {
@@ -672,6 +962,24 @@ impl Simulation {
     }
 
     fn resolve_collisions(&self, wanted: GroundVector) -> GroundVector {
+        self.resolve_circle(wanted, PLAYER_RADIUS, None)
+    }
+
+    fn resolve_circle(
+        &self,
+        wanted: GroundVector,
+        radius: f32,
+        mover: Option<CreatureId>,
+    ) -> GroundVector {
+        let player_body = mover.map(|_| {
+            Obstacle::new(
+                self.player.position,
+                0.0,
+                Collider::Circle {
+                    radius: PLAYER_RADIUS,
+                },
+            )
+        });
         let blockers: Vec<Obstacle> = self
             .obstacles
             .iter()
@@ -680,17 +988,18 @@ impl Simulation {
             .chain(
                 self.creatures
                     .iter()
-                    .filter(|creature| !creature.hidden)
+                    .filter(|creature| !creature.hidden && Some(creature.id) != mover)
                     .map(Creature::obstacle),
             )
             .chain(self.layout.walls().iter().copied())
+            .chain(player_body)
             .filter(|blocker| blocker.position.distance_to(wanted) < COLLISION_REACH)
             .collect();
         let mut position = wanted;
         for _ in 0..COLLISION_PASSES {
             let mut moved = false;
             for blocker in &blockers {
-                let correction = blocker.push_out(position, PLAYER_RADIUS);
+                let correction = blocker.push_out(position, radius);
                 if !correction.is_zero() {
                     position = position + correction;
                     moved = true;
@@ -808,13 +1117,15 @@ impl Simulation {
         &mut self,
         direction: GroundVector,
         weapon: ItemKind,
+        swing: WeaponSwing,
         events: &mut Vec<SimulationEvent>,
     ) {
         if !direction.is_zero() {
             self.player.facing = direction.normalized();
         }
         self.player.moving = false;
-        self.player.attack_ticks_left = ATTACK_DURATION_TICKS;
+        self.player.attack_ticks_left = swing.duration_ticks;
+        self.player.attack_swing = Some(swing);
         events.push(SimulationEvent::PlayerAttacked {
             facing: self.player.facing,
             weapon,
@@ -1358,7 +1669,7 @@ fn reject_busy_commands(commands: &[PlayerCommand], events: &mut Vec<SimulationE
 
 fn hall_deserter() -> Creature {
     Creature::new(
-        CreatureId(3),
+        HALL_DESERTER_ID,
         CreatureKind::Deserter,
         HALL_DESERTER_POSITION,
     )

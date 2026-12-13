@@ -527,7 +527,11 @@ fn spawn_equipment_doll(
             );
             spawn_equipment_row(
                 doll,
-                [None, Some(EquipmentSlot::Legs), None],
+                [
+                    None,
+                    Some(EquipmentSlot::Legs),
+                    Some(EquipmentSlot::OffHand),
+                ],
                 loadout,
                 icons,
                 font,
@@ -548,6 +552,7 @@ fn spawn_doll_connectors(parent: &mut ChildSpawnerCommands) {
         (27.0, 90.0, 138.0, 6.0),
         (24.0, 93.0, 6.0, 132.0),
         (27.0, 222.0, 66.0, 6.0),
+        (156.0, 93.0, 6.0, 66.0),
     ];
     for (left, top, width, height) in bars {
         parent.spawn((

@@ -22,10 +22,10 @@ All gameplay rules MUST live in `crates/valefrio_sim` (no Bevy dependency). The 
 - **`src/equipment.rs`**:
   - `DEFAULT_INVENTORY_CAPACITY = 24`
   - `ItemCategory` (`Weapon` -> `"Armas"`, `Armor` -> `"Armaduras"`) with `ItemCategory::ALL`, `index()`, and `display_name()` (extensible for future item categories).
-  - `EquipmentSlot` (`Head`, `Torso`, `Shoulders`, `Hands`, `Legs`, `Feet`, `Weapon`) with `EquipmentSlot::ALL`, `category()`, and Portuguese `display_name()`.
-  - `ItemKind` (`RustyTorso`, `RustyShoulders`, `RustyGloves`, `OldPants`, `RustyBoots`, `GreatSword`) mapping each kind to its `EquipmentSlot`, `category()`, and Portuguese `display_name()`.
+  - `EquipmentSlot` (`Head`, `Torso`, `Shoulders`, `Hands`, `Legs`, `Feet`, `Weapon`, `OffHand` "Mão Secundária", in the Weapon category) with `EquipmentSlot::ALL`, `category()`, and Portuguese `display_name()`. In the Equipment window the off hand sits right of `Legs`, joined to `Shoulders` by a connector bar.
+  - `ItemKind` (`RustyTorso`, `RustyShoulders`, `RustyGloves`, `OldPants`, `RustyBoots`, `GreatSword`, `ShortSword` "Espada Curta Gasta", `CrackedShield` "Escudo Rachado") with `ItemKind::ALL`, mapping each kind to its `EquipmentSlot`, `category()`, and Portuguese `display_name()`. Client lists (ground models, icons) iterate `ItemKind::ALL`; icons come from `item_pattern` (the short sword has its own shorter blade, the shield pattern doubles as the off-hand silhouette).
   - `ItemInstanceId(pub u32)`, `EquipmentItem { id, kind, level }` (with `category()`), `GroundItem { item, position }`.
-  - `Loadout` (`Loadout::starter_kit()` lists the 5 `StarterArmor` pieces + `GreatSword`; `Loadout::starter()` equips them, leaving `Head` empty). **The player starts with an empty loadout and bag**: the kit lies in the locked hall chest, facing the corridor (`tests/intro.rs`). Tests that need an equipped hero use `common::in_main_hall()`, which equips `Loadout::starter()`.
+  - `Loadout` (`Loadout::starter_kit()` lists the 5 `StarterArmor` pieces + `ShortSword` + `CrackedShield`; the `GreatSword` stays in the game, out of the chest; `Loadout::starter()` equips them, leaving `Head` empty). **The player starts with an empty loadout and bag**: the kit lies in the locked hall chest, facing the corridor (`tests/intro.rs`). Tests that need an equipped hero use `common::in_main_hall()`, which equips `Loadout::starter()`.
   - `Inventory` (fixed-slot `Vec<Option<EquipmentItem>>` preserving exact slot positions with `slots`, `item_count`, `items`, `get`, `find`, `find_slot`, `add`, `remove`, `place_at`, `swap_slots`, `sort_by_equipment_type`, `is_full`).
   - `EquipmentError`: `ItemNotInInventory`, `SlotEmpty`, `InventoryFull`, `PlayerBusy`, `NoItemInRange`, `NoContainerInRange`, `ContainerNotOpen`, `ContainerFull`, `ItemNotInContainer`, `InvalidSlot`, `SlotOccupied`.
 - **`src/container.rs`**:
@@ -63,11 +63,12 @@ All gameplay rules MUST live in `crates/valefrio_sim` (no Bevy dependency). The 
 ## 2. Art & Blender 5.2 Pipeline (`tools/`)
 
 - **Hero Rig (`tools/build_hero.py`)**:
-  - Combines `assets/characters/Character_Base.fbx`, `assets/equippments/StarterArmor/*.fbx`, `assets/weapons/GreatSword.fbx`, and Mixamo animations into `assets/models/hero.glb`.
-  - Hero mesh names used by `crates/valefrio_client/src/hero.rs` (`slot_for_mesh_name`) to toggle visibility per equipped `EquipmentSlot`: `"Torso"`, `"Shoulder"`, `"Gloves"`, `"Legs"`, `"Boots"`, `"GreatSword"`.
+  - Combines `assets/characters/Character_Base.fbx`, `assets/equippments/StarterArmor/*.fbx`, `assets/weapons/GreatSword.fbx`, the deserter's short sword and shield (`Models/deserter/deserter.blend`, attached by `tools/held_weapons.py`, scaled by `1 / 0.46`), and Mixamo animations into `assets/models/hero.glb`. The sword-and-shield clips (`sword_idle`, `sword_walk`, `sword_run`, `sword_attack`) are the deserter's Mixamo files in `Models/deserter/mixamo/`; their hips travel is in meters, so `load_clip_action` scales it to the hero's centimeter rig. Previews show only the weapons of each clip's stance.
+  - Hero mesh names used by `crates/valefrio_client/src/hero.rs` (`item_for_mesh_name`) to show a piece only while that exact `ItemKind` is equipped: `"Torso"`, `"Shoulder"`, `"Gloves"`, `"Legs"`, `"Boots"`, `"GreatSword"`, `"ShortSword"`, `"BrokenShield"`.
 - **Static Ground Items (`tools/build_items.py`)**:
   - Exports static, unrigged, flat-shaded, matte `.glb` files (no armature, no animations) lying flat on the ground (`-90°` around X, `ITEM_SCALE = 0.46`, centered X/Y, `min_z = 0.005`) into `assets/models/items/`:
-    - `great_sword.glb`, `old_pants.glb`, `rusty_boots.glb`, `rusty_gloves.glb`, `rusty_shoulders.glb`, `rusty_torso.glb`.
+    - `great_sword.glb`, `old_pants.glb`, `rusty_boots.glb`, `rusty_gloves.glb`, `rusty_shoulders.glb`, `rusty_torso.glb` (hero-sized FBX, `HERO_ITEM_SCALE` 0.46);
+    - `short_sword.glb`, `cracked_shield.glb` (from `deserter.blend`, already in meters, `DESERTER_ITEM_SCALE` 1.0).
   - Textures must sit **next to their FBX** inside `assets/` (e.g. `assets/weapons/GreatSword.png`). Blender's FBX importer looks there when the absolute path baked into the FBX does not exist, so the build works on any machine. `resolve_missing_textures()` (extract from `hero.glb`) is only a last-resort fallback.
   - Run from repo root and always inspect the rendered previews:
     ```powershell

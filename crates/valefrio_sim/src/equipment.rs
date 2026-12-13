@@ -37,10 +37,11 @@ pub enum EquipmentSlot {
     Legs,
     Feet,
     Weapon,
+    OffHand,
 }
 
 impl EquipmentSlot {
-    pub const COUNT: usize = 7;
+    pub const COUNT: usize = 8;
 
     pub const ALL: [Self; Self::COUNT] = [
         Self::Head,
@@ -50,6 +51,7 @@ impl EquipmentSlot {
         Self::Legs,
         Self::Feet,
         Self::Weapon,
+        Self::OffHand,
     ];
 
     pub const fn index(self) -> usize {
@@ -61,6 +63,7 @@ impl EquipmentSlot {
             Self::Legs => 4,
             Self::Feet => 5,
             Self::Weapon => 6,
+            Self::OffHand => 7,
         }
     }
 
@@ -73,12 +76,13 @@ impl EquipmentSlot {
             Self::Legs => "Pernas",
             Self::Feet => "Pés",
             Self::Weapon => "Arma",
+            Self::OffHand => "Mão Secundária",
         }
     }
 
     pub const fn category(self) -> ItemCategory {
         match self {
-            Self::Weapon => ItemCategory::Weapon,
+            Self::Weapon | Self::OffHand => ItemCategory::Weapon,
             Self::Head | Self::Torso | Self::Shoulders | Self::Hands | Self::Legs | Self::Feet => {
                 ItemCategory::Armor
             }
@@ -94,9 +98,22 @@ pub enum ItemKind {
     OldPants,
     RustyBoots,
     GreatSword,
+    ShortSword,
+    CrackedShield,
 }
 
 impl ItemKind {
+    pub const ALL: [Self; 8] = [
+        Self::RustyTorso,
+        Self::RustyShoulders,
+        Self::RustyGloves,
+        Self::OldPants,
+        Self::RustyBoots,
+        Self::GreatSword,
+        Self::ShortSword,
+        Self::CrackedShield,
+    ];
+
     pub const fn slot(self) -> EquipmentSlot {
         match self {
             Self::RustyTorso => EquipmentSlot::Torso,
@@ -104,7 +121,8 @@ impl ItemKind {
             Self::RustyGloves => EquipmentSlot::Hands,
             Self::OldPants => EquipmentSlot::Legs,
             Self::RustyBoots => EquipmentSlot::Feet,
-            Self::GreatSword => EquipmentSlot::Weapon,
+            Self::GreatSword | Self::ShortSword => EquipmentSlot::Weapon,
+            Self::CrackedShield => EquipmentSlot::OffHand,
         }
     }
 
@@ -120,6 +138,8 @@ impl ItemKind {
             Self::OldPants => "Calças Puídas",
             Self::RustyBoots => "Botas Enferrujadas",
             Self::GreatSword => "Montante de Ferro",
+            Self::ShortSword => "Espada Curta Gasta",
+            Self::CrackedShield => "Escudo Rachado",
         }
     }
 }
@@ -183,14 +203,15 @@ impl Loadout {
         loadout
     }
 
-    pub fn starter_kit() -> [EquipmentItem; 6] {
+    pub fn starter_kit() -> [EquipmentItem; 7] {
         [
             (1, ItemKind::RustyTorso),
             (2, ItemKind::RustyShoulders),
             (3, ItemKind::RustyGloves),
             (4, ItemKind::OldPants),
             (5, ItemKind::RustyBoots),
-            (6, ItemKind::GreatSword),
+            (6, ItemKind::ShortSword),
+            (7, ItemKind::CrackedShield),
         ]
         .map(|(id, kind)| EquipmentItem::new(ItemInstanceId(id), kind, 1))
     }

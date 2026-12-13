@@ -5,7 +5,7 @@ use bevy::light::NotShadowCaster;
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 use bevy::world_serialization::WorldInstanceReady;
-use valefrio_sim::{EquipmentSlot, Loadout, SimulationEvent};
+use valefrio_sim::{EquipmentSlot, ItemKind, Loadout, SimulationEvent};
 
 use crate::hero_sounds::add_hero_sound_events;
 use crate::simulation_bridge::{SimulationOutput, SimulationWorld};
@@ -38,46 +38,71 @@ pub enum HeroPose {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+enum HeroStance {
+    Unarmed,
+    GreatSword,
+    SwordAndShield,
+}
+
+impl HeroStance {
+    fn for_loadout(loadout: &Loadout) -> Self {
+        match loadout
+            .equipped(EquipmentSlot::Weapon)
+            .map(|item| item.kind)
+        {
+            None => Self::Unarmed,
+            Some(ItemKind::GreatSword) => Self::GreatSword,
+            Some(_) => Self::SwordAndShield,
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 struct HeroClip {
     pose: HeroPose,
-    armed: bool,
+    stance: HeroStance,
 }
 
 impl HeroClip {
-    const ALL: [HeroClip; 7] = [
-        HeroClip::armed(HeroPose::Idle),
-        HeroClip::armed(HeroPose::Walk),
-        HeroClip::armed(HeroPose::Run),
-        HeroClip::armed(HeroPose::Attack),
-        HeroClip::unarmed(HeroPose::Idle),
-        HeroClip::unarmed(HeroPose::Walk),
-        HeroClip::unarmed(HeroPose::Run),
+    const ALL: [HeroClip; 11] = [
+        HeroClip::new(HeroPose::Idle, HeroStance::GreatSword),
+        HeroClip::new(HeroPose::Walk, HeroStance::GreatSword),
+        HeroClip::new(HeroPose::Run, HeroStance::GreatSword),
+        HeroClip::new(HeroPose::Attack, HeroStance::GreatSword),
+        HeroClip::new(HeroPose::Idle, HeroStance::SwordAndShield),
+        HeroClip::new(HeroPose::Walk, HeroStance::SwordAndShield),
+        HeroClip::new(HeroPose::Run, HeroStance::SwordAndShield),
+        HeroClip::new(HeroPose::Attack, HeroStance::SwordAndShield),
+        HeroClip::new(HeroPose::Idle, HeroStance::Unarmed),
+        HeroClip::new(HeroPose::Walk, HeroStance::Unarmed),
+        HeroClip::new(HeroPose::Run, HeroStance::Unarmed),
     ];
 
-    const fn armed(pose: HeroPose) -> Self {
-        Self { pose, armed: true }
+    const fn new(pose: HeroPose, stance: HeroStance) -> Self {
+        Self { pose, stance }
     }
 
-    const fn unarmed(pose: HeroPose) -> Self {
-        Self { pose, armed: false }
-    }
-
-    fn for_pose(pose: HeroPose, armed: bool) -> Self {
-        Self {
-            pose,
-            armed: armed || pose == HeroPose::Attack,
-        }
+    fn for_pose(pose: HeroPose, stance: HeroStance) -> Self {
+        let stance = match (pose, stance) {
+            (HeroPose::Attack, HeroStance::Unarmed) => HeroStance::SwordAndShield,
+            _ => stance,
+        };
+        Self { pose, stance }
     }
 
     fn name(self) -> &'static str {
-        match (self.pose, self.armed) {
-            (HeroPose::Idle, true) => "idle",
-            (HeroPose::Walk, true) => "walk",
-            (HeroPose::Run, true) => "run",
-            (HeroPose::Attack, _) => "attack",
-            (HeroPose::Idle, false) => "unarmed_idle",
-            (HeroPose::Walk, false) => "unarmed_walk",
-            (HeroPose::Run, false) => "unarmed_run",
+        match (self.stance, self.pose) {
+            (HeroStance::GreatSword, HeroPose::Idle) => "idle",
+            (HeroStance::GreatSword, HeroPose::Walk) => "walk",
+            (HeroStance::GreatSword, HeroPose::Run) => "run",
+            (HeroStance::GreatSword, HeroPose::Attack) => "attack",
+            (HeroStance::SwordAndShield, HeroPose::Idle) => "sword_idle",
+            (HeroStance::SwordAndShield, HeroPose::Walk) => "sword_walk",
+            (HeroStance::SwordAndShield, HeroPose::Run) => "sword_run",
+            (HeroStance::SwordAndShield | HeroStance::Unarmed, HeroPose::Attack) => "sword_attack",
+            (HeroStance::Unarmed, HeroPose::Idle) => "unarmed_idle",
+            (HeroStance::Unarmed, HeroPose::Walk) => "unarmed_walk",
+            (HeroStance::Unarmed, HeroPose::Run) => "unarmed_run",
         }
     }
 }
@@ -91,10 +116,10 @@ impl HeroPose {
 #[derive(Component)]
 pub struct HeroModel {
     pub wanted: HeroPose,
-    armed: bool,
+    stance: HeroStance,
     current: Option<HeroClip>,
     rig: Option<Entity>,
-    equipment_meshes: HashMap<EquipmentSlot, Vec<Entity>>,
+    equipment_meshes: HashMap<ItemKind, Vec<Entity>>,
 }
 
 #[derive(Resource)]
@@ -119,7 +144,7 @@ pub fn hero_model_bundle(assets: &AssetServer) -> impl Bundle {
         Name::new("HeroModel"),
         HeroModel {
             wanted: HeroPose::Idle,
-            armed: true,
+            stance: HeroStance::Unarmed,
             current: None,
             rig: None,
             equipment_meshes: HashMap::new(),
@@ -153,42 +178,43 @@ pub fn prepare_hero_rig(
             commands.entity(descendant).insert(NotShadowCaster);
         }
         if let Ok(name) = names.get(descendant)
-            && let Some(slot) = slot_for_mesh_name(name.as_str())
+            && let Some(kind) = item_for_mesh_name(name.as_str())
         {
             hero.equipment_meshes
-                .entry(slot)
+                .entry(kind)
                 .or_default()
                 .push(descendant);
         }
     }
     let loadout = &simulation.0.player().loadout;
-    hero.armed = is_armed(loadout);
+    hero.stance = HeroStance::for_loadout(loadout);
     apply_loadout_visibility(&hero.equipment_meshes, loadout, &mut visibilities);
 }
 
-fn is_armed(loadout: &Loadout) -> bool {
-    loadout.equipped(EquipmentSlot::Weapon).is_some()
-}
-
-fn slot_for_mesh_name(name: &str) -> Option<EquipmentSlot> {
+fn item_for_mesh_name(name: &str) -> Option<ItemKind> {
     match name {
-        "Torso" => Some(EquipmentSlot::Torso),
-        "Shoulder" => Some(EquipmentSlot::Shoulders),
-        "Gloves" => Some(EquipmentSlot::Hands),
-        "Legs" => Some(EquipmentSlot::Legs),
-        "Boots" => Some(EquipmentSlot::Feet),
-        "GreatSword" => Some(EquipmentSlot::Weapon),
+        "Torso" => Some(ItemKind::RustyTorso),
+        "Shoulder" => Some(ItemKind::RustyShoulders),
+        "Gloves" => Some(ItemKind::RustyGloves),
+        "Legs" => Some(ItemKind::OldPants),
+        "Boots" => Some(ItemKind::RustyBoots),
+        "GreatSword" => Some(ItemKind::GreatSword),
+        "ShortSword" => Some(ItemKind::ShortSword),
+        "BrokenShield" => Some(ItemKind::CrackedShield),
         _ => None,
     }
 }
 
 fn apply_loadout_visibility(
-    equipment_meshes: &HashMap<EquipmentSlot, Vec<Entity>>,
+    equipment_meshes: &HashMap<ItemKind, Vec<Entity>>,
     loadout: &Loadout,
     visibilities: &mut Query<&mut Visibility>,
 ) {
-    for (&slot, entities) in equipment_meshes {
-        let target = if loadout.equipped(slot).is_some() {
+    for (&kind, entities) in equipment_meshes {
+        let worn = loadout
+            .equipped(kind.slot())
+            .is_some_and(|item| item.kind == kind);
+        let target = if worn {
             Visibility::Inherited
         } else {
             Visibility::Hidden
@@ -218,7 +244,7 @@ fn sync_hero_equipment(
     }
     let loadout = &simulation.0.player().loadout;
     for mut hero in &mut heroes {
-        hero.armed = is_armed(loadout);
+        hero.stance = HeroStance::for_loadout(loadout);
         apply_loadout_visibility(&hero.equipment_meshes, loadout, &mut visibilities);
     }
 }
@@ -261,7 +287,7 @@ fn update_hero_pose(
         let Some(rig) = hero.rig else {
             continue;
         };
-        let wanted = HeroClip::for_pose(hero.wanted, hero.armed);
+        let wanted = HeroClip::for_pose(hero.wanted, hero.stance);
         if hero.current == Some(wanted) {
             continue;
         }

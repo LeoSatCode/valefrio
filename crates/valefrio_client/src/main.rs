@@ -2,6 +2,7 @@ mod ambience;
 mod arena;
 mod audio_mixer;
 mod capture;
+mod combat_feedback;
 mod containers;
 mod creature_sounds;
 mod creatures;
@@ -26,6 +27,7 @@ use ambience::AmbiencePlugin;
 use arena::ArenaPlugin;
 use audio_mixer::AudioMixerPlugin;
 use capture::CapturePlugin;
+use combat_feedback::CombatFeedbackPlugin;
 use containers::ContainersPlugin;
 use creature_sounds::CreatureSoundsPlugin;
 use creatures::CreaturesPlugin;
@@ -61,7 +63,12 @@ fn main() -> AppExit {
             ContainersPlugin,
             CreaturesPlugin,
             CreatureSoundsPlugin,
-            (GroundItemsPlugin, StaminaBarPlugin, AmbiencePlugin),
+            (
+                GroundItemsPlugin,
+                StaminaBarPlugin,
+                AmbiencePlugin,
+                CombatFeedbackPlugin,
+            ),
             FollowCameraPlugin,
             OcclusionFadePlugin,
             InventoryUiPlugin,

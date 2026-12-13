@@ -1,8 +1,8 @@
 mod common;
 
 use valefrio_sim::{
-    ATTACK_DURATION_TICKS, DROP_DISTANCE, EquipmentError, EquipmentItem, EquipmentSlot, GroundItem,
-    GroundVector, Inventory, ItemInstanceId, ItemKind, PICKUP_RANGE, PlayerCommand,
+    DROP_DISTANCE, EquipmentError, EquipmentItem, EquipmentSlot, GroundItem, GroundVector,
+    Inventory, ItemInstanceId, ItemKind, PICKUP_RANGE, PlayerCommand, SHORT_SWORD_SWING,
     SimulationEvent,
 };
 
@@ -151,7 +151,7 @@ fn drop_and_pickup_are_rejected_during_an_attack() {
     let nearby = EquipmentItem::new(ItemInstanceId(88), ItemKind::RustyShoulders, 1);
     simulation.spawn_ground_item(nearby, GroundVector::new(0.3, 0.0));
 
-    simulation.player_mut().attack_ticks_left = ATTACK_DURATION_TICKS;
+    simulation.player_mut().attack_ticks_left = SHORT_SWORD_SWING.duration_ticks;
     let events = simulation.tick(&[
         PlayerCommand::DropItem { item_id: sword.id },
         PlayerCommand::PickupNearestItem,
@@ -224,7 +224,7 @@ fn dropping_equipped_item_unequips_to_ground_even_when_bag_is_full() {
         }]
     );
 
-    simulation.player_mut().attack_ticks_left = ATTACK_DURATION_TICKS;
+    simulation.player_mut().attack_ticks_left = SHORT_SWORD_SWING.duration_ticks;
     let busy = simulation.tick(&[PlayerCommand::DropEquipped {
         slot: EquipmentSlot::Torso,
     }]);

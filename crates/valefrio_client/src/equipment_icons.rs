@@ -29,15 +29,8 @@ impl EquipmentIcons {
         }
 
         let mut item_icons = HashMap::new();
-        for kind in [
-            ItemKind::RustyTorso,
-            ItemKind::RustyShoulders,
-            ItemKind::RustyGloves,
-            ItemKind::OldPants,
-            ItemKind::RustyBoots,
-            ItemKind::GreatSword,
-        ] {
-            let pattern = slot_pattern(kind.slot());
+        for kind in ItemKind::ALL {
+            let pattern = item_pattern(kind);
             let handle = images.add(rasterize_icon(pattern, |ch| item_color(kind, ch)));
             item_icons.insert(kind, handle);
         }
@@ -160,6 +153,22 @@ fn item_color(kind: ItemKind, ch: u8) -> [u8; 4] {
             b'A' => [156, 108, 56, 255],
             _ => [0, 0, 0, 0],
         },
+        ItemKind::ShortSword => match ch {
+            b'#' => [22, 19, 18, 255],
+            b'D' => [76, 68, 62, 255],
+            b'M' => [118, 108, 98, 255],
+            b'L' => [164, 152, 138, 255],
+            b'A' => [98, 64, 40, 255],
+            _ => [0, 0, 0, 0],
+        },
+        ItemKind::CrackedShield => match ch {
+            b'#' => [22, 15, 11, 255],
+            b'D' => [64, 43, 27, 255],
+            b'M' => [104, 72, 44, 255],
+            b'L' => [138, 100, 62, 255],
+            b'A' => [92, 92, 96, 255],
+            _ => [0, 0, 0, 0],
+        },
         _ => match ch {
             b'#' => [24, 18, 15, 255],
             b'D' => [84, 58, 44, 255],
@@ -171,8 +180,70 @@ fn item_color(kind: ItemKind, ch: u8) -> [u8; 4] {
     }
 }
 
+const SHORT_SWORD_PATTERN: [&str; ICON_SIZE] = [
+    "........................",
+    "........................",
+    "........................",
+    "........................",
+    "................###.....",
+    "...............#LL#.....",
+    "..............#LLM#.....",
+    ".............#LLMM#.....",
+    "............#LLMM#......",
+    "...........#LLMM#.......",
+    "..........#LLMM#........",
+    "......##.#LLMM#.........",
+    "......#A#LLMM#..........",
+    ".......#AAA##...........",
+    ".......#AA#A#...........",
+    "......#AA#.#A#..........",
+    ".....#AA#...##..........",
+    "....#LA#................",
+    "....###.................",
+    "........................",
+    "........................",
+    "........................",
+    "........................",
+    "........................",
+];
+
+const SHIELD_PATTERN: [&str; ICON_SIZE] = [
+    "........................",
+    "........................",
+    "...##################...",
+    "...#LMMDLMMDLMM#LMMD#...",
+    "...#LMMDLMMDLMM#LMMD#...",
+    "...#LMMDLMMDLM#DLMMD#...",
+    "...#AAAAAAAAAAAAAAAA#...",
+    "...#AAAAAAAAAAAAAAAA#...",
+    "...#LMMDLMMDLM#DLMMD#...",
+    "...#LMMDLMMDL#MDLMMD#...",
+    "...#LMMDLMMDL#MDLMMD#...",
+    "...#LMMDLMMD#MMDLMMD#...",
+    "...#LMMDLMMDLMMDLMMD#...",
+    "...#AAAAAAAAAAAAAAAA#...",
+    "...#AAAAAAAAAAAAAAAA#...",
+    "...#LMMDLMMDLMMDLMMD#...",
+    "...#LMMDLMMDLMMDLMMD#...",
+    "...###MDLMMDLMMDLM###...",
+    ".....###LMMDLMMD###.....",
+    ".......###MDLM###.......",
+    ".........##DL##.........",
+    "..........####..........",
+    "........................",
+    "........................",
+];
+
+const fn item_pattern(kind: ItemKind) -> [&'static str; ICON_SIZE] {
+    match kind {
+        ItemKind::ShortSword => SHORT_SWORD_PATTERN,
+        _ => slot_pattern(kind.slot()),
+    }
+}
+
 const fn slot_pattern(slot: EquipmentSlot) -> [&'static str; ICON_SIZE] {
     match slot {
+        EquipmentSlot::OffHand => SHIELD_PATTERN,
         EquipmentSlot::Head => [
             "........................",
             "........................",

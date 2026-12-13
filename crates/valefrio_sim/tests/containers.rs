@@ -1,10 +1,10 @@
 mod common;
 
 use valefrio_sim::{
-    ATTACK_DURATION_TICKS, CHEST_CAPACITY, CHEST_LID_OPEN_TICKS, CONTAINER_INTERACT_RANGE,
-    CONTAINER_UNLOCK_TICKS, Container, ContainerId, ContainerKind, EquipmentError, EquipmentItem,
-    EquipmentSlot, Gait, GroundVector, Inventory, ItemInstanceId, ItemKind, LOOT_BAG_CAPACITY,
-    PLAYER_RUN_SPEED, PlayerCommand, Simulation, SimulationEvent, TICK_SECONDS,
+    CHEST_CAPACITY, CHEST_LID_OPEN_TICKS, CONTAINER_INTERACT_RANGE, CONTAINER_UNLOCK_TICKS,
+    Container, ContainerId, ContainerKind, EquipmentError, EquipmentItem, EquipmentSlot, Gait,
+    GroundVector, Inventory, ItemInstanceId, ItemKind, LOOT_BAG_CAPACITY, PLAYER_RUN_SPEED,
+    PlayerCommand, SHORT_SWORD_SWING, Simulation, SimulationEvent, TICK_SECONDS,
 };
 
 fn open_nearest_container(simulation: &mut Simulation) {
@@ -364,7 +364,7 @@ fn depositing_equipped_item_moves_directly_to_container_even_when_bag_is_full() 
             .is_some()
     );
 
-    simulation.player_mut().attack_ticks_left = ATTACK_DURATION_TICKS;
+    simulation.player_mut().attack_ticks_left = SHORT_SWORD_SWING.duration_ticks;
     let busy = simulation.tick(&[PlayerCommand::DepositEquippedToContainer {
         container_id: ContainerId(60),
         slot: EquipmentSlot::Torso,

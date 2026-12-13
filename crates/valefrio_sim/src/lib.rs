@@ -1,4 +1,5 @@
 mod collision;
+mod combat;
 mod command;
 mod container;
 mod creature;
@@ -12,6 +13,14 @@ mod surface;
 mod trigger;
 
 pub use collision::{Collider, Obstacle};
+pub use combat::{
+    CreatureAction, DESERTER_AIM_LOCK_TICKS, DESERTER_ENGAGE_RANGE, DESERTER_FLINCH_TICKS,
+    DESERTER_GUARD_WALK_SPEED, DESERTER_MAX_HEALTH, DESERTER_RECOVERY_TICKS,
+    DESERTER_STRIKE_ARC_COSINE, DESERTER_STRIKE_DAMAGE, DESERTER_STRIKE_REACH,
+    DESERTER_STRIKES_PER_BREATH, DESERTER_WINDED_TICKS, DESERTER_WINDUP_TICKS, Fighter,
+    GREAT_SWORD_SWING, PLAYER_MAX_HEALTH, PLAYER_RESPAWN_TICKS, SHORT_SWORD_SWING,
+    STRIKE_ARC_COSINE, WeaponSwing, weapon_swing, within_arc,
+};
 pub use command::PlayerCommand;
 pub use container::{
     CHEST_CAPACITY, CHEST_HALF_EXTENTS, CHEST_LID_OPEN_TICKS, CONTAINER_INTERACT_RANGE,
@@ -29,9 +38,9 @@ pub use equipment::{
 pub use event::SimulationEvent;
 pub use ground_vector::GroundVector;
 pub use simulation::{
-    ATTACK_DURATION_TICKS, AttackError, DROP_DISTANCE, Gait, InteractionTarget, PICKUP_RANGE,
-    PILLAR_HALF_EXTENTS, PLAYER_RADIUS, PLAYER_RUN_SPEED, PLAYER_WALK_SPEED, PlayerState,
-    Simulation, TICK_SECONDS,
+    AttackError, DROP_DISTANCE, Gait, InteractionTarget, PICKUP_RANGE, PILLAR_HALF_EXTENTS,
+    PLAYER_RADIUS, PLAYER_RESPAWN_FACING, PLAYER_RESPAWN_POSITION, PLAYER_RUN_SPEED,
+    PLAYER_WALK_SPEED, PlayerState, Simulation, TICK_SECONDS,
 };
 pub use stamina::{
     EXHAUSTION_RECOVERY_PERCENT, SPRINT_DURATION_TICKS, STAMINA_RECOVERY_DELAY_TICKS,
