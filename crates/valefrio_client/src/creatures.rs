@@ -7,7 +7,8 @@ use valefrio_sim::{
     Creature, CreatureAction, CreatureId, CreatureKind, DESERTER_CROUCH_TICKS,
     DESERTER_DESPERATE_SPEED, DESERTER_DISARM_TICKS, DESERTER_FLINCH_TICKS, DESERTER_GRAB_TICKS,
     DESERTER_GUARD_WALK_SPEED, DESERTER_LUNGE_TICKS, DESERTER_RECOVERY_TICKS,
-    DESERTER_STUMBLE_TICKS, DESERTER_WINDUP_TICKS, GroundVector, SimulationEvent, TICK_SECONDS,
+    DESERTER_SHOVED_TICKS, DESERTER_STUMBLE_TICKS, DESERTER_WINDUP_TICKS, GroundVector,
+    SimulationEvent, TICK_SECONDS,
 };
 
 use crate::arena::facing_rotation;
@@ -32,6 +33,7 @@ const DESERTER_WINDED_CLIP: &str = "winded";
 const DESERTER_SCREAM_CLIP: &str = "scream";
 const DESERTER_LUNGE_CLIP: &str = "lunge";
 const DESERTER_BITE_CLIP: &str = "bite";
+const DESERTER_SHOVED_CLIP: &str = "shoved";
 const DESERTER_CLIP_FRAMES_PER_SECOND: f32 = 30.0;
 const DESERTER_SCREAM_END_FRAME: f32 = 64.0;
 const DESERTER_LUNGE_LEAP_FRAME: f32 = 22.0;
@@ -39,6 +41,7 @@ const DESERTER_LUNGE_LAND_FRAME: f32 = 46.0;
 const DESERTER_LUNGE_RISEN_FRAME: f32 = 88.0;
 const DESERTER_BITE_START_FRAME: f32 = 28.0;
 const DESERTER_BITE_END_FRAME: f32 = 82.0;
+const DESERTER_SHOVED_LAST_FRAME: f32 = 54.0;
 const DESERTER_WALK_CLIP_SPEED: f32 = 1.42;
 const DESERTER_ATTACK_CUT_SECONDS: f32 = 1.0;
 const DESERTER_ATTACK_CLIP_SECONDS: f32 = 2.333;
@@ -99,6 +102,7 @@ struct DeserterAnimations {
     scream: AnimationNodeIndex,
     lunge: AnimationNodeIndex,
     bite: AnimationNodeIndex,
+    shoved: AnimationNodeIndex,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -229,6 +233,7 @@ fn build_creature_animations(
         Some(deserter_scream),
         Some(deserter_lunge),
         Some(deserter_bite),
+        Some(deserter_shoved),
     ) = (
         deserter_clip(DESERTER_IDLE_CLIP),
         deserter_clip(DESERTER_WALK_CLIP),
@@ -239,6 +244,7 @@ fn build_creature_animations(
         deserter_clip(DESERTER_SCREAM_CLIP),
         deserter_clip(DESERTER_LUNGE_CLIP),
         deserter_clip(DESERTER_BITE_CLIP),
+        deserter_clip(DESERTER_SHOVED_CLIP),
     )
     else {
         return;
@@ -259,6 +265,7 @@ fn build_creature_animations(
         deserter_scream,
         deserter_lunge,
         deserter_bite,
+        deserter_shoved,
     ]);
     commands.insert_resource(CreatureAnimations {
         lurker: LurkerAnimations {
@@ -278,6 +285,7 @@ fn build_creature_animations(
             scream: deserter_nodes[6],
             lunge: deserter_nodes[7],
             bite: deserter_nodes[8],
+            shoved: deserter_nodes[9],
         },
     });
 }
@@ -557,6 +565,10 @@ fn deserter_clip(
                     / ticks_to_seconds(DESERTER_GRAB_TICKS),
             )
         },
+        CreaturePose::Acting(CreatureAction::Shoved) => once(
+            animations.shoved,
+            frame_seconds(DESERTER_SHOVED_LAST_FRAME) / ticks_to_seconds(DESERTER_SHOVED_TICKS),
+        ),
         CreaturePose::Acting(action @ CreatureAction::Stumble) => DeserterClip {
             start_seconds: frame_seconds(DESERTER_LUNGE_LAND_FRAME),
             ..once(animations.lunge, lunge_speed(action))

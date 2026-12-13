@@ -20,6 +20,7 @@ pub const SHORT_SWORD_SWING: WeaponSwing = WeaponSwing {
 pub const PLAYER_GUARD_WALK_SPEED: f32 = 1.0;
 pub const PLAYER_GUARD_ARC_COSINE: f32 = 0.3;
 pub const PLAYER_GUARD_BREAK_TICKS: u32 = 45;
+pub const PLAYER_SHOVE_TICKS: u32 = 30;
 pub const CRACKED_SHIELD_GUARD: ShieldGuard = ShieldGuard {
     blocked_percent: 70,
     stamina_cost_percent: 40,
@@ -48,6 +49,9 @@ pub const DESERTER_GRAB_REACH: f32 = 0.9;
 pub const DESERTER_GRAB_TICKS: u32 = 72;
 pub const DESERTER_BITE_DAMAGE: u32 = 20;
 pub const DESERTER_STUMBLE_TICKS: u32 = 60;
+pub const DESERTER_SHOVED_TICKS: u32 = 60;
+pub const DESERTER_SHOVE_SLIDE_TICKS: u32 = 24;
+pub const DESERTER_SHOVE_DISTANCE: f32 = 1.5;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CreatureAction {
@@ -62,6 +66,7 @@ pub enum CreatureAction {
     Lunge,
     Grab,
     Stumble,
+    Shoved,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -106,7 +111,8 @@ impl Fighter {
             | CreatureAction::Flinch
             | CreatureAction::Disarm
             | CreatureAction::Lunge
-            | CreatureAction::Stumble => false,
+            | CreatureAction::Stumble
+            | CreatureAction::Shoved => false,
         }
     }
 

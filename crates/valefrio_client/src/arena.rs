@@ -113,10 +113,14 @@ fn apply_player_moves(
                     target_facing.0 = facing_rotation(facing);
                     HeroPose::Attack
                 }
-                SimulationEvent::PlayerAttackFinished | SimulationEvent::PlayerReleased => {
-                    HeroPose::Idle
+                SimulationEvent::PlayerAttackFinished
+                | SimulationEvent::PlayerReleased
+                | SimulationEvent::PlayerShoveFinished => HeroPose::Idle,
+                SimulationEvent::PlayerGrabbed { facing, .. } => {
+                    target_facing.0 = facing_rotation(facing);
+                    HeroPose::Grabbed
                 }
-                SimulationEvent::PlayerGrabbed { .. } => HeroPose::Grabbed,
+                SimulationEvent::PlayerShoved { .. } => HeroPose::Shove,
                 SimulationEvent::PlayerDied => HeroPose::Idle,
                 SimulationEvent::PlayerRespawned { position, facing } => {
                     interp.current = Vec3::new(position.x, 0.0, position.z);

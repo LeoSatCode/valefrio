@@ -8,7 +8,7 @@ use bevy::prelude::*;
 use bevy::world_serialization::WorldInstanceReady;
 use valefrio_sim::{
     DESERTER_GRAB_TICKS, EquipmentSlot, ItemKind, Loadout, PLAYER_GUARD_WALK_SPEED,
-    PLAYER_WALK_SPEED, SimulationEvent, TICK_SECONDS,
+    PLAYER_SHOVE_TICKS, PLAYER_WALK_SPEED, SimulationEvent, TICK_SECONDS,
 };
 
 use crate::hero_sounds::add_hero_sound_events;
@@ -55,6 +55,7 @@ pub enum HeroPose {
     Guard,
     BlockImpact,
     Grabbed,
+    Shove,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -84,7 +85,7 @@ struct HeroClip {
 }
 
 impl HeroClip {
-    const ALL: [HeroClip; 14] = [
+    const ALL: [HeroClip; 15] = [
         HeroClip::new(HeroPose::Idle, HeroStance::GreatSword),
         HeroClip::new(HeroPose::Walk, HeroStance::GreatSword),
         HeroClip::new(HeroPose::Run, HeroStance::GreatSword),
@@ -99,6 +100,7 @@ impl HeroClip {
         HeroClip::new(HeroPose::Guard, HeroStance::SwordAndShield),
         HeroClip::new(HeroPose::BlockImpact, HeroStance::SwordAndShield),
         HeroClip::new(HeroPose::Grabbed, HeroStance::SwordAndShield),
+        HeroClip::new(HeroPose::Shove, HeroStance::SwordAndShield),
     ];
 
     const fn new(pose: HeroPose, stance: HeroStance) -> Self {
@@ -108,7 +110,7 @@ impl HeroClip {
     fn for_pose(pose: HeroPose, stance: HeroStance) -> Self {
         let stance = match (pose, stance) {
             (HeroPose::Attack, HeroStance::Unarmed)
-            | (HeroPose::Guard | HeroPose::BlockImpact | HeroPose::Grabbed, _) => {
+            | (HeroPose::Guard | HeroPose::BlockImpact | HeroPose::Grabbed | HeroPose::Shove, _) => {
                 HeroStance::SwordAndShield
             }
             _ => stance,
@@ -132,6 +134,7 @@ impl HeroClip {
             (_, HeroPose::Guard) => "sword_block",
             (_, HeroPose::BlockImpact) => "sword_block_impact",
             (_, HeroPose::Grabbed) => "grabbed",
+            (_, HeroPose::Shove) => "shove",
         }
     }
 }
@@ -140,7 +143,7 @@ impl HeroPose {
     fn loops(self) -> bool {
         !matches!(
             self,
-            HeroPose::Attack | HeroPose::BlockImpact | HeroPose::Grabbed
+            HeroPose::Attack | HeroPose::BlockImpact | HeroPose::Grabbed | HeroPose::Shove
         )
     }
 }
@@ -171,6 +174,7 @@ struct HeroAnimations {
     layers: BodyLayers,
     block_impact_seconds: f32,
     grabbed_speed: f32,
+    shove_speed: f32,
 }
 
 #[derive(Clone, Copy)]
@@ -330,6 +334,7 @@ fn build_hero_animations(
     let mut handles = HashMap::new();
     let mut block_impact_seconds = 0.0;
     let mut grabbed_speed = 1.0;
+    let mut shove_speed = 1.0;
     for hero_clip in HeroClip::ALL {
         let Some(clip) = gltf.named_animations.get(hero_clip.name()) else {
             error!("Hero animation clip '{}' is missing", hero_clip.name());
@@ -342,6 +347,9 @@ fn build_hero_animations(
                 HeroPose::Grabbed => {
                     grabbed_speed =
                         animation.duration() / (DESERTER_GRAB_TICKS as f32 * TICK_SECONDS);
+                }
+                HeroPose::Shove => {
+                    shove_speed = animation.duration() / (PLAYER_SHOVE_TICKS as f32 * TICK_SECONDS);
                 }
                 _ => {}
             }
@@ -378,6 +386,7 @@ fn build_hero_animations(
         layers,
         block_impact_seconds,
         grabbed_speed,
+        shove_speed,
     });
 }
 
@@ -460,7 +469,10 @@ fn plan_pose(hero: &HeroModel, animations: &HeroAnimations) -> Option<PosePlan> 
             upper_body_loops: !recoiling,
         });
     }
-    let pose = if matches!(hero.wanted, HeroPose::Attack | HeroPose::Grabbed) {
+    let pose = if matches!(
+        hero.wanted,
+        HeroPose::Attack | HeroPose::Grabbed | HeroPose::Shove
+    ) {
         hero.wanted
     } else if recoiling {
         HeroPose::BlockImpact
@@ -475,10 +487,10 @@ fn plan_pose(hero: &HeroModel, animations: &HeroAnimations) -> Option<PosePlan> 
     Some(PosePlan {
         main,
         main_loops: pose.loops(),
-        main_speed: if pose == HeroPose::Grabbed {
-            animations.grabbed_speed
-        } else {
-            1.0
+        main_speed: match pose {
+            HeroPose::Grabbed => animations.grabbed_speed,
+            HeroPose::Shove => animations.shove_speed,
+            _ => 1.0,
         },
         upper_body: None,
         upper_body_loops: false,

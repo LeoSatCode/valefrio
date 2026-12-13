@@ -125,11 +125,16 @@ pub enum SimulationEvent {
     },
     PlayerGrabbed {
         creature_id: CreatureId,
+        facing: GroundVector,
     },
     PlayerBitten {
         creature_id: CreatureId,
     },
     PlayerReleased,
+    PlayerShoved {
+        creature_id: CreatureId,
+    },
+    PlayerShoveFinished,
     PlayerDamaged {
         amount: u32,
         health: u32,

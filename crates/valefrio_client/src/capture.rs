@@ -4,7 +4,7 @@ use bevy::prelude::*;
 use bevy::render::view::screenshot::{Screenshot, save_to_disk};
 use valefrio_sim::{
     ContainerKind, Creature, CreatureAction, CreatureKind, Gait, GroundVector, PlayerCommand,
-    SimulationEvent,
+    SHORT_SWORD_SWING, SimulationEvent,
 };
 
 use crate::audio_mixer::{AudioMixer, SoundCategory, VolumeControl};
@@ -96,7 +96,7 @@ const SCRIPT: &[Step] = &[
     Step::Shot("attack.png"),
     Step::Wait(110),
     Step::WalkTo(GroundVector::new(-1.0, -3.0)),
-    Step::WaitForDeserter(CreatureAction::Approach),
+    Step::Wait(40),
     Step::Wait(40),
     Step::Shot("deserter_guard.png"),
     Step::WaitForDeserter(CreatureAction::WindUp),
@@ -147,7 +147,12 @@ const SCRIPT: &[Step] = &[
     Step::Shot("deserter_grab.png"),
     Step::Wait(30),
     Step::Shot("deserter_bite.png"),
-    Step::WaitForDeserter(CreatureAction::Stumble),
+    Step::WaitForDeserter(CreatureAction::Shoved),
+    Step::Wait(5),
+    Step::Shot("hero_shove.png"),
+    Step::Wait(17),
+    Step::Shot("deserter_shoved.png"),
+    Step::Wait(40),
     Step::KillDeserter,
     Step::Wait(90),
     Step::Shot("deserter_dead.png"),
@@ -334,13 +339,16 @@ fn send_capture_commands(
         && simulation.0.player().attack_ticks_left == 0
         && let Some(deserter) = hall_deserter(&simulation)
     {
-        let direction = (deserter.position - simulation.0.player().position).normalized();
+        let offset = deserter.position - simulation.0.player().position;
         pending.0.push(PlayerCommand::Move {
-            direction,
+            direction: offset.normalized(),
             gait: Gait::Walk,
         });
-        pending.0.push(PlayerCommand::Attack);
-        script.command_sent = true;
+        let in_reach = offset.length() <= SHORT_SWORD_SWING.reach + deserter.kind.body_radius();
+        if in_reach || matches!(step, Step::StrikeDeserter) {
+            pending.0.push(PlayerCommand::Attack);
+            script.command_sent = true;
+        }
     }
     if matches!(
         step,

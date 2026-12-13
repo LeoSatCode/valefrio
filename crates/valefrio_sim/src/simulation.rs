@@ -8,15 +8,16 @@ use crate::{
     DESERTER_DESPERATE_SPEED, DESERTER_DISARM_TICKS, DESERTER_ENGAGE_RANGE, DESERTER_FLINCH_TICKS,
     DESERTER_GRAB_REACH, DESERTER_GRAB_TICKS, DESERTER_GUARD_WALK_SPEED, DESERTER_LUNGE_RANGE,
     DESERTER_LUNGE_SPEED, DESERTER_LUNGE_TICKS, DESERTER_MAX_HEALTH, DESERTER_RECOVERY_TICKS,
+    DESERTER_SHOVE_DISTANCE, DESERTER_SHOVE_SLIDE_TICKS, DESERTER_SHOVED_TICKS,
     DESERTER_STRIKE_ARC_COSINE, DESERTER_STRIKE_DAMAGE, DESERTER_STRIKE_REACH,
     DESERTER_STRIKES_PER_BREATH, DESERTER_STUMBLE_TICKS, DESERTER_TURN_SPEED, DESERTER_WATCH_RANGE,
     DESERTER_WINDED_TICKS, DESERTER_WINDUP_TICKS, DungeonLayout, EquipmentError, EquipmentItem,
     EquipmentSlot, Fighter, GroundItem, GroundVector, Inventory, ItemInstanceId, ItemKind,
     LURKER_DASH_SPEED, LURKER_PROWL_SPEED, Loadout, Obstacle, PLAYER_GUARD_ARC_COSINE,
     PLAYER_GUARD_BREAK_TICKS, PLAYER_GUARD_WALK_SPEED, PLAYER_MAX_HEALTH, PLAYER_RESPAWN_TICKS,
-    PlayerCommand, STRIKE_ARC_COSINE, ShieldGuard, SimulationEvent, Stamina, SurfaceKind,
-    SurfacePatch, Trigger, TriggerAction, TriggerCondition, TriggerId, WallCrack, WeaponSwing,
-    shield_guard, weapon_swing, within_arc,
+    PLAYER_SHOVE_TICKS, PlayerCommand, STRIKE_ARC_COSINE, ShieldGuard, SimulationEvent, Stamina,
+    SurfaceKind, SurfacePatch, Trigger, TriggerAction, TriggerCondition, TriggerId, WallCrack,
+    WeaponSwing, shield_guard, weapon_swing, within_arc,
 };
 
 pub const TICK_SECONDS: f32 = 1.0 / 60.0;
@@ -112,6 +113,7 @@ pub struct PlayerState {
     pub guarding: bool,
     pub stagger_ticks_left: u32,
     pub grabbed_by: Option<CreatureId>,
+    pub shove_ticks_left: u32,
     pub health: u32,
     pub respawn_ticks_left: u32,
     pub inventory: Inventory,
@@ -132,6 +134,7 @@ impl Default for PlayerState {
             guarding: false,
             stagger_ticks_left: 0,
             grabbed_by: None,
+            shove_ticks_left: 0,
             health: PLAYER_MAX_HEALTH,
             respawn_ticks_left: 0,
             inventory: Inventory::default(),
@@ -461,6 +464,7 @@ impl Simulation {
         self.set_guard(false, events);
         self.player.stagger_ticks_left = 0;
         self.player.grabbed_by = None;
+        self.player.shove_ticks_left = 0;
         self.player.moving = false;
         self.opening = None;
         if let Some(container_id) = self.open_container.take() {
@@ -540,7 +544,12 @@ impl Simulation {
         }
     }
 
-    fn grab_player(&mut self, creature_id: CreatureId, events: &mut Vec<SimulationEvent>) {
+    fn grab_player(
+        &mut self,
+        creature_id: CreatureId,
+        grabber: GroundVector,
+        events: &mut Vec<SimulationEvent>,
+    ) {
         if self.player.attack_ticks_left > 0 {
             self.player.attack_ticks_left = 0;
             self.player.attack_swing = None;
@@ -549,7 +558,11 @@ impl Simulation {
         self.set_guard(false, events);
         self.player.moving = false;
         self.player.grabbed_by = Some(creature_id);
-        events.push(SimulationEvent::PlayerGrabbed { creature_id });
+        self.player.facing = (grabber - self.player.position).normalized();
+        events.push(SimulationEvent::PlayerGrabbed {
+            creature_id,
+            facing: self.player.facing,
+        });
     }
 
     fn release_player(&mut self, creature_id: CreatureId, events: &mut Vec<SimulationEvent>) {
@@ -557,6 +570,11 @@ impl Simulation {
             self.player.grabbed_by = None;
             events.push(SimulationEvent::PlayerReleased);
         }
+    }
+
+    fn shove_off(&mut self, creature_id: CreatureId, events: &mut Vec<SimulationEvent>) {
+        self.player.shove_ticks_left = PLAYER_SHOVE_TICKS;
+        events.push(SimulationEvent::PlayerShoved { creature_id });
     }
 
     fn bite_player(
@@ -732,7 +750,7 @@ impl Simulation {
                         fighter.action = CreatureAction::Stumble;
                         fighter.ticks_left = DESERTER_STUMBLE_TICKS;
                     } else {
-                        self.grab_player(creature_id, events);
+                        self.grab_player(creature_id, creature.position, events);
                         fighter.action = CreatureAction::Grab;
                         fighter.ticks_left = DESERTER_GRAB_TICKS;
                     }
@@ -750,8 +768,32 @@ impl Simulation {
                 }
                 CreatureAction::Grab if fighter.ticks_left == 0 => {
                     self.bite_player(creature_id, &mut fighter, events);
-                    fighter.action = CreatureAction::Stumble;
-                    fighter.ticks_left = DESERTER_STUMBLE_TICKS;
+                    if self.player_is_alive() {
+                        self.shove_off(creature_id, events);
+                        fighter.action = CreatureAction::Shoved;
+                        fighter.ticks_left = DESERTER_SHOVED_TICKS;
+                    } else {
+                        fighter.action = CreatureAction::Stumble;
+                        fighter.ticks_left = DESERTER_STUMBLE_TICKS;
+                    }
+                }
+                CreatureAction::Shoved if fighter.ticks_left == 0 => {
+                    if fighter.breath == 0 {
+                        fighter.action = CreatureAction::Winded;
+                        fighter.ticks_left = DESERTER_WINDED_TICKS;
+                    } else {
+                        fighter.action = rested_action;
+                    }
+                }
+                CreatureAction::Shoved
+                    if fighter.ticks_left >= DESERTER_SHOVED_TICKS - DESERTER_SHOVE_SLIDE_TICKS =>
+                {
+                    let shove_speed = DESERTER_SHOVE_DISTANCE
+                        / (DESERTER_SHOVE_SLIDE_TICKS as f32 * TICK_SECONDS);
+                    let wanted = creature.position - creature.facing * (shove_speed * TICK_SECONDS);
+                    creature.position =
+                        self.resolve_circle(wanted, DESERTER_BODY_RADIUS, Some(creature_id));
+                    speed = shove_speed;
                 }
                 CreatureAction::Stumble if fighter.ticks_left == 0 => {
                     if fighter.breath == 0 {
@@ -1007,6 +1049,14 @@ impl Simulation {
         }
         if self.player.grabbed_by.is_some() {
             reject_busy_commands(commands, &mut events);
+            return events;
+        }
+        if self.player.shove_ticks_left > 0 {
+            reject_busy_commands(commands, &mut events);
+            self.player.shove_ticks_left -= 1;
+            if self.player.shove_ticks_left == 0 {
+                events.push(SimulationEvent::PlayerShoveFinished);
+            }
             return events;
         }
         if self.player.attack_ticks_left > 0 {

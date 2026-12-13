@@ -279,6 +279,34 @@ def keep_hips_in_place(armature, action):
     print(f"HIPS stay in place in {action.name} for frames {first}-{last}")
 
 
+def pose_of(armature, action, frame):
+    armature.animation_data.action = action
+    bpy.context.scene.frame_set(frame)
+    pose = {bone.name: bone.matrix_basis.copy() for bone in armature.pose.bones}
+    armature.animation_data.action = None
+    return pose
+
+
+def build_pose_sequence(armature, name, keys):
+    sequence = bpy.data.actions.new(name)
+    armature.animation_data.action = sequence
+    previous = {}
+    last_frame = keys[-1][0]
+    for (start, start_pose), (end, end_pose) in zip(keys, keys[1:]):
+        for frame in range(start, end + 1 if end == last_frame else end):
+            weight = smoothstep((frame - start) / (end - start))
+            for bone_name, start_matrix in start_pose.items():
+                bone = armature.pose.bones[bone_name]
+                bone.matrix_basis = blend_matrices(start_matrix, end_pose[bone_name], weight)
+                if bone.rotation_mode == "QUATERNION" and bone_name in previous:
+                    bone.rotation_quaternion.make_compatible(previous[bone_name])
+                previous[bone_name] = Quaternion(bone.rotation_quaternion)
+                key_bone(bone, frame)
+    armature.animation_data.action = None
+    print(f"POSES of {name} at frames {[frame for frame, _ in keys]}")
+    return sequence
+
+
 def cut_action(armature, action, first, last, name):
     names = [bone.name for bone in armature.pose.bones]
     armature.animation_data.action = action

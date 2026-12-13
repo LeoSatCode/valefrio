@@ -3,11 +3,12 @@ mod common;
 use valefrio_sim::{
     Creature, CreatureAction, CreatureId, CreatureKind, DESERTER_BITE_DAMAGE,
     DESERTER_CROUCH_TICKS, DESERTER_DESPERATE_HEALTH, DESERTER_DESPERATE_SPEED,
-    DESERTER_DISARM_TICKS, DESERTER_GRAB_TICKS, DESERTER_GUARD_WALK_SPEED,
+    DESERTER_DISARM_TICKS, DESERTER_GRAB_REACH, DESERTER_GRAB_TICKS, DESERTER_GUARD_WALK_SPEED,
     DESERTER_LUNGE_AIM_LOCK_TICKS, DESERTER_LUNGE_RANGE, DESERTER_LUNGE_SPEED,
-    DESERTER_LUNGE_TICKS, DESERTER_MAX_HEALTH, DESERTER_STRIKES_PER_BREATH, EquipmentItem,
-    GREAT_SWORD_SWING, GroundVector, ItemInstanceId, ItemKind, PLAYER_MAX_HEALTH,
-    PLAYER_RESPAWN_TICKS, PLAYER_WALK_SPEED, PlayerCommand, Simulation, SimulationEvent,
+    DESERTER_LUNGE_TICKS, DESERTER_MAX_HEALTH, DESERTER_SHOVE_DISTANCE, DESERTER_SHOVE_SLIDE_TICKS,
+    DESERTER_SHOVED_TICKS, DESERTER_STRIKES_PER_BREATH, EquipmentItem, GREAT_SWORD_SWING,
+    GroundVector, ItemInstanceId, ItemKind, PLAYER_MAX_HEALTH, PLAYER_RESPAWN_TICKS,
+    PLAYER_SHOVE_TICKS, PLAYER_WALK_SPEED, PlayerCommand, Simulation, SimulationEvent,
 };
 
 const FOE: CreatureId = CreatureId(50);
@@ -17,6 +18,8 @@ const _: () = assert!(DESERTER_DESPERATE_SPEED > DESERTER_GUARD_WALK_SPEED);
 const _: () = assert!(DESERTER_DESPERATE_SPEED < PLAYER_WALK_SPEED);
 const _: () =
     assert!(DESERTER_LUNGE_SPEED * DESERTER_LUNGE_TICKS as f32 / 60.0 > DESERTER_LUNGE_RANGE);
+const _: () = assert!(DESERTER_GRAB_REACH + DESERTER_SHOVE_DISTANCE > DESERTER_LUNGE_RANGE);
+const _: () = assert!(DESERTER_SHOVE_SLIDE_TICKS < DESERTER_SHOVED_TICKS);
 const _: () =
     assert!(DESERTER_MAX_HEALTH - 2 * GREAT_SWORD_SWING.damage == DESERTER_DESPERATE_HEALTH);
 
@@ -158,7 +161,13 @@ fn a_lunge_that_reaches_the_player_grabs_and_bites_him() {
     simulation.player_mut().health = PLAYER_MAX_HEALTH;
 
     let events = run_until(&mut simulation, CreatureAction::Grab, &[]);
-    assert!(events.contains(&SimulationEvent::PlayerGrabbed { creature_id: FOE }));
+    assert!(events.iter().any(|event| matches!(
+        event,
+        SimulationEvent::PlayerGrabbed {
+            creature_id: FOE,
+            ..
+        }
+    )));
     assert_eq!(simulation.player().grabbed_by, Some(FOE));
 
     let held_at = simulation.player().position;
@@ -191,7 +200,117 @@ fn a_lunge_that_reaches_the_player_grabs_and_bites_him() {
         health: DESERTER_DESPERATE_HEALTH + DESERTER_BITE_DAMAGE,
     }));
     assert_eq!(simulation.player().grabbed_by, None);
-    assert_eq!(action(&simulation), Some(CreatureAction::Stumble));
+    assert_eq!(action(&simulation), Some(CreatureAction::Shoved));
+}
+
+fn bitten_arena() -> (Simulation, Vec<SimulationEvent>) {
+    let (mut simulation, _) = desperate_arena();
+    calm_down(&mut simulation);
+    place_player(&mut simulation, NORTH * 2.0);
+    simulation.player_mut().health = PLAYER_MAX_HEALTH;
+    run_until(&mut simulation, CreatureAction::Grab, &[]);
+    let events = run_until(&mut simulation, CreatureAction::Shoved, &[]);
+    (simulation, events)
+}
+
+#[test]
+fn the_hero_shoves_the_deserter_off_after_the_bite() {
+    let (mut simulation, events) = bitten_arena();
+    assert!(events.contains(&SimulationEvent::PlayerShoved { creature_id: FOE }));
+
+    let shoved_at = simulation.player().position;
+    let mut events = Vec::new();
+    for _ in 0..PLAYER_SHOVE_TICKS - 1 {
+        events.extend(simulation.tick(&[
+            PlayerCommand::Move {
+                direction: NORTH,
+                gait: Default::default(),
+            },
+            PlayerCommand::Attack,
+        ]));
+    }
+    assert_eq!(simulation.player().position, shoved_at);
+    assert!(
+        !events
+            .iter()
+            .any(|event| matches!(event, SimulationEvent::PlayerAttacked { .. }))
+    );
+    assert!(!events.contains(&SimulationEvent::PlayerShoveFinished));
+
+    let events = simulation.tick(&[]);
+    assert!(events.contains(&SimulationEvent::PlayerShoveFinished));
+    simulation.tick(&[PlayerCommand::Move {
+        direction: NORTH,
+        gait: Default::default(),
+    }]);
+    assert_ne!(simulation.player().position, shoved_at);
+}
+
+#[test]
+fn the_shove_throws_the_deserter_back_out_of_lunge_range() {
+    let (mut simulation, _) = bitten_arena();
+    let player = simulation.player().position;
+    let bitten_from = foe_position(&simulation);
+    let facing = simulation.creature(FOE).expect("alive").facing;
+
+    run(&mut simulation, DESERTER_SHOVE_SLIDE_TICKS);
+    let thrown_to = foe_position(&simulation);
+    let pushed = bitten_from.distance_to(thrown_to);
+    assert!(
+        (pushed - DESERTER_SHOVE_DISTANCE).abs() < 0.1,
+        "pushed {pushed}"
+    );
+    assert!(player.distance_to(thrown_to) > DESERTER_LUNGE_RANGE);
+    assert_eq!(simulation.creature(FOE).expect("alive").facing, facing);
+
+    run(&mut simulation, 5);
+    assert_eq!(foe_position(&simulation), thrown_to);
+    assert_eq!(action(&simulation), Some(CreatureAction::Shoved));
+}
+
+#[test]
+fn the_shoved_deserter_comes_back_for_more() {
+    let (mut simulation, _) = bitten_arena();
+    run(&mut simulation, DESERTER_SHOVED_TICKS - 1);
+    assert_eq!(action(&simulation), Some(CreatureAction::Shoved));
+    run(&mut simulation, 1);
+    assert_eq!(action(&simulation), Some(CreatureAction::Approach));
+}
+
+#[test]
+fn a_fatal_bite_leaves_no_one_to_shove() {
+    let (mut simulation, _) = desperate_arena();
+    calm_down(&mut simulation);
+    place_player(&mut simulation, NORTH * 2.0);
+    simulation.player_mut().health = DESERTER_BITE_DAMAGE;
+    run_until(&mut simulation, CreatureAction::Grab, &[]);
+    let events = run(&mut simulation, DESERTER_GRAB_TICKS);
+
+    assert!(events.contains(&SimulationEvent::PlayerDied));
+    assert!(
+        !events
+            .iter()
+            .any(|event| matches!(event, SimulationEvent::PlayerShoved { .. }))
+    );
+    assert_ne!(action(&simulation), Some(CreatureAction::Shoved));
+}
+
+#[test]
+fn a_hero_grabbed_from_behind_turns_to_face_the_deserter() {
+    let (mut simulation, _) = desperate_arena();
+    calm_down(&mut simulation);
+    place_player(&mut simulation, NORTH * 2.0);
+    simulation.player_mut().facing = NORTH;
+    simulation.player_mut().health = PLAYER_MAX_HEALTH;
+
+    let events = run_until(&mut simulation, CreatureAction::Grab, &[]);
+    let toward_foe = (foe_position(&simulation) - simulation.player().position).normalized();
+    let facing = simulation.player().facing;
+    assert!(facing.x * toward_foe.x + facing.z * toward_foe.z > 0.99);
+    assert!(events.contains(&SimulationEvent::PlayerGrabbed {
+        creature_id: FOE,
+        facing: simulation.player().facing,
+    }));
 }
 
 #[test]
