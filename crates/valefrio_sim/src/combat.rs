@@ -17,6 +17,13 @@ pub const SHORT_SWORD_SWING: WeaponSwing = WeaponSwing {
     damage: 25,
     reach: 1.8,
 };
+pub const PLAYER_GUARD_WALK_SPEED: f32 = 1.0;
+pub const PLAYER_GUARD_ARC_COSINE: f32 = 0.3;
+pub const PLAYER_GUARD_BREAK_TICKS: u32 = 45;
+pub const CRACKED_SHIELD_GUARD: ShieldGuard = ShieldGuard {
+    blocked_percent: 70,
+    stamina_cost_percent: 40,
+};
 pub const DESERTER_MAX_HEALTH: u32 = 100;
 pub const DESERTER_STRIKE_DAMAGE: u32 = 25;
 pub const DESERTER_GUARD_WALK_SPEED: f32 = 0.9;
@@ -105,6 +112,31 @@ pub const fn weapon_swing(weapon: ItemKind) -> Option<WeaponSwing> {
         | ItemKind::OldPants
         | ItemKind::RustyBoots
         | ItemKind::CrackedShield => None,
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ShieldGuard {
+    pub blocked_percent: u32,
+    pub stamina_cost_percent: u32,
+}
+
+impl ShieldGuard {
+    pub const fn damage_through(self, amount: u32) -> u32 {
+        amount - amount * self.blocked_percent / 100
+    }
+}
+
+pub const fn shield_guard(shield: ItemKind) -> Option<ShieldGuard> {
+    match shield {
+        ItemKind::CrackedShield => Some(CRACKED_SHIELD_GUARD),
+        ItemKind::RustyTorso
+        | ItemKind::RustyShoulders
+        | ItemKind::RustyGloves
+        | ItemKind::OldPants
+        | ItemKind::RustyBoots
+        | ItemKind::GreatSword
+        | ItemKind::ShortSword => None,
     }
 }
 

@@ -9,6 +9,7 @@ pub enum PlayerCommand {
         gait: Gait,
     },
     Attack,
+    Guard,
     EquipItem {
         item_id: ItemInstanceId,
     },

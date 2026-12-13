@@ -9,10 +9,11 @@ use crate::{
     DESERTER_STRIKE_REACH, DESERTER_STRIKES_PER_BREATH, DESERTER_TURN_SPEED, DESERTER_WATCH_RANGE,
     DESERTER_WINDED_TICKS, DESERTER_WINDUP_TICKS, DungeonLayout, EquipmentError, EquipmentItem,
     EquipmentSlot, Fighter, GroundItem, GroundVector, Inventory, ItemInstanceId, ItemKind,
-    LURKER_DASH_SPEED, LURKER_PROWL_SPEED, Loadout, Obstacle, PLAYER_MAX_HEALTH,
-    PLAYER_RESPAWN_TICKS, PlayerCommand, STRIKE_ARC_COSINE, SimulationEvent, Stamina, SurfaceKind,
+    LURKER_DASH_SPEED, LURKER_PROWL_SPEED, Loadout, Obstacle, PLAYER_GUARD_ARC_COSINE,
+    PLAYER_GUARD_BREAK_TICKS, PLAYER_GUARD_WALK_SPEED, PLAYER_MAX_HEALTH, PLAYER_RESPAWN_TICKS,
+    PlayerCommand, STRIKE_ARC_COSINE, ShieldGuard, SimulationEvent, Stamina, SurfaceKind,
     SurfacePatch, Trigger, TriggerAction, TriggerCondition, TriggerId, WallCrack, WeaponSwing,
-    weapon_swing, within_arc,
+    shield_guard, weapon_swing, within_arc,
 };
 
 pub const TICK_SECONDS: f32 = 1.0 / 60.0;
@@ -105,6 +106,8 @@ pub struct PlayerState {
     pub stamina: Stamina,
     pub attack_ticks_left: u32,
     pub attack_swing: Option<WeaponSwing>,
+    pub guarding: bool,
+    pub stagger_ticks_left: u32,
     pub health: u32,
     pub respawn_ticks_left: u32,
     pub inventory: Inventory,
@@ -122,6 +125,8 @@ impl Default for PlayerState {
             stamina: Stamina::default(),
             attack_ticks_left: 0,
             attack_swing: None,
+            guarding: false,
+            stagger_ticks_left: 0,
             health: PLAYER_MAX_HEALTH,
             respawn_ticks_left: 0,
             inventory: Inventory::default(),
@@ -448,12 +453,73 @@ impl Simulation {
         self.player.respawn_ticks_left = PLAYER_RESPAWN_TICKS;
         self.player.attack_ticks_left = 0;
         self.player.attack_swing = None;
+        self.set_guard(false, events);
+        self.player.stagger_ticks_left = 0;
         self.player.moving = false;
         self.opening = None;
         if let Some(container_id) = self.open_container.take() {
             events.push(SimulationEvent::ContainerClosed { container_id });
         }
         events.push(SimulationEvent::PlayerDied);
+    }
+
+    fn can_guard(&self) -> bool {
+        self.equipped_shield().is_some() && self.player.stamina.allows_guarding()
+    }
+
+    fn equipped_shield(&self) -> Option<ShieldGuard> {
+        self.player
+            .loadout
+            .equipped(EquipmentSlot::OffHand)
+            .and_then(|shield| shield_guard(shield.kind))
+    }
+
+    fn set_guard(&mut self, raised: bool, events: &mut Vec<SimulationEvent>) {
+        if self.player.guarding == raised {
+            return;
+        }
+        self.player.guarding = raised;
+        events.push(SimulationEvent::PlayerGuardChanged { raised });
+    }
+
+    fn strike_player(
+        &mut self,
+        attacker: CreatureId,
+        from: GroundVector,
+        amount: u32,
+        events: &mut Vec<SimulationEvent>,
+    ) {
+        let shield = self.equipped_shield().filter(|_| {
+            self.player.guarding
+                && within_arc(
+                    self.player.position,
+                    self.player.facing,
+                    from,
+                    f32::INFINITY,
+                    PLAYER_GUARD_ARC_COSINE,
+                )
+        });
+        let Some(shield) = shield else {
+            self.damage_player(amount, events);
+            return;
+        };
+        self.player
+            .stamina
+            .spend_percent(shield.stamina_cost_percent);
+        events.push(SimulationEvent::PlayerBlocked {
+            creature_id: attacker,
+        });
+        events.push(SimulationEvent::StaminaChanged {
+            stamina: self.player.stamina.fraction(),
+            exhausted: self.player.stamina.is_exhausted(),
+        });
+        if self.player.stamina.is_exhausted() {
+            self.set_guard(false, events);
+            self.player.stagger_ticks_left = PLAYER_GUARD_BREAK_TICKS;
+            self.player.moving = false;
+            events.push(SimulationEvent::PlayerGuardBroken);
+        }
+        self.damage_player(shield.damage_through(amount), events);
     }
 
     fn resolve_player_strike(&mut self, swing: WeaponSwing, events: &mut Vec<SimulationEvent>) {
@@ -586,7 +652,12 @@ impl Simulation {
                     fighter.action = CreatureAction::Recover;
                     fighter.ticks_left = DESERTER_RECOVERY_TICKS;
                     if landed {
-                        self.damage_player(DESERTER_STRIKE_DAMAGE, events);
+                        self.strike_player(
+                            creature_id,
+                            creature.position,
+                            DESERTER_STRIKE_DAMAGE,
+                            events,
+                        );
                     }
                 }
                 CreatureAction::Recover if fighter.ticks_left == 0 => {
@@ -702,6 +773,8 @@ impl Simulation {
         });
         if running {
             self.player.stamina.spend_running_tick();
+        } else if self.player.guarding {
+            self.player.stamina.hold_tick();
         } else {
             self.player.stamina.recover_tick();
         }
@@ -802,6 +875,7 @@ impl Simulation {
         let (direction, requested_gait) = requested_movement(commands);
         let gait = self.permitted_gait(requested_gait);
         if self.opening.is_some() {
+            self.set_guard(false, &mut events);
             reject_busy_commands(commands, &mut events);
             self.advance_opening(&mut events);
             return events;
@@ -818,6 +892,11 @@ impl Simulation {
                 self.player.attack_swing = None;
                 events.push(SimulationEvent::PlayerAttackFinished);
             }
+            return events;
+        }
+        if self.player.stagger_ticks_left > 0 {
+            reject_busy_commands(commands, &mut events);
+            self.player.stagger_ticks_left -= 1;
             return events;
         }
         for command in commands {
@@ -917,7 +996,7 @@ impl Simulation {
                     self.player.inventory.sort_by_equipment_type();
                     events.push(SimulationEvent::InventorySorted);
                 }
-                PlayerCommand::Move { .. } | PlayerCommand::Attack => {}
+                PlayerCommand::Move { .. } | PlayerCommand::Attack | PlayerCommand::Guard => {}
             }
         }
         if commands.contains(&PlayerCommand::Attack) {
@@ -932,6 +1011,13 @@ impl Simulation {
                 }),
             }
         }
+        let guard_wanted = commands.contains(&PlayerCommand::Guard) && self.can_guard();
+        self.set_guard(guard_wanted, &mut events);
+        let gait = if self.player.guarding {
+            Gait::Walk
+        } else {
+            gait
+        };
         if direction.is_zero() {
             if !self.player.moving {
                 return events;
@@ -945,7 +1031,12 @@ impl Simulation {
         self.player.moving = true;
         self.player.gait = gait;
         self.player.facing = direction.normalized();
-        let wanted = self.player.position + self.player.facing * (gait.speed() * TICK_SECONDS);
+        let speed = if self.player.guarding {
+            PLAYER_GUARD_WALK_SPEED
+        } else {
+            gait.speed()
+        };
+        let wanted = self.player.position + self.player.facing * (speed * TICK_SECONDS);
         self.player.position = self.resolve_collisions(wanted);
         events.push(SimulationEvent::PlayerMoved {
             position: self.player.position,
@@ -1124,6 +1215,7 @@ impl Simulation {
             self.player.facing = direction.normalized();
         }
         self.player.moving = false;
+        self.set_guard(false, events);
         self.player.attack_ticks_left = swing.duration_ticks;
         self.player.attack_swing = Some(swing);
         events.push(SimulationEvent::PlayerAttacked {
@@ -1613,6 +1705,7 @@ fn requested_movement(commands: &[PlayerCommand]) -> (GroundVector, Gait) {
         .find_map(|command| match command {
             PlayerCommand::Move { direction, gait } => Some((*direction, *gait)),
             PlayerCommand::Attack
+            | PlayerCommand::Guard
             | PlayerCommand::EquipItem { .. }
             | PlayerCommand::UnequipSlot { .. }
             | PlayerCommand::DropItem { .. }

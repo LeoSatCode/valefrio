@@ -1,9 +1,9 @@
 import math
+import shutil
+import subprocess
 import sys
-import wave
 from pathlib import Path
 
-import bpy
 import numpy as np
 
 SAMPLE_RATE = 44100
@@ -11,6 +11,7 @@ PEAK_LEVEL = 0.7
 
 GREAT_SWORD_SWING = {
     "file_name": "great_sword_swing",
+    "kind": "swing",
     "seed": 17,
     "duration": 0.62,
     "peak_time": 0.3,
@@ -24,7 +25,33 @@ GREAT_SWORD_SWING = {
     "air_mix": 0.18,
 }
 
-SOUNDS = [GREAT_SWORD_SWING]
+SHIELD_BLOCK = {
+    "file_name": "shield_block",
+    "kind": "impact",
+    "seed": 23,
+    "duration": 0.55,
+    "wood_modes": [(118.0, 0.09, 1.0), (196.0, 0.06, 0.7), (305.0, 0.04, 0.45)],
+    "rim_modes": [(930.0, 0.16, 0.22), (1480.0, 0.12, 0.16), (2270.0, 0.08, 0.1)],
+    "knock_hz": 900.0,
+    "knock_seconds": 0.025,
+    "knock_mix": 0.8,
+    "crack_mix": 0.0,
+}
+
+SHIELD_GUARD_BREAK = {
+    "file_name": "shield_guard_break",
+    "kind": "impact",
+    "seed": 29,
+    "duration": 0.9,
+    "wood_modes": [(86.0, 0.14, 1.0), (151.0, 0.1, 0.8), (240.0, 0.06, 0.5)],
+    "rim_modes": [(810.0, 0.3, 0.3), (1290.0, 0.22, 0.2), (1990.0, 0.14, 0.12)],
+    "knock_hz": 700.0,
+    "knock_seconds": 0.04,
+    "knock_mix": 1.0,
+    "crack_mix": 0.55,
+}
+
+SOUNDS = [GREAT_SWORD_SWING, SHIELD_BLOCK, SHIELD_GUARD_BREAK]
 
 
 def envelope(times, spec):
@@ -87,41 +114,57 @@ def synthesize_swing(spec):
     return normalized(mix * envelope(times, spec))
 
 
-def write_wav(path, signal):
-    samples = (signal * 32767.0).astype(np.int16)
-    with wave.open(str(path), "wb") as file:
-        file.setnchannels(1)
-        file.setsampwidth(2)
-        file.setframerate(SAMPLE_RATE)
-        file.writeframes(samples.tobytes())
+def damped_modes(times, modes):
+    signal = np.zeros_like(times)
+    for frequency, decay_seconds, gain in modes:
+        signal += gain * np.sin(2.0 * math.pi * frequency * times) * np.exp(-times / decay_seconds)
+    return signal
 
 
-def convert_to_ogg(wav_path, ogg_path):
-    bpy.ops.wm.read_factory_settings(use_empty=True)
-    scene = bpy.context.scene
-    scene.sequence_editor_create()
-    strip = scene.sequence_editor.strips.new_sound("sound", str(wav_path), 1, 1)
-    scene.frame_start = 1
-    scene.frame_end = strip.frame_final_end
-    scene.render.ffmpeg.audio_mixrate = SAMPLE_RATE
-    bpy.ops.sound.mixdown(
-        filepath=str(ogg_path),
-        container="OGG",
-        codec="VORBIS",
-        format="S16",
-        mixrate=SAMPLE_RATE,
-        accuracy=1024,
+def synthesize_impact(spec):
+    rng = np.random.default_rng(spec["seed"])
+    count = int(spec["duration"] * SAMPLE_RATE)
+    times = np.arange(count) / SAMPLE_RATE
+    wood = damped_modes(times, spec["wood_modes"])
+    rim = damped_modes(times, spec["rim_modes"])
+    knock = low_pass(rng.standard_normal(count), spec["knock_hz"]) * np.exp(-times / spec["knock_seconds"])
+    crackle = rng.standard_normal(count) * (rng.random(count) < 0.004)
+    crack = band_pass(crackle, np.full(count, 2600.0), 1.2) * np.exp(-times / 0.18)
+    mix = (
+        normalized(wood)
+        + normalized(rim) * 0.35
+        + normalized(knock) * spec["knock_mix"]
+        + (normalized(crack) * spec["crack_mix"] if spec["crack_mix"] > 0.0 else 0.0)
     )
+    fade_out = np.clip((spec["duration"] - times) / 0.05, 0.0, 1.0)
+    return normalized(mix * fade_out)
 
 
-args = sys.argv[sys.argv.index("--") + 1 :]
-output_dir = Path(args[0]).resolve()
-output_dir.mkdir(parents=True, exist_ok=True)
+SYNTHESIZERS = {"swing": synthesize_swing, "impact": synthesize_impact}
 
-for spec in SOUNDS:
-    wav_path = output_dir / f"{spec['file_name']}.wav"
-    ogg_path = output_dir / f"{spec['file_name']}.ogg"
-    write_wav(wav_path, synthesize_swing(spec))
-    convert_to_ogg(wav_path, ogg_path)
-    wav_path.unlink()
-    print(f"EXPORTED {ogg_path}")
+
+def encode_ogg(ffmpeg, signal, path):
+    samples = (signal * 32767.0).astype(np.int16)
+    command = [ffmpeg, "-v", "error", "-y", "-f", "s16le", "-ar", str(SAMPLE_RATE), "-ac", "1", "-i", "-",
+               "-c:a", "libvorbis", "-q:a", "6", str(path)]
+    subprocess.run(command, input=samples.tobytes(), check=True)
+
+
+def main():
+    args = sys.argv[1:]
+    output_dir = Path(args[0]).resolve()
+    output_dir.mkdir(parents=True, exist_ok=True)
+    ffmpeg = shutil.which("ffmpeg")
+    if ffmpeg is None:
+        sys.exit("ffmpeg not found on the PATH")
+    wanted = set(args[1:])
+    for spec in SOUNDS:
+        if wanted and spec["file_name"] not in wanted:
+            continue
+        ogg_path = output_dir / f"{spec['file_name']}.ogg"
+        encode_ogg(ffmpeg, SYNTHESIZERS[spec["kind"]](spec), ogg_path)
+        print(f"EXPORTED {ogg_path}")
+
+
+if __name__ == "__main__":
+    main()

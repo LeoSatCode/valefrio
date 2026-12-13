@@ -20,6 +20,13 @@ pub enum SimulationEvent {
         weapon: ItemKind,
     },
     PlayerAttackFinished,
+    PlayerGuardChanged {
+        raised: bool,
+    },
+    PlayerBlocked {
+        creature_id: CreatureId,
+    },
+    PlayerGuardBroken,
     RunningUnlocked,
     StaminaChanged {
         stamina: f32,

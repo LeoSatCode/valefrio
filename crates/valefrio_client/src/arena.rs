@@ -121,7 +121,17 @@ fn apply_player_moves(
                     target_facing.0 = facing_rotation(facing);
                     HeroPose::Idle
                 }
-                SimulationEvent::AttackRejected { .. } => continue,
+                SimulationEvent::PlayerGuardChanged { raised } => {
+                    for &child in children {
+                        if let Ok(mut model) = models.get_mut(child) {
+                            model.guarding = raised;
+                        }
+                    }
+                    continue;
+                }
+                SimulationEvent::AttackRejected { .. }
+                | SimulationEvent::PlayerBlocked { .. }
+                | SimulationEvent::PlayerGuardBroken => continue,
                 SimulationEvent::ItemEquipped { .. }
                 | SimulationEvent::SlotUnequipped { .. }
                 | SimulationEvent::ItemDropped { .. }

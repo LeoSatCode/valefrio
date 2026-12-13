@@ -66,7 +66,7 @@ Este arquivo resume o que aconteceu nas conversas que criaram o Valefrio em Rust
 - **`Simulation::player_mut()` é público:** só os testes usam. Se o cliente passar a usá-lo, isso quebra a regra de que só a simulação muda o estado do jogo.
 
 ## Ferramentas e contas
-- **Blender 5.2:** `C:\Program Files\Blender Foundation\Blender 5.2\blender.exe`, sempre com `-b --factory-startup --python <script>`. Os scripts são `tools/build_hero.py` (herói), `tools/build_items.py` (itens no chão), `tools/build_containers.py` (baú), `tools/build_sounds.py` (gera o som do golpe da espada grande) e `tools/measure_hero_timing.py` (mede os quadros em que os pés tocam o chão e a lâmina corta, para os sons do herói). Os comandos completos estão no `AGENTS.md`.
+- **Blender 5.2:** `C:\Program Files\Blender Foundation\Blender 5.2\blender.exe`, sempre com `-b --factory-startup --python <script>`. Os scripts são `tools/build_hero.py` (herói), `tools/build_items.py` (itens no chão), `tools/build_containers.py` (baú), `tools/build_sounds.py` (gera os sons sintetizados; roda em Python puro com o ffmpeg, não no Blender) e `tools/measure_hero_timing.py` (mede os quadros em que os pés tocam o chão e a lâmina corta, para os sons do herói). Os comandos completos estão no `AGENTS.md`.
 - **Mixamo:**
   - usa a conta Adobe do Leonardo, no Chrome dele;
   - o personagem `CHARACTER_BASE` já está carregado lá;

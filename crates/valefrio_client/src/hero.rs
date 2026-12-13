@@ -1,11 +1,14 @@
 use std::time::Duration;
 
+use bevy::animation::AnimationTargetId;
 use bevy::gltf::Gltf;
 use bevy::light::NotShadowCaster;
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 use bevy::world_serialization::WorldInstanceReady;
-use valefrio_sim::{EquipmentSlot, ItemKind, Loadout, SimulationEvent};
+use valefrio_sim::{
+    EquipmentSlot, ItemKind, Loadout, PLAYER_GUARD_WALK_SPEED, PLAYER_WALK_SPEED, SimulationEvent,
+};
 
 use crate::hero_sounds::add_hero_sound_events;
 use crate::simulation_bridge::{SimulationOutput, SimulationWorld};
@@ -13,6 +16,13 @@ use crate::simulation_bridge::{SimulationOutput, SimulationWorld};
 const HERO_MODEL: &str = "models/hero.glb";
 const HERO_SCALE: f32 = 0.46;
 const POSE_BLEND: Duration = Duration::from_millis(180);
+const UPPER_BODY_BLEND_SECONDS: f32 = 0.18;
+const UPPER_BODY_ROOT_BONE: &str = "mixamorig:Spine";
+const UPPER_BODY_GROUP: u32 = 0;
+const LOWER_BODY_GROUP: u32 = 1;
+const GUARDING_UPPER_BODY_CLIP: &str = "sword_block_upper";
+const RECOILING_UPPER_BODY_CLIP: &str = "sword_block_impact_upper";
+const GUARD_WALK_ANIMATION_SPEED: f32 = PLAYER_GUARD_WALK_SPEED / PLAYER_WALK_SPEED;
 
 pub struct HeroPlugin;
 
@@ -22,7 +32,13 @@ impl Plugin for HeroPlugin {
             Update,
             (
                 build_hero_animations.run_if(not(resource_exists::<HeroAnimations>)),
-                update_hero_pose.run_if(resource_exists::<HeroAnimations>),
+                (
+                    assign_body_mask_groups,
+                    start_block_recoil,
+                    update_hero_pose,
+                )
+                    .chain()
+                    .run_if(resource_exists::<HeroAnimations>),
                 sync_hero_equipment,
             ),
         );
@@ -35,6 +51,8 @@ pub enum HeroPose {
     Walk,
     Run,
     Attack,
+    Guard,
+    BlockImpact,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -64,7 +82,7 @@ struct HeroClip {
 }
 
 impl HeroClip {
-    const ALL: [HeroClip; 11] = [
+    const ALL: [HeroClip; 13] = [
         HeroClip::new(HeroPose::Idle, HeroStance::GreatSword),
         HeroClip::new(HeroPose::Walk, HeroStance::GreatSword),
         HeroClip::new(HeroPose::Run, HeroStance::GreatSword),
@@ -76,6 +94,8 @@ impl HeroClip {
         HeroClip::new(HeroPose::Idle, HeroStance::Unarmed),
         HeroClip::new(HeroPose::Walk, HeroStance::Unarmed),
         HeroClip::new(HeroPose::Run, HeroStance::Unarmed),
+        HeroClip::new(HeroPose::Guard, HeroStance::SwordAndShield),
+        HeroClip::new(HeroPose::BlockImpact, HeroStance::SwordAndShield),
     ];
 
     const fn new(pose: HeroPose, stance: HeroStance) -> Self {
@@ -84,7 +104,8 @@ impl HeroClip {
 
     fn for_pose(pose: HeroPose, stance: HeroStance) -> Self {
         let stance = match (pose, stance) {
-            (HeroPose::Attack, HeroStance::Unarmed) => HeroStance::SwordAndShield,
+            (HeroPose::Attack, HeroStance::Unarmed)
+            | (HeroPose::Guard | HeroPose::BlockImpact, _) => HeroStance::SwordAndShield,
             _ => stance,
         };
         Self { pose, stance }
@@ -103,21 +124,28 @@ impl HeroClip {
             (HeroStance::Unarmed, HeroPose::Idle) => "unarmed_idle",
             (HeroStance::Unarmed, HeroPose::Walk) => "unarmed_walk",
             (HeroStance::Unarmed, HeroPose::Run) => "unarmed_run",
+            (_, HeroPose::Guard) => "sword_block",
+            (_, HeroPose::BlockImpact) => "sword_block_impact",
         }
     }
 }
 
 impl HeroPose {
     fn loops(self) -> bool {
-        self != HeroPose::Attack
+        !matches!(self, HeroPose::Attack | HeroPose::BlockImpact)
     }
 }
 
 #[derive(Component)]
 pub struct HeroModel {
     pub wanted: HeroPose,
+    pub guarding: bool,
+    recoil_seconds_left: f32,
+    restart_recoil: bool,
+    body_masks_assigned: bool,
     stance: HeroStance,
-    current: Option<HeroClip>,
+    current: Option<AnimationNodeIndex>,
+    upper_body: Option<AnimationNodeIndex>,
     rig: Option<Entity>,
     equipment_meshes: HashMap<ItemKind, Vec<Entity>>,
 }
@@ -131,6 +159,29 @@ struct HeroAssets {
 struct HeroAnimations {
     graph: Handle<AnimationGraph>,
     nodes: HashMap<HeroClip, AnimationNodeIndex>,
+    layers: BodyLayers,
+    block_impact_seconds: f32,
+}
+
+#[derive(Clone, Copy)]
+struct BodyLayers {
+    walking_legs: AnimationNodeIndex,
+    guarding_upper_body: AnimationNodeIndex,
+    recoiling_upper_body: AnimationNodeIndex,
+}
+
+impl BodyLayers {
+    fn upper_body_nodes(self) -> [AnimationNodeIndex; 2] {
+        [self.guarding_upper_body, self.recoiling_upper_body]
+    }
+}
+
+struct PosePlan {
+    main: AnimationNodeIndex,
+    main_loops: bool,
+    main_speed: f32,
+    upper_body: Option<AnimationNodeIndex>,
+    upper_body_loops: bool,
 }
 
 fn load_hero_assets(mut commands: Commands, asset_server: Res<AssetServer>) {
@@ -144,8 +195,13 @@ pub fn hero_model_bundle(assets: &AssetServer) -> impl Bundle {
         Name::new("HeroModel"),
         HeroModel {
             wanted: HeroPose::Idle,
+            guarding: false,
+            recoil_seconds_left: 0.0,
+            restart_recoil: false,
+            body_masks_assigned: false,
             stance: HeroStance::Unarmed,
             current: None,
+            upper_body: None,
             rig: None,
             equipment_meshes: HashMap::new(),
         },
@@ -261,6 +317,8 @@ fn build_hero_animations(
     };
     let mut graph = AnimationGraph::new();
     let mut nodes = HashMap::new();
+    let mut handles = HashMap::new();
+    let mut block_impact_seconds = 0.0;
     for hero_clip in HeroClip::ALL {
         let Some(clip) = gltf.named_animations.get(hero_clip.name()) else {
             error!("Hero animation clip '{}' is missing", hero_clip.name());
@@ -268,17 +326,147 @@ fn build_hero_animations(
         };
         if let Some(mut animation) = clips.get_mut(clip) {
             add_hero_sound_events(hero_clip.name(), &mut animation);
+            if hero_clip.pose == HeroPose::BlockImpact {
+                block_impact_seconds = animation.duration();
+            }
         }
         nodes.insert(hero_clip, graph.add_clip(clip.clone(), 1.0, graph.root));
+        handles.insert(hero_clip, clip.clone());
     }
+    let walk = handles[&HeroClip::new(HeroPose::Walk, HeroStance::SwordAndShield)].clone();
+    let named = |name: &str| {
+        gltf.named_animations.get(name).cloned().unwrap_or_else(|| {
+            error!("Hero animation clip '{name}' is missing");
+            Handle::default()
+        })
+    };
+    let root = graph.root;
+    let layers = BodyLayers {
+        walking_legs: graph.add_clip_with_mask(walk, 1 << UPPER_BODY_GROUP, 1.0, root),
+        guarding_upper_body: graph.add_clip_with_mask(
+            named(GUARDING_UPPER_BODY_CLIP),
+            1 << LOWER_BODY_GROUP,
+            1.0,
+            root,
+        ),
+        recoiling_upper_body: graph.add_clip_with_mask(
+            named(RECOILING_UPPER_BODY_CLIP),
+            1 << LOWER_BODY_GROUP,
+            1.0,
+            root,
+        ),
+    };
     commands.insert_resource(HeroAnimations {
         graph: graphs.add(graph),
         nodes,
+        layers,
+        block_impact_seconds,
     });
+}
+
+fn start_block_recoil(
+    time: Res<Time>,
+    animations: Res<HeroAnimations>,
+    mut outputs: MessageReader<SimulationOutput>,
+    mut heroes: Query<&mut HeroModel>,
+) {
+    let blocked = outputs
+        .read()
+        .any(|SimulationOutput(event)| matches!(event, SimulationEvent::PlayerBlocked { .. }));
+    for mut hero in &mut heroes {
+        hero.recoil_seconds_left = (hero.recoil_seconds_left - time.delta_secs()).max(0.0);
+        if blocked {
+            hero.recoil_seconds_left = animations.block_impact_seconds;
+            hero.restart_recoil = true;
+        }
+    }
+}
+
+fn assign_body_mask_groups(
+    animations: Res<HeroAnimations>,
+    mut graphs: ResMut<Assets<AnimationGraph>>,
+    mut heroes: Query<&mut HeroModel>,
+    children: Query<&Children>,
+    bones: Query<(&AnimationTargetId, &Name)>,
+) {
+    for mut hero in &mut heroes {
+        let Some(rig) = hero.rig else {
+            continue;
+        };
+        if hero.body_masks_assigned {
+            continue;
+        }
+        let Some(mut graph) = graphs.get_mut(&animations.graph) else {
+            continue;
+        };
+        assign_bone_groups(rig, false, &mut graph, &children, &bones);
+        hero.body_masks_assigned = true;
+    }
+}
+
+fn assign_bone_groups(
+    entity: Entity,
+    inside_upper_body: bool,
+    graph: &mut AnimationGraph,
+    children: &Query<&Children>,
+    bones: &Query<(&AnimationTargetId, &Name)>,
+) {
+    let mut upper_body = inside_upper_body;
+    if let Ok((&target, name)) = bones.get(entity) {
+        upper_body |= name.as_str() == UPPER_BODY_ROOT_BONE;
+        let group = if upper_body {
+            UPPER_BODY_GROUP
+        } else {
+            LOWER_BODY_GROUP
+        };
+        graph.add_target_to_mask_group(target, group);
+    }
+    for child in children.get(entity).into_iter().flatten() {
+        assign_bone_groups(*child, upper_body, graph, children, bones);
+    }
+}
+
+fn plan_pose(hero: &HeroModel, animations: &HeroAnimations) -> Option<PosePlan> {
+    let recoiling = hero.recoil_seconds_left > 0.0;
+    let moving = matches!(hero.wanted, HeroPose::Walk | HeroPose::Run);
+    if hero.wanted != HeroPose::Attack && (recoiling || hero.guarding) && moving {
+        let layers = animations.layers;
+        return Some(PosePlan {
+            main: layers.walking_legs,
+            main_loops: true,
+            main_speed: GUARD_WALK_ANIMATION_SPEED,
+            upper_body: Some(if recoiling {
+                layers.recoiling_upper_body
+            } else {
+                layers.guarding_upper_body
+            }),
+            upper_body_loops: !recoiling,
+        });
+    }
+    let pose = if hero.wanted == HeroPose::Attack {
+        HeroPose::Attack
+    } else if recoiling {
+        HeroPose::BlockImpact
+    } else if hero.guarding {
+        HeroPose::Guard
+    } else {
+        hero.wanted
+    };
+    let main = *animations
+        .nodes
+        .get(&HeroClip::for_pose(pose, hero.stance))?;
+    Some(PosePlan {
+        main,
+        main_loops: pose.loops(),
+        main_speed: 1.0,
+        upper_body: None,
+        upper_body_loops: false,
+    })
 }
 
 fn update_hero_pose(
     mut commands: Commands,
+    time: Res<Time>,
     animations: Res<HeroAnimations>,
     mut heroes: Query<&mut HeroModel>,
     mut rigs: Query<(&mut AnimationPlayer, Option<&mut AnimationTransitions>)>,
@@ -287,27 +475,72 @@ fn update_hero_pose(
         let Some(rig) = hero.rig else {
             continue;
         };
-        let wanted = HeroClip::for_pose(hero.wanted, hero.stance);
-        if hero.current == Some(wanted) {
-            continue;
-        }
         let Ok((mut player, transitions)) = rigs.get_mut(rig) else {
             continue;
         };
-        let Some(transitions) = transitions else {
+        let Some(mut transitions) = transitions else {
             commands.entity(rig).insert((
                 AnimationGraphHandle(animations.graph.clone()),
                 AnimationTransitions::new(),
             ));
             continue;
         };
-        let Some(&node) = animations.nodes.get(&wanted) else {
+        let Some(plan) = plan_pose(&hero, &animations) else {
             continue;
         };
-        let animation = transitions.into_inner().play(&mut player, node, POSE_BLEND);
-        if hero.wanted.loops() {
-            animation.repeat();
+        if std::mem::take(&mut hero.restart_recoil) {
+            if plan.upper_body.is_some() {
+                hero.upper_body = None;
+            } else {
+                hero.current = None;
+            }
         }
-        hero.current = Some(wanted);
+        if hero.current != Some(plan.main) {
+            let animation = transitions.play(&mut player, plan.main, POSE_BLEND);
+            animation.set_speed(plan.main_speed);
+            if plan.main_loops {
+                animation.repeat();
+            }
+            hero.current = Some(plan.main);
+        }
+        if hero.upper_body != plan.upper_body {
+            if let Some(node) = plan.upper_body {
+                let fresh = player.animation(node).is_none();
+                let animation = player.start(node);
+                if fresh {
+                    animation.set_weight(0.0);
+                }
+                if plan.upper_body_loops {
+                    animation.repeat();
+                }
+            }
+            hero.upper_body = plan.upper_body;
+        }
+        fade_upper_body_layers(
+            &mut player,
+            animations.layers,
+            hero.upper_body,
+            time.delta_secs(),
+        );
+    }
+}
+
+fn fade_upper_body_layers(
+    player: &mut AnimationPlayer,
+    layers: BodyLayers,
+    active: Option<AnimationNodeIndex>,
+    delta_seconds: f32,
+) {
+    let step = delta_seconds / UPPER_BODY_BLEND_SECONDS;
+    for node in layers.upper_body_nodes() {
+        let Some(animation) = player.animation_mut(node) else {
+            continue;
+        };
+        let target = if active == Some(node) { 1.0 } else { 0.0 };
+        let weight = animation.weight().move_towards(target, step);
+        animation.set_weight(weight);
+        if weight == 0.0 && target == 0.0 {
+            player.stop(node);
+        }
     }
 }

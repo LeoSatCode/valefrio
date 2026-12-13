@@ -4,11 +4,12 @@ use bevy::prelude::*;
 use bevy::render::view::screenshot::{Screenshot, save_to_disk};
 use valefrio_sim::{
     ContainerKind, Creature, CreatureAction, CreatureKind, Gait, GroundVector, PlayerCommand,
+    SimulationEvent,
 };
 
 use crate::audio_mixer::{AudioMixer, SoundCategory, VolumeControl};
 use crate::pause_menu::{PauseMenuScreen, PauseMenuState};
-use crate::simulation_bridge::{PendingCommands, SimulationSet, SimulationWorld};
+use crate::simulation_bridge::{PendingCommands, SimulationOutput, SimulationSet, SimulationWorld};
 
 const CAPTURE_DIRECTORY_ENV: &str = "VALEFRIO_CAPTURE_DIR";
 const CAPTURE_MASTER_LEVEL: f32 = 0.85;
@@ -18,6 +19,7 @@ const CHEST_STOP_DISTANCE: f32 = 1.1;
 const ARRIVAL_DISTANCE: f32 = 0.4;
 const SCRIPTED_WALK: GroundVector = GroundVector::new(1.0, 0.25);
 const STEP_TIMEOUT_FRAMES: u32 = 1800;
+const GUARD_CLOSE_IN_DISTANCE: f32 = 1.6;
 
 #[derive(Clone, Copy)]
 enum Step {
@@ -33,6 +35,9 @@ enum Step {
     WaitForRespawn,
     StrikeDeserter,
     WaitForDeserterDeath,
+    Guard(u32),
+    GuardUntilBlocked,
+    GuardUntilBroken,
     EquipChestContents,
     CloseContainer,
     OpenPauseMenu,
@@ -106,7 +111,17 @@ const SCRIPT: &[Step] = &[
     Step::WaitForRespawn,
     Step::Wait(30),
     Step::Shot("respawned.png"),
+    Step::Guard(45),
+    Step::Shot("guard_walk.png"),
+    Step::Guard(9),
+    Step::Shot("guard_walk_2.png"),
     Step::WalkTo(GroundVector::new(-1.0, -3.0)),
+    Step::GuardUntilBlocked,
+    Step::Guard(14),
+    Step::Shot("shield_block.png"),
+    Step::GuardUntilBroken,
+    Step::Wait(6),
+    Step::Shot("guard_broken.png"),
     Step::WaitForDeserter(CreatureAction::WindUp),
     Step::StrikeDeserter,
     Step::Wait(48),
@@ -182,8 +197,13 @@ fn run_capture_script(
     simulation: Res<SimulationWorld>,
     mut pause_menu: ResMut<PauseMenuState>,
     mut mixer: ResMut<AudioMixer>,
+    mut outputs: MessageReader<SimulationOutput>,
     mut exit: MessageWriter<AppExit>,
 ) {
+    let mut blocked = false;
+    for SimulationOutput(event) in outputs.read() {
+        blocked |= matches!(event, SimulationEvent::PlayerBlocked { .. });
+    }
     let Some(step) = script.current() else {
         return;
     };
@@ -194,7 +214,11 @@ fn run_capture_script(
         return;
     }
     let finished = match step {
-        Step::Wait(frames) | Step::Walk(_, frames) => script.frames_in_step >= frames,
+        Step::Wait(frames) | Step::Walk(_, frames) | Step::Guard(frames) => {
+            script.frames_in_step >= frames
+        }
+        Step::GuardUntilBlocked => blocked,
+        Step::GuardUntilBroken => simulation.0.player().stagger_ticks_left > 0,
         Step::Shot(name) => {
             commands
                 .spawn(Screenshot::primary_window())
@@ -295,6 +319,12 @@ fn send_capture_commands(
         pending.0.push(PlayerCommand::Attack);
         script.command_sent = true;
     }
+    if matches!(
+        step,
+        Step::Guard(_) | Step::GuardUntilBlocked | Step::GuardUntilBroken
+    ) {
+        pending.0.extend(guard_facing_deserter(&simulation));
+    }
     if matches!(step, Step::EquipChestContents) && !script.command_sent {
         pending.0.extend(equip_chest_contents(&simulation));
         script.command_sent = true;
@@ -314,6 +344,20 @@ fn equip_chest_contents(simulation: &SimulationWorld) -> Vec<PlayerCommand> {
             item_id: item.id,
         })
         .collect()
+}
+
+fn guard_facing_deserter(simulation: &SimulationWorld) -> Vec<PlayerCommand> {
+    let mut commands = vec![PlayerCommand::Guard];
+    let player = simulation.0.player().position;
+    if let Some(deserter) = hall_deserter(simulation)
+        && deserter.position.distance_to(player) > GUARD_CLOSE_IN_DISTANCE
+    {
+        commands.push(PlayerCommand::Move {
+            direction: (deserter.position - player).normalized(),
+            gait: Gait::Walk,
+        });
+    }
+    commands
 }
 
 fn hall_deserter(simulation: &SimulationWorld) -> Option<Creature> {

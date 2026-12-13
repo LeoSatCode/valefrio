@@ -47,12 +47,30 @@ impl Stamina {
         !self.exhausted && self.points > 0
     }
 
+    pub fn allows_guarding(&self) -> bool {
+        !self.exhausted
+    }
+
+    pub(crate) fn spend_percent(&mut self, percent: u32) {
+        self.points = self
+            .points
+            .saturating_sub(STAMINA_MAX_POINTS * percent / 100);
+        self.recovery_delay_ticks_left = STAMINA_RECOVERY_DELAY_TICKS;
+        if self.points == 0 {
+            self.exhausted = true;
+        }
+    }
+
     pub(crate) fn spend_running_tick(&mut self) {
         self.points = self.points.saturating_sub(RUN_COST_PER_TICK);
         self.recovery_delay_ticks_left = STAMINA_RECOVERY_DELAY_TICKS;
         if self.points == 0 {
             self.exhausted = true;
         }
+    }
+
+    pub(crate) fn hold_tick(&mut self) {
+        self.recovery_delay_ticks_left = STAMINA_RECOVERY_DELAY_TICKS;
     }
 
     pub(crate) fn recover_tick(&mut self) {

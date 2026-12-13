@@ -26,6 +26,11 @@ const STRIKE_VOLUME: f32 = 0.55;
 const STRIKE_PLAYBACK_SPEED: f32 = 0.78;
 const STRIKE_HEARING_SCALE: f32 = 0.25;
 const STRIKE_SOUND_HEIGHT: f32 = 1.2;
+const SHIELD_BLOCK_SOUND: &str = "audio/weapons/shield_block.ogg";
+const SHIELD_BLOCK_VOLUME: f32 = 0.9;
+const GUARD_BREAK_SOUND: &str = "audio/weapons/shield_guard_break.ogg";
+const GUARD_BREAK_VOLUME: f32 = 1.0;
+const BLOCKED_WOUND_FLASH_ALPHA: f32 = 0.07;
 
 pub struct CombatFeedbackPlugin;
 
@@ -62,6 +67,12 @@ impl Default for HealthGauge {
 #[derive(Resource)]
 struct StrikeSound(Handle<AudioSource>);
 
+#[derive(Resource)]
+struct ShieldSounds {
+    block: Handle<AudioSource>,
+    guard_break: Handle<AudioSource>,
+}
+
 #[derive(Component)]
 struct HealthFill;
 
@@ -79,6 +90,10 @@ struct DeathText;
 
 fn spawn_combat_overlay(mut commands: Commands, asset_server: Res<AssetServer>) {
     commands.insert_resource(StrikeSound(asset_server.load(STRIKE_SOUND)));
+    commands.insert_resource(ShieldSounds {
+        block: asset_server.load(SHIELD_BLOCK_SOUND),
+        guard_break: asset_server.load(GUARD_BREAK_SOUND),
+    });
     let font: Handle<Font> = asset_server.load(UI_FONT_PATH);
     commands
         .spawn((
@@ -162,12 +177,41 @@ fn read_combat_events(
     simulation: Res<SimulationWorld>,
     mixer: Res<AudioMixer>,
     strike: Res<StrikeSound>,
+    shield: Res<ShieldSounds>,
 ) {
+    let mut blocked = false;
     for SimulationOutput(event) in outputs.read() {
         match *event {
+            SimulationEvent::PlayerBlocked { .. } => {
+                blocked = true;
+                commands.spawn((
+                    Name::new("ShieldBlock"),
+                    mixer.mixed_sound(
+                        shield.block.clone(),
+                        SoundCategory::Effects,
+                        SHIELD_BLOCK_VOLUME,
+                        PlaybackSettings::DESPAWN,
+                    ),
+                ));
+            }
+            SimulationEvent::PlayerGuardBroken => {
+                commands.spawn((
+                    Name::new("GuardBreak"),
+                    mixer.mixed_sound(
+                        shield.guard_break.clone(),
+                        SoundCategory::Effects,
+                        GUARD_BREAK_VOLUME,
+                        PlaybackSettings::DESPAWN,
+                    ),
+                ));
+            }
             SimulationEvent::PlayerDamaged { health, .. } => {
                 gauge.health = health as f32 / PLAYER_MAX_HEALTH as f32;
-                gauge.wound = WOUND_FLASH_ALPHA;
+                gauge.wound = if blocked {
+                    BLOCKED_WOUND_FLASH_ALPHA
+                } else {
+                    WOUND_FLASH_ALPHA
+                };
             }
             SimulationEvent::PlayerDied => gauge.dead = true,
             SimulationEvent::PlayerRespawned { .. } => {

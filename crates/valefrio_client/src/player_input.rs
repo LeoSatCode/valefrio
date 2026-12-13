@@ -16,10 +16,12 @@ pub struct PlayerInputPlugin;
 impl Plugin for PlayerInputPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<AttackRequest>()
+            .init_resource::<GuardHeld>()
             .init_resource::<InteractRequest>()
             .add_systems(
                 Update,
-                (buffer_attack_press, buffer_interact_press).run_if(pause_menu_closed),
+                (buffer_attack_press, buffer_interact_press, read_guard_hold)
+                    .run_if(pause_menu_closed),
             )
             .add_systems(
                 FixedUpdate,
@@ -27,6 +29,7 @@ impl Plugin for PlayerInputPlugin {
                     gather_movement.run_if(pause_menu_closed),
                     gather_attack,
                     gather_interact,
+                    gather_guard.run_if(pause_menu_closed),
                 )
                     .in_set(SimulationSet::GatherCommands),
             );
@@ -38,6 +41,9 @@ struct AttackRequest(bool);
 
 #[derive(Resource, Default)]
 struct InteractRequest(bool);
+
+#[derive(Resource, Default)]
+struct GuardHeld(bool);
 
 #[derive(SystemParam)]
 struct UiPointer<'w, 's> {
@@ -78,6 +84,30 @@ fn buffer_attack_press(
 fn gather_attack(mut request: ResMut<AttackRequest>, mut pending: ResMut<PendingCommands>) {
     if std::mem::take(&mut request.0) {
         pending.0.push(PlayerCommand::Attack);
+    }
+}
+
+fn read_guard_hold(
+    keys: Res<ButtonInput<KeyCode>>,
+    mouse: Res<ButtonInput<MouseButton>>,
+    gamepads: Query<&Gamepad>,
+    inventory_ui: Res<InventoryUiState>,
+    simulation: Res<SimulationWorld>,
+    ui_pointer: UiPointer,
+    mut held: ResMut<GuardHeld>,
+) {
+    let ui_open = inventory_ui.any_open() || simulation.0.open_container_id().is_some();
+    let mouse_guard = !ui_open && !ui_pointer.is_over_ui() && mouse.pressed(MouseButton::Right);
+    held.0 = keys.pressed(KeyCode::KeyK)
+        || mouse_guard
+        || gamepads
+            .iter()
+            .any(|gamepad| gamepad.pressed(GamepadButton::LeftTrigger2));
+}
+
+fn gather_guard(held: Res<GuardHeld>, mut pending: ResMut<PendingCommands>) {
+    if held.0 {
+        pending.0.push(PlayerCommand::Guard);
     }
 }
 
