@@ -148,6 +148,24 @@ EQUIP_SOUNDS = {
     ],
 }
 
+BLADE_DROP_STARTS = [0.45, 2.78]
+DROP_SOUNDS = {
+    "equipment/short_sword_drop": [[layer(BLADE_DROPS, start, 1.2, pitch=1.1)] for start in BLADE_DROP_STARTS],
+    "equipment/great_sword_drop": [[layer(BLADE_DROPS, start, 1.4, pitch=0.8)] for start in BLADE_DROP_STARTS],
+    "equipment/shield_drop": [
+        [layer(PLANKS_CLATTERING, 1.55, 1.0, pitch=0.85), kenney("dropLeather.ogg", pitch=0.8, gain=0.5)],
+        [layer(PLANKS_CLATTERING, 4.5, 0.8, pitch=0.8), kenney("dropLeather.ogg", pitch=0.75, gain=0.5)],
+    ],
+    "equipment/armor_drop": [
+        [kenney("dropLeather.ogg"), kenney("metalClick.ogg", pitch=0.7, gain=0.5, delay=0.03)],
+        [kenney("dropLeather.ogg", pitch=0.9), kenney("metalLatch.ogg", pitch=0.7, gain=0.45, delay=0.04)],
+    ],
+    "equipment/cloth_drop": [
+        [kenney("dropLeather.ogg", pitch=1.1), kenney("cloth2.ogg", gain=0.4)],
+        [kenney("dropLeather.ogg", pitch=1.05), kenney("cloth4.ogg", gain=0.4)],
+    ],
+}
+
 
 BOOT_STONE_TAKES = [
     (BOOTS_ON_STONE, 0.097),
@@ -185,6 +203,7 @@ LOUDNESS_MATCHED_SOUNDS = {
     "weapons/short_sword_body_hit": -17.0,
     "weapons/great_sword_body_hit": -17.0,
     **{prefix: -24.0 for prefix in EQUIP_SOUNDS},
+    **{prefix: -22.0 for prefix in DROP_SOUNDS},
 }
 
 SOUNDS = {
@@ -216,6 +235,7 @@ SOUNDS = {
     "weapons/short_sword_body_hit": short_sword_body_hits(),
     "weapons/great_sword_body_hit": great_sword_body_hits(),
     **EQUIP_SOUNDS,
+    **DROP_SOUNDS,
     "weapons/deserter_weapons_drop": [
         [layer(BLADE_DROPS, 2.78, 1.2), layer(PLANKS_CLATTERING, 1.55, 1.0, pitch=0.85, gain=0.6, delay=0.07)],
     ],

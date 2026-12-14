@@ -124,11 +124,35 @@ fn the_dead_deserter_leaves_his_weapons_where_they_fell() {
 
     for weapon in fallen {
         assert!(simulation.ground_items().contains(&weapon));
-        assert!(events.contains(&SimulationEvent::ItemDropped {
-            item: weapon.item,
-            position: weapon.position,
-        }));
+        assert!(events.iter().any(|event| matches!(
+            event,
+            SimulationEvent::ItemDropped { item, position, .. }
+                if *item == weapon.item && *position == weapon.position
+        )));
     }
+}
+
+#[test]
+fn the_dead_deserters_weapons_fall_from_where_he_died() {
+    let mut simulation = disarmed();
+
+    let events = kill(&mut simulation);
+
+    let died_at = events
+        .iter()
+        .find_map(|event| match event {
+            SimulationEvent::CreatureDied { position, .. } => Some(*position),
+            _ => None,
+        })
+        .unwrap();
+    let origins: Vec<GroundVector> = events
+        .iter()
+        .filter_map(|event| match event {
+            SimulationEvent::ItemDropped { from, .. } => Some(*from),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(origins, vec![died_at, died_at]);
 }
 
 #[test]

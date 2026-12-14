@@ -18,6 +18,7 @@ mod hero;
 mod hero_sounds;
 mod hero_voice;
 mod inventory_ui;
+mod item_fall;
 mod occlusion_fade;
 mod pause_menu;
 mod player_input;
@@ -50,6 +51,7 @@ use hero::HeroPlugin;
 use hero_sounds::HeroSoundsPlugin;
 use hero_voice::HeroVoicePlugin;
 use inventory_ui::InventoryUiPlugin;
+use item_fall::ItemFallPlugin;
 use occlusion_fade::OcclusionFadePlugin;
 use pause_menu::PauseMenuPlugin;
 use player_input::PlayerInputPlugin;
@@ -80,7 +82,7 @@ fn main() -> AppExit {
             (CreaturesPlugin, DroppedWeaponsPlugin),
             CreatureSoundsPlugin,
             (
-                GroundItemsPlugin,
+                (GroundItemsPlugin, ItemFallPlugin),
                 StaminaBarPlugin,
                 AmbiencePlugin,
                 CombatFeedbackPlugin,

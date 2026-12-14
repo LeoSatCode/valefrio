@@ -51,6 +51,7 @@ pub enum SimulationEvent {
     ItemDropped {
         item: EquipmentItem,
         position: GroundVector,
+        from: GroundVector,
     },
     ItemPickedUp {
         item: EquipmentItem,

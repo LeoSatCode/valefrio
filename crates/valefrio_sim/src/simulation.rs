@@ -686,6 +686,7 @@ impl Simulation {
                 events.push(SimulationEvent::ItemDropped {
                     item: ground_item.item,
                     position: ground_item.position,
+                    from: position,
                 });
             }
             return;
@@ -1478,7 +1479,11 @@ impl Simulation {
         };
         let position = self.drop_position();
         self.ground_items.push(GroundItem { item, position });
-        SimulationEvent::ItemDropped { item, position }
+        SimulationEvent::ItemDropped {
+            item,
+            position,
+            from: self.player.position,
+        }
     }
 
     fn drop_equipped(&mut self, slot: EquipmentSlot, events: &mut Vec<SimulationEvent>) {
@@ -1491,7 +1496,11 @@ impl Simulation {
         let position = self.drop_position();
         self.ground_items.push(GroundItem { item, position });
         events.push(SimulationEvent::SlotUnequipped { slot, item });
-        events.push(SimulationEvent::ItemDropped { item, position });
+        events.push(SimulationEvent::ItemDropped {
+            item,
+            position,
+            from: self.player.position,
+        });
     }
 
     fn pickup_nearest_item(&mut self) -> SimulationEvent {

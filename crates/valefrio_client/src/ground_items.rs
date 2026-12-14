@@ -5,6 +5,7 @@ use valefrio_sim::{
 };
 
 use crate::dropped_weapons::DroppedWeapon;
+use crate::item_fall::ItemFall;
 use crate::session::{SessionEntity, SessionSet, session_started};
 use crate::simulation_bridge::{SimulationOutput, SimulationSet, SimulationWorld};
 
@@ -89,7 +90,11 @@ fn sync_ground_items(
 ) {
     for SimulationOutput(event) in outputs.read() {
         match *event {
-            SimulationEvent::ItemDropped { item, position } => {
+            SimulationEvent::ItemDropped {
+                item,
+                position,
+                from,
+            } => {
                 let lying_there = fallen_weapons
                     .iter()
                     .find(|(_, weapon)| weapon.item == item.id);
@@ -98,8 +103,14 @@ fn sync_ground_items(
                         Name::new(item.kind.display_name()),
                         GroundItemVisual(item.id),
                     ));
-                } else {
-                    spawn_ground_item(&mut commands, &models, item, position);
+                } else if let Some(entity) =
+                    spawn_ground_item(&mut commands, &models, item, position)
+                {
+                    let resting = ground_item_transform(item, position);
+                    let fall = ItemFall::new(item, from, resting.translation, resting.rotation);
+                    commands
+                        .entity(entity)
+                        .insert((fall.starting_transform(), fall));
                 }
             }
             SimulationEvent::ItemPickedUp { item, .. } => {
@@ -119,19 +130,24 @@ fn spawn_ground_item(
     models: &GroundItemModels,
     item: EquipmentItem,
     position: GroundVector,
-) {
-    let Some(scene) = models.0.get(&item.kind) else {
-        return;
-    };
+) -> Option<Entity> {
+    let scene = models.0.get(&item.kind)?;
+    let entity = commands
+        .spawn((
+            Name::new(item.kind.display_name()),
+            GroundItemVisual(item.id),
+            SessionEntity,
+            WorldAssetRoot(scene.clone()),
+            ground_item_transform(item, position),
+        ))
+        .id();
+    Some(entity)
+}
+
+fn ground_item_transform(item: EquipmentItem, position: GroundVector) -> Transform {
     let yaw = (item.id.0 as f32) * 1.1;
-    commands.spawn((
-        Name::new(item.kind.display_name()),
-        GroundItemVisual(item.id),
-        SessionEntity,
-        WorldAssetRoot(scene.clone()),
-        Transform::from_translation(Vec3::new(position.x, 0.0, position.z))
-            .with_rotation(Quat::from_rotation_y(yaw)),
-    ));
+    Transform::from_translation(Vec3::new(position.x, 0.0, position.z))
+        .with_rotation(Quat::from_rotation_y(yaw))
 }
 
 fn setup_pickup_prompt(mut commands: Commands, asset_server: Res<AssetServer>) {

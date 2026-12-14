@@ -26,6 +26,7 @@ fn dropping_item_moves_it_from_inventory_to_ground_in_front_of_player() {
         vec![SimulationEvent::ItemDropped {
             item: sword,
             position: expected_position,
+            from: GroundVector::ZERO,
         }]
     );
     assert!(simulation.player().inventory.items().is_empty());
@@ -196,6 +197,7 @@ fn dropping_equipped_item_unequips_to_ground_even_when_bag_is_full() {
             SimulationEvent::ItemDropped {
                 item: sword,
                 position: expected_position,
+                from: GroundVector::ZERO,
             },
         ]
     );
@@ -241,4 +243,21 @@ fn dropping_equipped_item_unequips_to_ground_even_when_bag_is_full() {
             .equipped(EquipmentSlot::Torso)
             .is_some()
     );
+}
+
+#[test]
+fn a_dropped_item_falls_from_where_the_player_stands() {
+    let mut simulation = common::in_main_hall();
+    let standing = GroundVector::new(2.0, -3.0);
+    simulation.player_mut().position = standing;
+
+    let events = simulation.tick(&[PlayerCommand::DropEquipped {
+        slot: EquipmentSlot::Weapon,
+    }]);
+
+    let origin = events.iter().find_map(|event| match event {
+        SimulationEvent::ItemDropped { from, .. } => Some(*from),
+        _ => None,
+    });
+    assert_eq!(origin, Some(standing));
 }

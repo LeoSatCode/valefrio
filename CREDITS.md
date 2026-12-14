@@ -1,7 +1,7 @@
 # Créditos
 
 ## Sons
-- **RPG Audio**, de Kenney (www.kenney.nl), sob licença CC0. Usados no baú: `metalLatch`, `metalClick`, `metalPot2`, `creak2` e `doorClose_4`. Na sacola de saque: `clothBelt` (abrir) e `cloth2` (fechar). Ao equipar: `drawKnife1` a `3` e `beltHandle1`/`2` (espadas), `handleSmallLeather`/`2` e `chop` (escudo), `cloth1` a `4`, `clothBelt`/`2`, `metalLatch` e `metalClick` (armadura e calças). Os originais usados ficam em `tools/sound_sources/kenney_rpg/`. A licença está em `assets/audio/KENNEY_RPG_AUDIO_LICENSE.txt`.
+- **RPG Audio**, de Kenney (www.kenney.nl), sob licença CC0. Usados no baú: `metalLatch`, `metalClick`, `metalPot2`, `creak2` e `doorClose_4`. Na sacola de saque: `clothBelt` (abrir) e `cloth2` (fechar). Ao equipar: `drawKnife1` a `3` e `beltHandle1`/`2` (espadas), `handleSmallLeather`/`2` e `chop` (escudo), `cloth1` a `4`, `clothBelt`/`2`, `metalLatch` e `metalClick` (armadura e calças). Itens largados batendo no chão: `dropLeather`, com `metalClick`, `metalLatch`, `cloth2` e `cloth4`. Os originais usados ficam em `tools/sound_sources/kenney_rpg/`. A licença está em `assets/audio/KENNEY_RPG_AUDIO_LICENSE.txt`.
 - **Impact Sounds**, de Kenney (www.kenney.nl), sob licença CC0. Usados nos passos com bota na madeira: `footstep_wood_000` a `004`. A licença está em `assets/audio/KENNEY_IMPACT_SOUNDS_LICENSE.txt`.
 - **Freesound** (freesound.org), sob licença CC0. As gravações originais ficam em `tools/sound_sources/freesound/` (fora do jogo distribuído), e `tools/cut_sounds.py` recorta e monta os arquivos usados:
   - passos com bota na pedra: "Hiking Boot Footsteps on Stone", de Fission9 (freesound.org/s/521590), e "Footsteps - Stone, Rock, Concrete, Cement", de SecureSubset (freesound.org/s/813622);
@@ -16,7 +16,7 @@
   - tocha: "maple fire", de Nivatius (freesound.org/s/519520);
   - ofego do herói exausto e do desertor cansado: "Panting", de SoundsForHim (freesound.org/s/395563);
   - grito do desertor ao largar as armas: "Zombie Demon Scream", de Wakerone (freesound.org/s/435651), com o tom mais grave;
-  - espada e escudo do desertor caindo na pedra: "Metal blade drop", de DraftCraft (freesound.org/s/434332), com "Planks Clattering", de Fission9 (freesound.org/s/478238), por baixo;
+  - espada e escudo do desertor caindo na pedra: "Metal blade drop", de DraftCraft (freesound.org/s/434332), com "Planks Clattering", de Fission9 (freesound.org/s/478238), por baixo; as mesmas gravações, separadas, fazem as espadas e o escudo largados pelo herói batendo no chão;
   - grunhido do bote: "TELV 152 Grunt 2 Lunge", de mf_gloom (freesound.org/s/517848);
   - rosnado do agarrão: "monster bite", de LucasDuff (freesound.org/s/467701);
   - mordida: "Zombie Flesh Bites", de MrPokephile (freesound.org/s/155973);
