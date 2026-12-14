@@ -123,7 +123,7 @@ The level a player hears is the file's loudness plus `20 * log10(base volume)`. 
 | Hero walking / running step (shod) | -31 / -27 dB | reference |
 | Barefoot step | -36 / -33 dB | 5 dB softer |
 | Panting | -28 dB | like a running step |
-| Hero pain grunt (`hurt_*`, unfa, matched to the same loudness) / bite cry (`bitten_*`, the longest unfa grunts) / death (Replix, pitched 0.95) | -21 / -21 / -19 dB | 10 to 12 dB louder: getting hurt must be heard over the fight. All three pass through `in_stone_room` |
+| Hero pain grunt (`hurt_*`, unfa, cut to 0.4 s so a hit reads as a short "ai", not a long cry (the user's call, December 2026); same peak as before) / bite cry (`bitten_*`, the longest unfa grunts) / death (Replix, pitched 0.95) | -21 / -21 / -19 dB | 10 to 12 dB louder: getting hurt must be heard over the fight. All three pass through `in_stone_room` |
 | Deserter panting (close; quieter further away) | -26 dB | 5 dB louder: it tells the player to strike now |
 | Deserter scream | -20 dB | 11 dB louder: the change of phase must be heard |
 | Deserter weapons drop / lunge grunt | -22 / -21 dB | 9 to 10 dB louder |

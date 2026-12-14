@@ -201,7 +201,7 @@ SOUNDS = {
         [layer(STONES_FALLING, 0.32, 3.8, pitch=0.8)],
     ],
     "hero/panting": [[layer(PANTING, 0.15, 5.0)]],
-    "hero/hurt": single_hits([(PAIN_GRUNTS, start) for start in [4.9, 7.1, 19.25, 21.8]], 0.85),
+    "hero/hurt": single_hits([(PAIN_GRUNTS, start) for start in [4.9, 7.1, 19.25, 21.8]], 0.4),
     "hero/bitten": [[layer(PAIN_GRUNTS, 12.6, 1.2)], [layer(PAIN_GRUNTS, 16.15, 1.25)]],
     "hero/death": [[layer(MALE_DEATH, 0.5, 1.15, pitch=0.95)]],
     "creatures/deserter_panting": [[layer(PANTING, 5.85, 2.4, pitch=0.8)]],
