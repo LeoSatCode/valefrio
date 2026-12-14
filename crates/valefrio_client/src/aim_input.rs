@@ -5,6 +5,7 @@ use valefrio_sim::{GroundVector, PlayerCommand};
 
 use crate::follow_camera::FollowCamera;
 use crate::pause_menu::pause_menu_closed;
+use crate::post_processing::RetroScreen;
 use crate::simulation_bridge::{PendingCommands, SimulationSet, SimulationWorld};
 
 const AIM_PLANE_HEIGHT: f32 = 0.9;
@@ -73,15 +74,20 @@ fn track_aim_device(
 fn read_mouse_aim(
     windows: Query<&Window, With<PrimaryWindow>>,
     cameras: Query<(&Camera, &GlobalTransform), With<FollowCamera>>,
+    screen: Res<RetroScreen>,
     simulation: Res<SimulationWorld>,
     mut aim: ResMut<AimState>,
 ) {
     if aim.device != AimDevice::Mouse {
         return;
     }
-    let Some(cursor) = windows.single().ok().and_then(Window::cursor_position) else {
+    let Ok(window) = windows.single() else {
         return;
     };
+    let Some(cursor) = window.cursor_position() else {
+        return;
+    };
+    let cursor = screen.window_point_to_screen(cursor, window.size());
     let Ok((camera, camera_transform)) = cameras.single() else {
         return;
     };

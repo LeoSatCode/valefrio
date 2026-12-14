@@ -21,6 +21,7 @@ mod inventory_ui;
 mod occlusion_fade;
 mod pause_menu;
 mod player_input;
+mod post_processing;
 mod session;
 mod simulation_bridge;
 mod stamina_bar;
@@ -52,6 +53,7 @@ use inventory_ui::InventoryUiPlugin;
 use occlusion_fade::OcclusionFadePlugin;
 use pause_menu::PauseMenuPlugin;
 use player_input::PlayerInputPlugin;
+use post_processing::PostProcessingPlugin;
 use session::SessionPlugin;
 use simulation_bridge::SimulationBridgePlugin;
 use stamina_bar::StaminaBarPlugin;
@@ -87,7 +89,7 @@ fn main() -> AppExit {
                 EquipmentSoundsPlugin,
                 SessionPlugin,
             ),
-            FollowCameraPlugin,
+            (FollowCameraPlugin, PostProcessingPlugin),
             OcclusionFadePlugin,
             InventoryUiPlugin,
             AudioMixerPlugin,

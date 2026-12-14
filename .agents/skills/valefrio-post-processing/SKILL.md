@@ -1,0 +1,32 @@
+---
+name: valefrio-post-processing
+description: Valefrio's PS1 screen look and lighting post-processing - the hero camera rendering into a low-resolution HDR image (540 lines, width from the window aspect), TonyMcMapface tone mapping, light bloom, and the full-screen UiMaterial shader (assets/shaders/post_processing.wesl) with pixel snapping, shadow lift, vignette, 4x4 Bayer dithering and 32 color levels. Covers the presenter Camera2d that owns the UI, mapping the mouse cursor to the low-res screen for aim, resizing with the window, tuning constants, and how it was taken from Vat 4's retro.rs. Use when changing the look of the whole screen, adding a screen-space effect, touching the camera's render target, or when mouse aim or UI picking seem offset.
+---
+
+# Valefrio post-processing (PS1 look)
+
+Origin: Vat 4 (`C:\Users\leona\Documents\Vat4`, `crates/vat4_client/src/retro.rs` and `assets/shaders/retro_screen.wesl`). Valefrio keeps the same idea (3D into a small image, then a UI material draws it full screen) and adds HDR, bloom, shadow lift and a window-shaped screen. Vat 4 has no vertex jitter or affine texture warping, and neither does Valefrio (they would need a custom material on every mesh; left out on purpose, December 2026).
+
+## Pipeline (`crates/valefrio_client/src/post_processing.rs`)
+1. `create_retro_screen` (`PreStartup`): an `Rgba8UnormSrgb` render-target `Image`, nearest sampler, stored in the `RetroScreen` resource with its `size`.
+2. `render_follow_camera_to_screen`: an observer on `Add<FollowCamera>`. It sets `Camera::order = -1` (renders before the presenter) and inserts `RenderTarget::Image`, `Msaa::Off`, `Hdr`, `Tonemapping::TonyMcMapface` and `Bloom`. `follow_camera.rs` does not know any of this: the fog and the follow logic stay there.
+3. `spawn_presenter` (`Startup`): `Camera2d` + `IsDefaultUiCamera` (`PresenterCamera`) and a full-screen `Node` with `MaterialNode<RetroScreenMaterial>` at `GlobalZIndex(i32::MIN)`, behind every other UI node.
+4. `fit_screen_to_window` (`Update`): height fixed at `SCREEN_HEIGHT` (540), width = height x window aspect, so pixels stay square at any window shape. On change it calls `Image::resize` and updates the material uniform.
+
+## Shader (`assets/shaders/post_processing.wesl`)
+Order: snap UV to the low-res grid, linear to perceptual (gamma 2.2), shadow lift on luminance (`lift_shadows`: the luma moves toward `sqrt(luma)`, the color is scaled by the same gain, capped at `MAX_LIFT_GAIN`, and fades out below `DARKNESS_KEPT_BELOW`, so hue and saturation stay, pure black stays black and white stays white), vignette, Bayer 4x4 dither, quantize to `COLOR_LEVELS`, back to linear. Uniforms: `resolution_and_palette` (width, height, levels, dither strength) and `grading` (vignette, shadow lift, two spare slots for the next effect).
+- 32 levels per channel = PS1 15-bit color. Pure black stays black (the dither offset never reaches half a step), so the fog and the dark stay dark.
+- The UI is drawn by the presenter camera at full window resolution: text and icons are not pixelated, on purpose.
+
+## Tuning (constants at the top of `post_processing.rs`)
+`SCREEN_HEIGHT`, `COLOR_LEVELS`, `DITHER_STRENGTH`, `VIGNETTE_STRENGTH`, `SHADOW_LIFT`, `BLOOM_INTENSITY`, `BLOOM_THRESHOLD`, `BLOOM_THRESHOLD_SOFTNESS`. The user chose 540 lines over Vat 4's 360: at 360 the 128 px/m floor and wall textures lost most of their pixel art (the camera sees about 12 m across). Torch brightness is still `TORCH_INTENSITY` in `arena.rs`; HDR + tone mapping change how it reads, so judge both together.
+
+## Pitfalls
+- **Bloom must be `BloomCompositeMode::Additive`.** The default `EnergyConserving` mixes the blur into the image and made the whole dungeon darker than before the filter (first try, December 2026).
+- **Lifting each channel on its own** (`sqrt` per channel) washed the torch light out to grey-orange. Lift the luminance and scale the color.
+- In the dark, the shadow lift brings out the blue ambient light (`GlobalAmbientLight` in `arena.rs`) on the wall tops as a faint, dithered blue. That is the ambient color, not a shader bug: tune it there.
+- **Mouse aim:** with a `RenderTarget::Image`, `Camera::viewport_to_world` works in the image's pixels, not the window's. Convert the cursor first: `RetroScreen::window_point_to_screen(cursor, window.size())` (`aim_input.rs`). Any future code that projects between world and screen must do the same (and the reverse for `world_to_viewport`).
+- **UI camera:** without `IsDefaultUiCamera` the UI would pick a window camera by order; the 3D camera no longer targets the window, so the presenter must own the UI. Don't add `UiTargetCamera` pointing at `FollowCamera`.
+- **Screenshots** (`Screenshot::primary_window()` in `capture.rs`) capture the presented window, so capture mode already shows the final look.
+- `Query<.., With<Camera3d>>` still finds only the hero camera (the presenter is `Camera2d`).
+- New screen-space effects (flash, hit tint, blur on death) go into this shader through `grading`'s spare slots, not as a second full-screen pass, so they also get dithered and quantized.
