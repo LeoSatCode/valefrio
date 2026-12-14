@@ -6,7 +6,7 @@ use crate::session::{SessionEntity, SessionSet, session_started};
 use crate::simulation_bridge::{SimulationOutput, SimulationSet, SimulationWorld};
 use crate::torch_flicker::TorchFlame;
 
-const TORCH_OFFSET: Vec3 = Vec3::new(0.3, 2.1, 0.3);
+const TORCH_OFFSET: Vec3 = Vec3::new(0.0, 2.1, 0.0);
 const TORCH_INTENSITY: f32 = 260_000.0;
 const TORCH_RANGE: f32 = 6.0;
 const TORCH_COLOR: Color = Color::srgb(1.0, 0.62, 0.3);
