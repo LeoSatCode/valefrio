@@ -42,13 +42,14 @@ Run this list on any large change before merging it:
 4. **Input conflicts:** the same mouse button or key doing two things (UI click and attack, for example). New player input must also stop while the pause menu is open (`run_if(pause_menu_closed)`).
 5. **Sounds outside the mixer:** search for `AudioPlayer::new` outside `audio_mixer.rs`; each hit is a sound the volume sliders cannot reach.
 6. **Files outside the repository:** textures or sources referenced by absolute paths on the author's machine (copy them next to their FBX in `assets/`).
-7. fmt, clippy with zero warnings, tests, then capture mode and **look at the PNGs**.
+7. fmt, clippy with zero warnings, tests. Then **ask the user, every time, how to test in the game**: manually (Leonardo or Matheus play it with `cargo dev` and report back) or automatically (capture mode, and **look at the PNGs**).
 
 ## Checks before delivering
 ```powershell
 cargo fmt --all
 cargo clippy --workspace --features valefrio_client/dev
 cargo test --workspace
-$env:VALEFRIO_CAPTURE_DIR = "screenshots"; cargo dev   # capture mode: look at the PNGs
+cargo dev                                               # manual test: the user plays
+$env:VALEFRIO_CAPTURE_DIR = "screenshots"; cargo dev   # automatic test: look at the PNGs
 ```
-Zero warnings. Look at the running game (or a screenshot) before saying a mechanic works, then close the client.
+Zero warnings. Ask which in-game test the user wants (manual or capture) before running either. Do not say a mechanic works until one of them confirmed it; otherwise say it was not checked in the game.

@@ -87,7 +87,8 @@ Este arquivo resume o que aconteceu nas conversas que criaram o Valefrio em Rust
   - rode o cliente com `VALEFRIO_CAPTURE_DIR` apontando para uma pasta;
   - ele tira `start.png`, `moved.png` (já sobre o piso de madeira), `stopped.png` e `attack.png`, anda até o baú e o abre (`chest_shake.png`, `chest_lock_fall.png`, `chest_open.png`), fecha o baú, abre o menu de pausa (`pause_menu.png`) e a tela de áudio (`audio_settings.png`), e fecha sozinho;
   - ele não grava o `audio.cfg` de quem está testando;
-  - **olhe os prints** antes de dizer que algo funciona.
+  - **olhe os prints** antes de dizer que algo funciona;
+  - antes de testar no jogo, pergunte sempre se o teste é manual (o Leonardo ou o Matheus jogam) ou pela captura.
 - **Windows:** feche o jogo antes de recompilar, porque o Windows trava o executável enquanto ele roda (`taskkill /IM valefrio.exe /F`).
 - **Sons da Kenney (CC0):** os pacotes RPG Audio e Impact Sounds, baixados do kenney.nl, ficam em `tools/.cache/kenney/` (fora do git e do jogo). Só os arquivos usados são copiados para `assets/audio/`, com nome descritivo, e cada um aparece no `CREDITS.md` com o nome original. O site recusa download automático: o pacote tem que ser baixado à mão.
 - **`gh`:** não está instalado. Os pushes usam o git direto, com a credencial já salva na máquina.
