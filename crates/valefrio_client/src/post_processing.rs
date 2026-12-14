@@ -2,6 +2,7 @@ use bevy::camera::Hdr;
 use bevy::camera::RenderTarget;
 use bevy::core_pipeline::tonemapping::Tonemapping;
 use bevy::image::ImageSampler;
+use bevy::picking::Pickable;
 use bevy::post_process::bloom::{Bloom, BloomCompositeMode, BloomPrefilter};
 use bevy::prelude::*;
 use bevy::render::render_resource::{AsBindGroup, Extent3d, TextureFormat};
@@ -111,6 +112,7 @@ fn spawn_presenter(
         },
         MaterialNode(material),
         GlobalZIndex(i32::MIN),
+        Pickable::IGNORE,
     ));
 }
 
