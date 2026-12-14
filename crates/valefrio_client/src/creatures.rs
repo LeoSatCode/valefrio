@@ -36,6 +36,9 @@ const DESERTER_LUNGE_CLIP: &str = "lunge";
 const DESERTER_BITE_CLIP: &str = "bite";
 const DESERTER_SHOVED_CLIP: &str = "shoved";
 const DESERTER_BLOCK_CLIP: &str = "block";
+const DESERTER_BLOCK_IMPACT_CLIP: &str = "block_impact";
+const DESERTER_BLOCK_IMPACT_SECONDS: f32 = 0.6;
+const DESERTER_BLOCK_IMPACT_BLEND: Duration = Duration::from_millis(50);
 const DESERTER_CLIP_FRAMES_PER_SECOND: f32 = 30.0;
 const DESERTER_SCREAM_END_FRAME: f32 = 64.0;
 const DESERTER_LUNGE_LEAP_FRAME: f32 = 22.0;
@@ -112,6 +115,7 @@ struct DeserterAnimations {
     bite: AnimationNodeIndex,
     shoved: AnimationNodeIndex,
     block: AnimationNodeIndex,
+    block_impact: AnimationNodeIndex,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -119,6 +123,7 @@ enum CreaturePose {
     Idle,
     Crawling { speed: f32 },
     Acting(CreatureAction),
+    BlockImpact,
     Dying,
 }
 
@@ -132,6 +137,8 @@ pub(crate) struct CreatureModel {
     target_rotation: Quat,
     pose: CreaturePose,
     playing: Option<CreaturePose>,
+    block_recoil_seconds: f32,
+    restart_block_recoil: bool,
 }
 
 fn load_creature_assets(mut commands: Commands, asset_server: Res<AssetServer>) {
@@ -171,6 +178,8 @@ fn spawn_creature_model(commands: &mut Commands, asset_server: &AssetServer, cre
                 target_rotation: rotation,
                 pose: CreaturePose::Idle,
                 playing: None,
+                block_recoil_seconds: 0.0,
+                restart_block_recoil: false,
             },
             WorldAssetRoot(asset_server.load(GltfAssetLabel::Scene(0).from_asset(model))),
             Transform::from_translation(position)
@@ -245,6 +254,7 @@ fn build_creature_animations(
         Some(deserter_bite),
         Some(deserter_shoved),
         Some(deserter_block),
+        Some(deserter_block_impact),
     ) = (
         deserter_clip(DESERTER_IDLE_CLIP),
         deserter_clip(DESERTER_WALK_CLIP),
@@ -257,6 +267,7 @@ fn build_creature_animations(
         deserter_clip(DESERTER_BITE_CLIP),
         deserter_clip(DESERTER_SHOVED_CLIP),
         deserter_clip(DESERTER_BLOCK_CLIP),
+        deserter_clip(DESERTER_BLOCK_IMPACT_CLIP),
     )
     else {
         return;
@@ -283,6 +294,7 @@ fn build_creature_animations(
         deserter_bite,
         deserter_shoved,
         deserter_block,
+        deserter_block_impact,
     ]);
     commands.insert_resource(CreatureAnimations {
         lurker: LurkerAnimations {
@@ -304,6 +316,7 @@ fn build_creature_animations(
             bite: deserter_nodes[8],
             shoved: deserter_nodes[9],
             block: deserter_nodes[10],
+            block_impact: deserter_nodes[11],
         },
     });
 }
@@ -352,6 +365,14 @@ fn apply_creature_events(
                     };
                 }
             }
+            SimulationEvent::CreatureBlocked { creature_id, .. } => {
+                for (_, mut creature) in &mut creatures {
+                    if creature.id == creature_id {
+                        creature.block_recoil_seconds = DESERTER_BLOCK_IMPACT_SECONDS;
+                        creature.restart_block_recoil = true;
+                    }
+                }
+            }
             SimulationEvent::CreatureActionChanged {
                 creature_id,
                 action,
@@ -359,6 +380,10 @@ fn apply_creature_events(
                 for (_, mut creature) in &mut creatures {
                     if creature.id == creature_id {
                         creature.pose = CreaturePose::Acting(action);
+                        if action != CreatureAction::Guard {
+                            creature.block_recoil_seconds = 0.0;
+                            creature.restart_block_recoil = false;
+                        }
                         creature.desperate = simulation
                             .0
                             .fighter(creature_id)
@@ -370,6 +395,8 @@ fn apply_creature_events(
                 for (_, mut creature) in &mut creatures {
                     if creature.id == creature_id {
                         creature.pose = CreaturePose::Dying;
+                        creature.block_recoil_seconds = 0.0;
+                        creature.restart_block_recoil = false;
                     }
                 }
             }
@@ -398,6 +425,7 @@ fn follow_creature_targets(
 
 fn play_creature_animations(
     mut commands: Commands,
+    time: Res<Time>,
     animations: Res<CreatureAnimations>,
     mut creatures: Query<&mut CreatureModel>,
     mut players: Query<(
@@ -406,8 +434,20 @@ fn play_creature_animations(
         Option<&mut AnimationTransitions>,
     )>,
 ) {
+    let delta = time.delta_secs();
     for mut creature in &mut creatures {
-        if creature.playing == Some(creature.pose) {
+        if creature.block_recoil_seconds > 0.0 {
+            creature.block_recoil_seconds = (creature.block_recoil_seconds - delta).max(0.0);
+        }
+        let wanted_pose = if creature.kind == CreatureKind::Deserter
+            && creature.pose == CreaturePose::Acting(CreatureAction::Guard)
+            && creature.block_recoil_seconds > 0.0
+        {
+            CreaturePose::BlockImpact
+        } else {
+            creature.pose
+        };
+        if creature.playing == Some(wanted_pose) && !creature.restart_block_recoil {
             continue;
         }
         let Some(rig) = creature.rig else {
@@ -430,17 +470,19 @@ fn play_creature_animations(
         match creature.kind {
             CreatureKind::Lurker => {
                 player.stop_all();
-                play_lurker_pose(&mut player, &animations.lurker, creature.pose)
+                play_lurker_pose(&mut player, &animations.lurker, wanted_pose)
             }
             CreatureKind::Deserter => play_deserter_pose(
                 &mut player,
                 &mut transitions,
                 &animations.deserter,
-                creature.pose,
+                wanted_pose,
                 creature.desperate,
+                creature.restart_block_recoil,
             ),
         }
-        creature.playing = Some(creature.pose);
+        creature.restart_block_recoil = false;
+        creature.playing = Some(wanted_pose);
     }
 }
 
@@ -450,7 +492,10 @@ fn play_lurker_pose(
     pose: CreaturePose,
 ) {
     match pose {
-        CreaturePose::Idle | CreaturePose::Acting(_) | CreaturePose::Dying => {
+        CreaturePose::Idle
+        | CreaturePose::Acting(_)
+        | CreaturePose::BlockImpact
+        | CreaturePose::Dying => {
             player.play(animations.idle).repeat();
         }
         CreaturePose::Crawling { speed } if speed >= LURKER_DASH_THRESHOLD => {
@@ -499,7 +544,14 @@ fn play_deserter_pose(
     animations: &DeserterAnimations,
     pose: CreaturePose,
     desperate: bool,
+    restart_block_recoil: bool,
 ) {
+    if pose == CreaturePose::BlockImpact && restart_block_recoil {
+        let animation =
+            transitions.play(player, animations.block_impact, DESERTER_BLOCK_IMPACT_BLEND);
+        animation.set_speed(1.0).seek_to(0.0);
+        return;
+    }
     let recovery_speed = (DESERTER_ATTACK_CLIP_SECONDS - DESERTER_ATTACK_CUT_SECONDS)
         / ticks_to_seconds(DESERTER_RECOVERY_TICKS);
     if pose == CreaturePose::Acting(CreatureAction::Recover)
@@ -601,6 +653,7 @@ fn deserter_clip(
         },
         CreaturePose::Acting(CreatureAction::Winded) => looped(animations.winded, 1.0),
         CreaturePose::Acting(CreatureAction::Guard) => looped(animations.block, 1.0),
+        CreaturePose::BlockImpact => once(animations.block_impact, 1.0),
         CreaturePose::Acting(CreatureAction::Flinch) => once(
             animations.impact,
             DESERTER_IMPACT_CLIP_SECONDS / ticks_to_seconds(DESERTER_FLINCH_TICKS),

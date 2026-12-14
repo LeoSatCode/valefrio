@@ -1,10 +1,11 @@
 mod common;
 
 use valefrio_sim::{
-    Creature, CreatureAction, CreatureId, CreatureKind, DESERTER_GUARD_LINGER_TICKS,
-    DESERTER_GUARD_TICKS, DESERTER_MAX_HEALTH, DESERTER_REACTION_TICKS, DESERTER_SHIELD_GUARD,
-    Dice, GroundVector, ItemKind, PlayerCommand, SHORT_SWORD_SWING, Simulation, SimulationEvent,
-    WeaponSwing,
+    Creature, CreatureAction, CreatureId, CreatureKind, DESERTER_BLOCK_PUSHBACK_DISTANCE,
+    DESERTER_BLOCK_PUSHBACK_TICKS, DESERTER_GUARD_LINGER_TICKS, DESERTER_GUARD_TICKS,
+    DESERTER_HEAVY_BLOCK_PUSHBACK_DISTANCE, DESERTER_MAX_HEALTH, DESERTER_REACTION_TICKS,
+    DESERTER_SHIELD_GUARD, Dice, GroundVector, ItemKind, PlayerCommand, SHORT_SWORD_HEAVY_SWING,
+    SHORT_SWORD_SWING, Simulation, SimulationEvent, WeaponSwing,
 };
 
 const FOE: CreatureId = CreatureId(50);
@@ -251,4 +252,42 @@ fn a_blocked_blow_that_leaves_him_desperate_still_makes_him_drop_his_weapons() {
         run(&mut simulation, SWING.ticks_left_at_strike());
     }
     panic!("the deserter never dropped his weapons");
+}
+
+#[test]
+fn blocking_a_blow_pushes_the_deserter_slightly_back() {
+    let mut simulation = arena(STEPPING_IN, Dice::Loaded(true));
+
+    swing(&mut simulation);
+    let at_block = simulation.creature(FOE).expect("he lives").position;
+    let moved = run(&mut simulation, DESERTER_BLOCK_PUSHBACK_TICKS);
+    let after = simulation.creature(FOE).expect("he lives").position;
+
+    let pushed = at_block.z - after.z;
+    assert!((pushed - DESERTER_BLOCK_PUSHBACK_DISTANCE).abs() < 0.01);
+    assert!(moved.iter().any(|event| matches!(
+        event,
+        SimulationEvent::CreatureMoved {
+            creature_id: FOE,
+            ..
+        }
+    )));
+}
+
+#[test]
+fn blocking_a_heavy_blow_pushes_the_deserter_farther_back() {
+    let mut simulation = arena(STEPPING_IN, Dice::Loaded(true));
+    simulation.tick(&[PlayerCommand::HeavyAttack]);
+    run(&mut simulation, DESERTER_REACTION_TICKS);
+    simulation.set_dice(Dice::Loaded(false));
+    run(
+        &mut simulation,
+        SHORT_SWORD_HEAVY_SWING.strike_tick - DESERTER_REACTION_TICKS,
+    );
+    let at_block = simulation.creature(FOE).expect("he lives").position;
+    run(&mut simulation, DESERTER_BLOCK_PUSHBACK_TICKS);
+    let after = simulation.creature(FOE).expect("he lives").position;
+
+    let pushed = at_block.z - after.z;
+    assert!((pushed - DESERTER_HEAVY_BLOCK_PUSHBACK_DISTANCE).abs() < 0.01);
 }

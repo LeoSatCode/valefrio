@@ -168,6 +168,7 @@ fn spawn_combat_overlay(mut commands: Commands, asset_server: Res<AssetServer>) 
             Text::new(DEATH_MESSAGE),
             ui_text_font(&font, DEATH_TEXT_SIZE),
             TextColor(TEXT_PRIMARY.with_alpha(0.0)),
+            Pickable::IGNORE,
         ));
 }
 

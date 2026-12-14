@@ -50,6 +50,7 @@ Este arquivo resume o que aconteceu nas conversas que criaram o Valefrio em Rust
 | `9641f80` | Mira no mouse e no analógico direito, com as pernas misturadas pela direção do passo |
 | (sem commit) | Escudo do desertor (guarda reativa por dado, `Dice`), som da lâmina no escudo, janela `RECOMEÇAR` do F5 com o ponto de retorno, e o ataque pesado: estocada com avanço (`Lunge`, `PlayerLunged`) e corte de cima para baixo, 35% do fôlego, 30% de chance de quebrar a guarda do desertor (`GuardBroken`) |
 | (sem commit) | Agarrão sem corpos atravessados (`DESERTER_GRAB_HOLD_DISTANCE`, empurrão de 1,6 m, poses do `grabbed`); som da lâmina na carne (`WeaponHitBody`) e ordem vento → impacto → gemido; sons de vestir; espada grande de duas mãos e no baú para teste; correção do passo de vestir da captura |
+| (sem commit) | Estocada da espada curta nivelada na altura do `idle` sem torção de punho/cotovelo e com escudo projetado para fora (`hero_heavy_attacks.py`); golpe pesado da espada grande migrado para `Great Sword Heavy Slash.fbx` (`adapt_mixamo_slash`, `strike_tick` 68); feedback de bloqueio do desertor (empurrão leve de 0,25 m / 0,40 m na simulação, clipe `block_impact` em `deserter.glb` e voz suave `deserter_hurt_*`); som do bote (`deserter_lunge_0.ogg`) refeito como variação curta do grito `DEMON_SCREAM`; correção de `Pickable::IGNORE` no `DeathText` que impedia hover no botão "Recomeçar do Início" |
 
 ## Pendências
 - **Próximo passo de jogo:** o protótipo de combate da seção 8 do `AGENTS.md` já tem o desertor com três partes de combate. O escudo do desertor e a quebra da guarda dele (pelo ataque pesado) já entraram; falta esquiva e pathfinding. A punição na morte continua em aberto: hoje o herói só volta na entrada do salão.
@@ -71,12 +72,11 @@ Este arquivo resume o que aconteceu nas conversas que criaram o Valefrio em Rust
 - **Print inicial do modo de captura:** logo depois de carregar, o herói aparece pequeno e estranho por um instante. Nos prints seguintes ele está normal. Parece ser só o carregamento, mas não foi investigado.
 - **Sons:** o vento do golpe ainda é sintetizado (`great_sword_swing.ogg`, mais agudo na espada curta e no desertor) e pode ser trocado por um gravado sem mexer no código. O acerto na carne foi refeito cinco vezes até ser aprovado: só camadas molhadas de carne, sem tábua, cutelo, osso ou soco (histórico na skill `valefrio-audio`). Tirar uma peça de equipamento não faz som. Os passos conhecem pedra e madeira.
 - **Ataque pesado (dezembro de 2026):**
-  - a estocada da espada curta ainda está sendo ajustada pelo usuário no jogo (escudo de lado, braço da espada fora do corpo, volta para a guarda); os números ficam no `SHORT_SWORD_HEAVY_SWING` e as poses em `tools/hero_heavy_attacks.py`;
-  - o corte vertical da espada grande (`heavy_attack`) ainda é montado por poses e foi recusado; falta o usuário escolher um clipe do Mixamo (sugeridos: "Bash", "Standing Melee Attack Downward", "Zombie Attack");
+  - a estocada da espada curta (`sword_heavy_attack`) e o golpe pesado da espada grande (`heavy_attack`, agora sobre `Great Sword Heavy Slash.fbx`) foram aprovados no jogo;
   - a guarda quebrada do desertor usa o `impact` esticado, provisório;
   - o golpe pesado recusado por exaustão (`AttackError::Exhausted`) não tem retorno visual nem sonoro;
   - o roteiro de captura não passa pelo ataque pesado;
-  - `assets/characters/animations/sword_and_shield/thrust.fbx` e `Great Sword Heavy Slash.fbx` ficaram sem uso e podem ser apagados.
+  - `assets/characters/animations/sword_and_shield/thrust.fbx` ficou sem uso e pode ser apagado.
 - **Captura:** a correção do passo de vestir (`EquipChestContents`) ainda não foi conferida numa captura inteira.
 - **Menu de pausa e áudio:**
   - o `Esc` abre o menu e trava a entrada do jogador, mas o jogo **não pausa**: a simulação continua. Pausar de verdade mexe na simulação e no co-op, então ficou para o Leonardo e o Matheus decidirem;

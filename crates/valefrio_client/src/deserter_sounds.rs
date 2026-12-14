@@ -22,7 +22,7 @@ const SCREAM_VOLUME: f32 = 0.7;
 const WEAPONS_DROP_SOUND: &str = "audio/weapons/deserter_weapons_drop_0.ogg";
 const WEAPONS_DROP_VOLUME: f32 = 0.55;
 const LUNGE_SOUND: &str = "audio/creatures/deserter_lunge_0.ogg";
-const LUNGE_VOLUME: f32 = 0.33;
+const LUNGE_VOLUME: f32 = 0.55;
 const BITE_GROWL_SOUND: &str = "audio/creatures/deserter_bite_growl_0.ogg";
 const BITE_GROWL_VOLUME: f32 = 0.5;
 const BITE_SOUND: &str = "audio/creatures/deserter_bite_0.ogg";
@@ -31,8 +31,8 @@ const SHOVE_THUD_SOUND: &str = "audio/weapons/shield_block.ogg";
 const SHOVE_THUD_VOLUME: f32 = 0.8;
 const SHOVE_THUD_PLAYBACK_SPEED: f32 = 0.75;
 const SHOVED_GRUNT_PLAYBACK_SPEED: f32 = 0.8;
-const BLOCK_EFFORT_VOLUME: f32 = 0.22;
-const BLOCK_EFFORT_PLAYBACK_SPEED: f32 = 0.95;
+const BLOCK_EFFORT_VOLUME: f32 = 0.36;
+const BLOCK_EFFORT_PLAYBACK_SPEED: f32 = 1.05;
 const CHEST_HEIGHT: f32 = 1.2;
 const GUARD_BREAK_SOUND: &str = "audio/weapons/shield_guard_break.ogg";
 const GUARD_BREAK_VOLUME: f32 = 1.0;
@@ -188,12 +188,13 @@ fn play_deserter_sounds(
                 && !screams_this_tick(&events, creature_id)
                 && blocks_this_tick(&events, creature_id) =>
             {
+                *hurt_cycle += 1;
                 (
                     creature_id,
                     vec![
                         DeserterSound::new(
                             "DeserterBlockEffort",
-                            &sounds.lunge,
+                            &sounds.hurt[*hurt_cycle % sounds.hurt.len()],
                             BLOCK_EFFORT_VOLUME,
                             HEAD_HEIGHT,
                         )

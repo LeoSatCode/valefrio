@@ -5,18 +5,19 @@ use crate::trigger::CreatureDash;
 use crate::{
     CONTAINER_INTERACT_RANGE, CONTAINER_UNLOCK_TICKS, Collider, Container, ContainerId,
     ContainerKind, Creature, CreatureAction, CreatureId, CreatureKind, DESERTER_BITE_DAMAGE,
-    DESERTER_BODY_RADIUS, DESERTER_CROUCH_TICKS, DESERTER_DESPERATE_HEALTH,
-    DESERTER_DESPERATE_SPEED, DESERTER_DISARM_TICKS, DESERTER_ENGAGE_RANGE, DESERTER_FLINCH_TICKS,
+    DESERTER_BLOCK_PUSHBACK_DISTANCE, DESERTER_BLOCK_PUSHBACK_TICKS, DESERTER_BODY_RADIUS,
+    DESERTER_CROUCH_TICKS, DESERTER_DESPERATE_HEALTH, DESERTER_DESPERATE_SPEED,
+    DESERTER_DISARM_TICKS, DESERTER_ENGAGE_RANGE, DESERTER_FLINCH_TICKS,
     DESERTER_GRAB_HOLD_DISTANCE, DESERTER_GRAB_REACH, DESERTER_GRAB_TICKS,
     DESERTER_GUARD_BROKEN_TICKS, DESERTER_GUARD_TICKS, DESERTER_GUARD_WALK_SPEED,
-    DESERTER_LUNGE_RANGE, DESERTER_LUNGE_SPEED, DESERTER_LUNGE_TICKS, DESERTER_MAX_HEALTH,
-    DESERTER_RECOVERY_TICKS, DESERTER_SHIELD_GUARD, DESERTER_SHOVE_DISTANCE,
-    DESERTER_SHOVE_SLIDE_TICKS, DESERTER_SHOVED_TICKS, DESERTER_STRIKE_ARC_COSINE,
-    DESERTER_STRIKE_DAMAGE, DESERTER_STRIKE_REACH, DESERTER_STRIKES_PER_BREATH,
-    DESERTER_STUMBLE_TICKS, DESERTER_TURN_SPEED, DESERTER_WATCH_RANGE, DESERTER_WEAPON,
-    DESERTER_WINDED_TICKS, DESERTER_WINDUP_TICKS, DungeonLayout, EquipmentError, EquipmentItem,
-    EquipmentSlot, Fighter, GroundItem, GroundVector, Inventory, ItemInstanceId, ItemKind,
-    LURKER_DASH_SPEED, LURKER_PROWL_SPEED, Loadout, Obstacle, PLAYER_GUARD_ARC_COSINE,
+    DESERTER_HEAVY_BLOCK_PUSHBACK_DISTANCE, DESERTER_LUNGE_RANGE, DESERTER_LUNGE_SPEED,
+    DESERTER_LUNGE_TICKS, DESERTER_MAX_HEALTH, DESERTER_RECOVERY_TICKS, DESERTER_SHIELD_GUARD,
+    DESERTER_SHOVE_DISTANCE, DESERTER_SHOVE_SLIDE_TICKS, DESERTER_SHOVED_TICKS,
+    DESERTER_STRIKE_ARC_COSINE, DESERTER_STRIKE_DAMAGE, DESERTER_STRIKE_REACH,
+    DESERTER_STRIKES_PER_BREATH, DESERTER_STUMBLE_TICKS, DESERTER_TURN_SPEED, DESERTER_WATCH_RANGE,
+    DESERTER_WEAPON, DESERTER_WINDED_TICKS, DESERTER_WINDUP_TICKS, DungeonLayout, EquipmentError,
+    EquipmentItem, EquipmentSlot, Fighter, GroundItem, GroundVector, Inventory, ItemInstanceId,
+    ItemKind, LURKER_DASH_SPEED, LURKER_PROWL_SPEED, Loadout, Obstacle, PLAYER_GUARD_ARC_COSINE,
     PLAYER_GUARD_BREAK_TICKS, PLAYER_GUARD_WALK_SPEED, PLAYER_MAX_HEALTH, PLAYER_RESPAWN_TICKS,
     PLAYER_SHOVE_TICKS, PlayerCommand, STRIKE_ARC_COSINE, ShieldGuard, SimulationEvent, Stamina,
     Striker, SurfaceKind, SurfacePatch, Trigger, TriggerAction, TriggerCondition, TriggerId,
@@ -689,6 +690,7 @@ impl Simulation {
                     DESERTER_SHIELD_GUARD.damage_through(swing.damage),
                     events,
                 );
+                self.push_back_from_block(creature_id, swing.heavy);
                 if swing.guard_break_percent > 0 && self.dice.chance(swing.guard_break_percent) {
                     self.break_guard(creature_id, events);
                 }
@@ -701,6 +703,35 @@ impl Simulation {
                 self.damage_creature(creature_id, swing.damage, events);
             }
         }
+    }
+
+    fn push_back_from_block(&mut self, creature_id: CreatureId, heavy: bool) {
+        let Some(creature) = self.creature(creature_id).copied() else {
+            return;
+        };
+        let Some(fighter) = self
+            .fighters
+            .iter_mut()
+            .find(|fighter| fighter.creature_id == creature_id)
+        else {
+            return;
+        };
+        if fighter.action != CreatureAction::Guard {
+            return;
+        }
+        let away = (creature.position - self.player.position).normalized();
+        let direction = if away.length() > 0.0 {
+            away
+        } else {
+            creature.facing * -1.0
+        };
+        let distance = if heavy {
+            DESERTER_HEAVY_BLOCK_PUSHBACK_DISTANCE
+        } else {
+            DESERTER_BLOCK_PUSHBACK_DISTANCE
+        };
+        fighter.pushback_ticks_left = DESERTER_BLOCK_PUSHBACK_TICKS + 1;
+        fighter.pushback_step = direction * (distance / DESERTER_BLOCK_PUSHBACK_TICKS as f32);
     }
 
     fn wear_down_guard(
@@ -1028,9 +1059,19 @@ impl Simulation {
                 }
                 _ => {}
             }
+            if fighter.pushback_ticks_left > 0 {
+                fighter.pushback_ticks_left -= 1;
+                if fighter.pushback_ticks_left < DESERTER_BLOCK_PUSHBACK_TICKS {
+                    let wanted = creature.position + fighter.pushback_step;
+                    creature.position =
+                        self.resolve_circle(wanted, DESERTER_BODY_RADIUS, Some(creature_id));
+                    speed = fighter.pushback_step.length() / TICK_SECONDS;
+                }
+            }
         } else {
             fighter.action = CreatureAction::Idle;
             fighter.ticks_left = 0;
+            fighter.pushback_ticks_left = 0;
         }
         if creature != before {
             events.push(SimulationEvent::CreatureMoved {

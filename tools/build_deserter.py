@@ -6,6 +6,7 @@ from mathutils import Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from deserter_animation import (
+    build_block_impact,
     build_tired_slash,
     cut_action,
     hands_on,
@@ -47,7 +48,7 @@ CLIPS = [
 SHOVED_SOURCE = "shoved.fbx"
 SHOVED_FRAMES = (10, 64)
 
-CLIPS_IN_GAME = ("idle", "walk", "attack", "block", "impact", "death", "winded", "scream", "lunge", "bite", "shoved")
+CLIPS_IN_GAME = ("idle", "walk", "attack", "block", "block_impact", "impact", "death", "winded", "scream", "lunge", "bite", "shoved")
 DEATH_ARMS_RELEASE_FRAMES = 24
 BITE_HAND_GOALS = (("Left", Vector((0.17, -0.74, 1.37))), ("Right", Vector((-0.17, -0.74, 1.37))))
 BITE_HANDS_WEIGHT = [(24, 0.0), (34, 1.0), (76, 1.0), (84, 0.0)]
@@ -57,6 +58,7 @@ DESPERATE_CLIPS = ("scream", "lunge", "bite", "shoved")
 PREVIEW_FRACTIONS = {
     "attack": (0.0, 0.17, 0.3, 0.36, 0.41, 0.43, 0.5, 0.7, 0.9),
     "block": (0.0, 0.5),
+    "block_impact": (0.0, 0.2, 0.45, 1.0),
     "impact": (0.0, 0.2, 0.5, 1.0),
     "death": (0.0, 0.15, 0.35, 1.0),
     "winded": (0.0, 0.25, 0.5, 0.75),
@@ -186,6 +188,7 @@ def main():
     move_from_the_guard_arms(armature, actions["impact"], actions[BASE_CLIP])
     move_from_the_guard_arms(armature, actions["block"], actions[BASE_CLIP])
     raise_the_shield(armature, actions["block"])
+    actions["block_impact"] = build_block_impact(armature, actions["block"])
     move_from_the_guard_arms(armature, actions["death"], actions[BASE_CLIP], DEATH_ARMS_RELEASE_FRAMES)
     for clip_name in DESPERATE_CLIPS:
         move_from_the_guard_arms(armature, actions[clip_name], actions["winded"])

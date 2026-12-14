@@ -48,6 +48,18 @@ GRIP_HOOK_DEGREES = 35.0
 GRIP_CLENCH_DEGREES = 15.0
 SHIELD_RAISE_WEIGHT = [(0.3, 0.0), (0.75, 1.0), (1.15, 1.0), (1.7, 0.0)]
 HUNCH_DEGREES = [(0.0, 0.0), (0.33, 0.0), (0.8, -6.0), (CUT_SECONDS, 4.0), (1.15, 12.0), (2.0, 10.0), (CLIP_SECONDS, 0.0)]
+BLOCK_IMPACT_FRAMES = 18
+BLOCK_IMPACT_WEIGHT = [(0.0, 0.0), (0.10, 1.0), (0.24, 0.72), (0.60, 0.0)]
+BLOCK_IMPACT_SPINE_LEAN = (
+    ("mixamorig:Spine", 6.0),
+    ("mixamorig:Spine1", 6.0),
+    ("mixamorig:Spine2", 4.0),
+    ("mixamorig:Neck", 6.0),
+)
+BLOCK_IMPACT_SPINE_TWIST = 10.0
+BLOCK_IMPACT_SHIELD_BACK_DEGREES = 16.0
+BLOCK_IMPACT_SHIELD_WRIST_COUNTER = 0.75
+BLOCK_IMPACT_SWORD_BACK_DEGREES = 10.0
 
 
 def key_bone(pose_bone, frame):
@@ -248,6 +260,34 @@ def raise_the_shield(armature, action, degrees=GUARD_SHIELD_RAISE_DEGREES):
             key_bone(bone, frame)
     armature.animation_data.action = None
     print(f"SHIELD of {action.name} raised {degrees} degrees for frames {first}-{last}")
+
+
+def build_block_impact(armature, block_action, name="block_impact"):
+    base_frame = middle_frame(block_action)
+    base_pose = pose_of(armature, block_action, base_frame)
+    fps = bpy.context.scene.render.fps
+    keys = []
+    for frame in range(1, BLOCK_IMPACT_FRAMES + 1):
+        for bone_name, matrix in base_pose.items():
+            armature.pose.bones[bone_name].matrix_basis = matrix.copy()
+        bpy.context.view_layer.update()
+        seconds = (frame - 1) / max(fps, 1)
+        weight = curve(BLOCK_IMPACT_WEIGHT, seconds)
+        if weight > 0.0:
+            for bone_name, degrees in BLOCK_IMPACT_SPINE_LEAN:
+                rotate_about(armature, bone_name, WORLD_SIDE, -degrees * weight)
+            rotate_about(armature, "mixamorig:Spine2", WORLD_UP, BLOCK_IMPACT_SPINE_TWIST * weight)
+            rotate_about(armature, LEFT_ARM, WORLD_UP, BLOCK_IMPACT_SHIELD_BACK_DEGREES * weight)
+            rotate_about(
+                armature,
+                LEFT_HAND,
+                WORLD_UP,
+                -BLOCK_IMPACT_SHIELD_BACK_DEGREES * BLOCK_IMPACT_SHIELD_WRIST_COUNTER * weight,
+            )
+            rotate_about(armature, RIGHT_ARM, WORLD_UP, -BLOCK_IMPACT_SWORD_BACK_DEGREES * weight)
+        keys.append((frame, {bone.name: bone.matrix_basis.copy() for bone in armature.pose.bones}))
+    print(f"BLOCK IMPACT {name} built for {BLOCK_IMPACT_FRAMES} frames")
+    return build_pose_sequence(armature, name, keys)
 
 
 def hang_arms(armature, action, rest_action, outward, elbow_bend_degrees, sway_degrees, sway_hertz):

@@ -42,7 +42,7 @@ pub const SHORT_SWORD_SWING: WeaponSwing = WeaponSwing {
 };
 pub const GREAT_SWORD_HEAVY_SWING: WeaponSwing = WeaponSwing {
     duration_ticks: 130,
-    strike_tick: 78,
+    strike_tick: 68,
     damage: 55,
     reach: 2.3,
     heavy: true,
@@ -90,6 +90,9 @@ pub const DESERTER_GUARD_LINGER_TICKS: u32 = 20;
 pub const DESERTER_PERCEPTION_MARGIN: f32 = 0.6;
 pub const DESERTER_GUARD_ARC_COSINE: f32 = PLAYER_GUARD_ARC_COSINE;
 pub const DESERTER_SHIELD_GUARD: ShieldGuard = CRACKED_SHIELD_GUARD;
+pub const DESERTER_BLOCK_PUSHBACK_TICKS: u32 = 10;
+pub const DESERTER_BLOCK_PUSHBACK_DISTANCE: f32 = 0.25;
+pub const DESERTER_HEAVY_BLOCK_PUSHBACK_DISTANCE: f32 = 0.40;
 pub const DESERTER_FLINCH_TICKS: u32 = 45;
 pub const DESERTER_GUARD_BROKEN_TICKS: u32 = 80;
 pub const DESERTER_STRIKES_PER_BREATH: u32 = 2;
@@ -143,6 +146,8 @@ pub struct Fighter {
     pub breath: u32,
     pub desperate: bool,
     pub dropped_weapons: Option<[GroundItem; 2]>,
+    pub pushback_ticks_left: u32,
+    pub pushback_step: GroundVector,
     pub home: GroundVector,
     pub home_facing: GroundVector,
 }
@@ -161,6 +166,8 @@ impl Fighter {
             breath: DESERTER_STRIKES_PER_BREATH,
             desperate: false,
             dropped_weapons: None,
+            pushback_ticks_left: 0,
+            pushback_step: GroundVector::ZERO,
             home,
             home_facing,
         }
