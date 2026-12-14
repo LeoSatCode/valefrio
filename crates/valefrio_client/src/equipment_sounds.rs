@@ -81,7 +81,9 @@ fn play_equip_sounds(
     mut equip_cycle: Local<usize>,
 ) {
     for SimulationOutput(event) in outputs.read() {
-        let SimulationEvent::ItemEquipped { item, .. } = *event else {
+        let (SimulationEvent::ItemEquipped { item, .. }
+        | SimulationEvent::ItemPickedUp { item, .. }) = *event
+        else {
             continue;
         };
         let variants = sounds.for_item(item.kind);

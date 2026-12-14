@@ -63,14 +63,10 @@ fn buffer_attack_press(
     keys: Res<ButtonInput<KeyCode>>,
     mouse: Res<ButtonInput<MouseButton>>,
     gamepads: Query<&Gamepad>,
-    inventory_ui: Res<InventoryUiState>,
-    simulation: Res<SimulationWorld>,
     ui_pointer: UiPointer,
     mut request: ResMut<AttackRequest>,
 ) {
-    let ui_open = inventory_ui.any_open() || simulation.0.open_container_id().is_some();
-    let mouse_attack =
-        !ui_open && !ui_pointer.is_over_ui() && mouse.just_pressed(MouseButton::Left);
+    let mouse_attack = !ui_pointer.is_over_ui() && mouse.just_pressed(MouseButton::Left);
     let pressed = keys.just_pressed(KeyCode::KeyJ)
         || mouse_attack
         || gamepads

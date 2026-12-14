@@ -4,8 +4,8 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use bevy::render::view::screenshot::{Screenshot, save_to_disk};
 use valefrio_sim::{
-    ContainerKind, Creature, CreatureAction, CreatureKind, Gait, GroundVector, Loadout,
-    PlayerCommand, SHORT_SWORD_SWING, SimulationEvent,
+    ContainerKind, Creature, CreatureAction, CreatureKind, DESERTER_SWORD, Gait, GroundVector,
+    ItemInstanceId, Loadout, PlayerCommand, SHORT_SWORD_SWING, SimulationEvent,
 };
 
 use crate::aim_input::ScriptedAim;
@@ -23,6 +23,7 @@ const ARRIVAL_DISTANCE: f32 = 0.4;
 const SCRIPTED_WALK: GroundVector = GroundVector::new(1.0, 0.25);
 const STEP_TIMEOUT_FRAMES: u32 = 1800;
 const GUARD_CLOSE_IN_DISTANCE: f32 = 1.6;
+const GROUND_ITEM_STOP_DISTANCE: f32 = 0.8;
 
 #[derive(Clone, Copy)]
 enum Step {
@@ -37,6 +38,7 @@ enum Step {
     Attack,
     WalkTo(GroundVector),
     WalkToChest,
+    WalkToGroundItem(ItemInstanceId),
     Interact,
     WaitForDeserter(CreatureAction),
     WaitForPlayerDeath,
@@ -190,6 +192,12 @@ const SCRIPT: &[Step] = &[
     Step::KillDeserter,
     Step::Wait(90),
     Step::Shot("deserter_dead.png"),
+    Step::WalkToGroundItem(DESERTER_SWORD.id),
+    Step::Wait(20),
+    Step::Shot("deserter_loot.png"),
+    Step::Interact,
+    Step::Wait(30),
+    Step::Shot("deserter_loot_taken.png"),
     Step::OpenPauseMenu,
     Step::Wait(12),
     Step::Shot("pause_menu.png"),
@@ -299,6 +307,7 @@ fn run_capture_script(
             simulation.0.player().position.distance_to(target) <= ARRIVAL_DISTANCE
         }
         Step::WalkToChest => direction_to_chest(&simulation).is_none(),
+        Step::WalkToGroundItem(id) => direction_to_ground_item(&simulation, id).is_none(),
         Step::WaitForDeserter(action) => hall_deserter(&simulation).is_some_and(|deserter| {
             simulation
                 .0
@@ -359,6 +368,7 @@ fn send_capture_commands(
         Step::Walk(direction, _) => Some(direction),
         Step::WalkTo(target) => Some((target - simulation.0.player().position).normalized()),
         Step::WalkToChest => direction_to_chest(&simulation),
+        Step::WalkToGroundItem(id) => direction_to_ground_item(&simulation, id),
         _ => None,
     };
     if let Some(direction) = direction {
@@ -457,6 +467,19 @@ fn hall_deserter(simulation: &SimulationWorld) -> Option<Creature> {
         .iter()
         .copied()
         .find(|creature| creature.kind == CreatureKind::Deserter)
+}
+
+fn direction_to_ground_item(
+    simulation: &SimulationWorld,
+    id: ItemInstanceId,
+) -> Option<GroundVector> {
+    let item = simulation
+        .0
+        .ground_items()
+        .iter()
+        .find(|ground_item| ground_item.item.id == id)?;
+    let offset = item.position - simulation.0.player().position;
+    (offset.length() > GROUND_ITEM_STOP_DISTANCE).then(|| offset.normalized())
 }
 
 fn direction_to_chest(simulation: &SimulationWorld) -> Option<GroundVector> {

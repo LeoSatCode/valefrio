@@ -19,7 +19,7 @@ use crate::{
     PLAYER_GUARD_BREAK_TICKS, PLAYER_GUARD_WALK_SPEED, PLAYER_MAX_HEALTH, PLAYER_RESPAWN_TICKS,
     PLAYER_SHOVE_TICKS, PlayerCommand, STRIKE_ARC_COSINE, ShieldGuard, SimulationEvent, Stamina,
     Striker, SurfaceKind, SurfacePatch, Trigger, TriggerAction, TriggerCondition, TriggerId,
-    WallCrack, WeaponSwing, shield_guard, weapon_swing, within_arc,
+    WallCrack, WeaponSwing, deserter_weapon_drops, shield_guard, weapon_swing, within_arc,
 };
 
 pub const TICK_SECONDS: f32 = 1.0 / 60.0;
@@ -651,6 +651,11 @@ impl Simulation {
         amount: u32,
         events: &mut Vec<SimulationEvent>,
     ) {
+        let (position, facing) = self
+            .creature(creature_id)
+            .map_or((GroundVector::ZERO, GroundVector::ZERO), |creature| {
+                (creature.position, creature.facing)
+            });
         let Some(fighter) = self
             .fighters
             .iter_mut()
@@ -665,9 +670,9 @@ impl Simulation {
             health: fighter.health,
         });
         if fighter.health == 0 {
-            let position = self
-                .creature(creature_id)
-                .map_or(GroundVector::ZERO, |creature| creature.position);
+            let loot = fighter
+                .dropped_weapons
+                .unwrap_or_else(|| deserter_weapon_drops(position, facing));
             self.fighters
                 .retain(|fighter| fighter.creature_id != creature_id);
             self.creatures.retain(|creature| creature.id != creature_id);
@@ -676,12 +681,20 @@ impl Simulation {
                 creature_id,
                 position,
             });
+            for ground_item in loot {
+                self.ground_items.push(ground_item);
+                events.push(SimulationEvent::ItemDropped {
+                    item: ground_item.item,
+                    position: ground_item.position,
+                });
+            }
             return;
         }
         let action = if !fighter.desperate && fighter.health <= DESERTER_DESPERATE_HEALTH {
             fighter.desperate = true;
             fighter.breath = DESERTER_STRIKES_PER_BREATH;
             fighter.ticks_left = DESERTER_DISARM_TICKS;
+            fighter.dropped_weapons = Some(deserter_weapon_drops(position, facing));
             CreatureAction::Disarm
         } else {
             fighter.ticks_left = DESERTER_FLINCH_TICKS;

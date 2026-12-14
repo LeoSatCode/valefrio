@@ -1,11 +1,23 @@
 use serde::{Deserialize, Serialize};
 
-use crate::{CreatureId, GroundVector, ItemKind};
+use crate::{CreatureId, EquipmentItem, GroundItem, GroundVector, ItemInstanceId, ItemKind};
 
 pub const PLAYER_MAX_HEALTH: u32 = 100;
 pub const PLAYER_RESPAWN_TICKS: u32 = 180;
 pub const STRIKE_ARC_COSINE: f32 = 0.35;
-pub const DESERTER_WEAPON: ItemKind = ItemKind::ShortSword;
+pub const DESERTER_SWORD: EquipmentItem = EquipmentItem {
+    id: ItemInstanceId(201),
+    kind: ItemKind::ShortSword,
+    level: 1,
+};
+pub const DESERTER_SHIELD: EquipmentItem = EquipmentItem {
+    id: ItemInstanceId(202),
+    kind: ItemKind::CrackedShield,
+    level: 1,
+};
+pub const DESERTER_WEAPON: ItemKind = DESERTER_SWORD.kind;
+pub const DESERTER_WEAPON_DROP_FORWARD: f32 = 0.25;
+pub const DESERTER_WEAPON_DROP_SIDE: f32 = 0.45;
 pub const GREAT_SWORD_SWING: WeaponSwing = WeaponSwing {
     duration_ticks: 110,
     strike_tick: 42,
@@ -85,6 +97,7 @@ pub struct Fighter {
     pub ticks_left: u32,
     pub breath: u32,
     pub desperate: bool,
+    pub dropped_weapons: Option<[GroundItem; 2]>,
     pub home: GroundVector,
     pub home_facing: GroundVector,
 }
@@ -102,6 +115,7 @@ impl Fighter {
             ticks_left: 0,
             breath: DESERTER_STRIKES_PER_BREATH,
             desperate: false,
+            dropped_weapons: None,
             home,
             home_facing,
         }
@@ -127,6 +141,21 @@ impl Fighter {
     pub fn restored(self) -> Self {
         Self::deserter(self.creature_id, self.home, self.home_facing)
     }
+}
+
+pub fn deserter_weapon_drops(position: GroundVector, facing: GroundVector) -> [GroundItem; 2] {
+    let side = GroundVector::new(-facing.z, facing.x) * DESERTER_WEAPON_DROP_SIDE;
+    let ahead = position + facing * DESERTER_WEAPON_DROP_FORWARD;
+    [
+        GroundItem {
+            item: DESERTER_SWORD,
+            position: ahead + side,
+        },
+        GroundItem {
+            item: DESERTER_SHIELD,
+            position: ahead - side,
+        },
+    ]
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]

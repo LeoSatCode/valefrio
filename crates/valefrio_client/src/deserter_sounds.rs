@@ -323,10 +323,10 @@ fn play_weapons_drop(
 ) {
     let mut sounded: Vec<CreatureId> = Vec::new();
     for (weapon, transform) in &dropped {
-        if sounded.contains(&weapon.0) {
+        if sounded.contains(&weapon.owner) {
             continue;
         }
-        sounded.push(weapon.0);
+        sounded.push(weapon.owner);
         let sound = DeserterSound::new(
             "DeserterWeaponsDrop",
             &sounds.weapons_drop,

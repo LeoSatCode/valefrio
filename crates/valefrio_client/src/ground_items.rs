@@ -4,6 +4,7 @@ use valefrio_sim::{
     EquipmentItem, GroundVector, InteractionTarget, ItemInstanceId, ItemKind, SimulationEvent,
 };
 
+use crate::dropped_weapons::DroppedWeapon;
 use crate::session::{SessionEntity, SessionSet, session_started};
 use crate::simulation_bridge::{SimulationOutput, SimulationSet, SimulationWorld};
 
@@ -84,11 +85,22 @@ fn sync_ground_items(
     models: Res<GroundItemModels>,
     mut outputs: MessageReader<SimulationOutput>,
     visuals: Query<(Entity, &GroundItemVisual)>,
+    fallen_weapons: Query<(Entity, &DroppedWeapon)>,
 ) {
     for SimulationOutput(event) in outputs.read() {
         match *event {
             SimulationEvent::ItemDropped { item, position } => {
-                spawn_ground_item(&mut commands, &models, item, position);
+                let lying_there = fallen_weapons
+                    .iter()
+                    .find(|(_, weapon)| weapon.item == item.id);
+                if let Some((entity, _)) = lying_there {
+                    commands.entity(entity).remove::<DroppedWeapon>().insert((
+                        Name::new(item.kind.display_name()),
+                        GroundItemVisual(item.id),
+                    ));
+                } else {
+                    spawn_ground_item(&mut commands, &models, item, position);
+                }
             }
             SimulationEvent::ItemPickedUp { item, .. } => {
                 for (entity, visual) in &visuals {
