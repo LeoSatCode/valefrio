@@ -389,7 +389,8 @@ fn the_great_sword_keeps_its_slower_heavier_swing() {
         amount: GREAT_SWORD_SWING.damage,
         health: DESERTER_MAX_HEALTH - GREAT_SWORD_SWING.damage,
     }));
-    assert_eq!(rest.last(), Some(&SimulationEvent::PlayerAttackFinished));
+    assert!(rest.contains(&SimulationEvent::PlayerAttackFinished));
+    assert_eq!(simulation.player().attack_ticks_left, 0);
 }
 
 #[test]

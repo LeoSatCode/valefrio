@@ -1483,9 +1483,7 @@ impl Simulation {
         if let Some(swing_of) = swing_kind {
             let weapon = self.player.loadout.equipped(EquipmentSlot::Weapon);
             match weapon.and_then(|weapon| swing_of(weapon.kind).map(|swing| (weapon, swing))) {
-                Some((_, swing))
-                    if swing.stamina_cost_percent > 0 && self.player.stamina.is_exhausted() =>
-                {
+                Some((_, swing)) if swing.heavy && self.player.stamina.is_exhausted() => {
                     events.push(SimulationEvent::AttackRejected {
                         reason: AttackError::Exhausted,
                     });

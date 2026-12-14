@@ -131,10 +131,18 @@ fn releasing_the_input_reports_a_single_stop() {
     assert_eq!(simulation.player().position, stopped_at);
 }
 
+fn without_stamina(events: Vec<SimulationEvent>) -> Vec<SimulationEvent> {
+    events
+        .into_iter()
+        .filter(|event| !matches!(event, SimulationEvent::StaminaChanged { .. }))
+        .collect()
+}
+
 #[test]
 fn an_attack_roots_the_player_until_it_finishes() {
     let mut simulation = common::in_main_hall();
-    let started = simulation.tick(&[PlayerCommand::Attack, move_command(-1.0, 0.0)]);
+    let started =
+        without_stamina(simulation.tick(&[PlayerCommand::Attack, move_command(-1.0, 0.0)]));
     assert!(matches!(
         started.as_slice(),
         [SimulationEvent::PlayerAttacked { facing, .. }] if (facing.x + 1.0).abs() < TOLERANCE
@@ -142,7 +150,8 @@ fn an_attack_roots_the_player_until_it_finishes() {
 
     let mut finished = Vec::new();
     for _ in 0..SHORT_SWORD_SWING.duration_ticks {
-        finished = simulation.tick(&[move_command(0.0, 1.0), PlayerCommand::Attack]);
+        finished =
+            without_stamina(simulation.tick(&[move_command(0.0, 1.0), PlayerCommand::Attack]));
         if !finished.is_empty() {
             break;
         }
@@ -150,7 +159,7 @@ fn an_attack_roots_the_player_until_it_finishes() {
     }
     assert_eq!(finished, vec![SimulationEvent::PlayerAttackFinished]);
 
-    let moved = simulation.tick(&[move_command(0.0, 1.0)]);
+    let moved = without_stamina(simulation.tick(&[move_command(0.0, 1.0)]));
     assert!(matches!(
         moved.as_slice(),
         [SimulationEvent::PlayerMoved { .. }]

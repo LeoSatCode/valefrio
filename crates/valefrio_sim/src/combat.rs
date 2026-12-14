@@ -20,13 +20,15 @@ pub const DESERTER_WEAPON_DROP_FORWARD: f32 = 0.25;
 pub const DESERTER_WEAPON_DROP_SIDE: f32 = 0.45;
 pub const HEAVY_ATTACK_STAMINA_PERCENT: u32 = 35;
 pub const HEAVY_ATTACK_GUARD_BREAK_PERCENT: u32 = 30;
+pub const SHORT_SWORD_ATTACK_STAMINA_PERCENT: u32 = 15;
+pub const GREAT_SWORD_ATTACK_STAMINA_PERCENT: u32 = 20;
 pub const GREAT_SWORD_SWING: WeaponSwing = WeaponSwing {
     duration_ticks: 110,
     strike_tick: 42,
     damage: 35,
     reach: 2.2,
     heavy: false,
-    stamina_cost_percent: 0,
+    stamina_cost_percent: GREAT_SWORD_ATTACK_STAMINA_PERCENT,
     guard_break_percent: 0,
     lunge: Lunge::NONE,
 };
@@ -36,7 +38,7 @@ pub const SHORT_SWORD_SWING: WeaponSwing = WeaponSwing {
     damage: 25,
     reach: 1.8,
     heavy: false,
-    stamina_cost_percent: 0,
+    stamina_cost_percent: SHORT_SWORD_ATTACK_STAMINA_PERCENT,
     guard_break_percent: 0,
     lunge: Lunge::NONE,
 };

@@ -17,7 +17,8 @@ const _: () = assert!(HEAVY.damage > LIGHT.damage);
 const _: () = assert!(HEAVY.strike_tick > LIGHT.strike_tick);
 const _: () = assert!(GREAT_SWORD_HEAVY_SWING.damage > GREAT_SWORD_SWING.damage);
 const _: () = assert!(GREAT_SWORD_HEAVY_SWING.strike_tick > GREAT_SWORD_SWING.strike_tick);
-const _: () = assert!(LIGHT.stamina_cost_percent == 0 && LIGHT.guard_break_percent == 0);
+const _: () = assert!(LIGHT.stamina_cost_percent < HEAVY.stamina_cost_percent);
+const _: () = assert!(LIGHT.guard_break_percent == 0);
 const _: () =
     assert!(DESERTER_GUARD_BROKEN_TICKS > HEAVY.ticks_left_at_strike() + DESERTER_REACTION_TICKS);
 const _: () = assert!(
@@ -118,15 +119,6 @@ fn the_heavy_attack_spends_a_third_of_the_stamina() {
             ..
         }
     )));
-}
-
-#[test]
-fn the_light_attack_costs_no_stamina() {
-    let mut simulation = common::in_main_hall();
-
-    simulation.tick(&[PlayerCommand::Attack]);
-
-    assert!(simulation.player().stamina.is_full());
 }
 
 #[test]

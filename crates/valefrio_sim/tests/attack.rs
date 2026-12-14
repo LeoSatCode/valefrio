@@ -72,10 +72,11 @@ fn re_equipping_the_weapon_allows_attacking_again() {
 
     let events = simulation.tick(&[PlayerCommand::Attack]);
 
-    assert!(matches!(
-        events.as_slice(),
-        [SimulationEvent::PlayerAttacked { .. }]
-    ));
+    assert!(
+        events
+            .iter()
+            .any(|event| matches!(event, SimulationEvent::PlayerAttacked { .. }))
+    );
 }
 
 #[test]
@@ -84,11 +85,11 @@ fn the_attack_reports_the_equipped_weapon() {
 
     let events = simulation.tick(&[PlayerCommand::Attack]);
 
-    assert!(matches!(
-        events.as_slice(),
-        [SimulationEvent::PlayerAttacked {
+    assert!(events.iter().any(|event| matches!(
+        event,
+        SimulationEvent::PlayerAttacked {
             weapon: ItemKind::ShortSword,
             ..
-        }]
-    ));
+        }
+    )));
 }
