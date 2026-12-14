@@ -1,17 +1,19 @@
 use bevy::audio::SpatialScale;
 use bevy::prelude::*;
-use valefrio_sim::{CreatureAction, CreatureId, SimulationEvent};
+use valefrio_sim::{CreatureAction, CreatureId, SimulationEvent, Striker, TICK_SECONDS};
 
-use crate::audio_mixer::{AudioMixer, SoundCategory};
+use crate::audio_mixer::{AudioMixer, SoundCategory, StartDelay};
 use crate::dropped_weapons::DroppedWeapon;
 use crate::session::SessionEntity;
 use crate::simulation_bridge::{SimulationOutput, SimulationSet, SimulationWorld};
+use crate::weapon_hit_sounds::{SWING_LEAD_SECONDS, SwingWhoosh, whoosh_settings};
 
 const HEARING_SCALE: f32 = 0.25;
 const HEAD_HEIGHT: f32 = 1.5;
 const FLOOR_HEIGHT: f32 = 0.1;
 const STRIKE_SOUND: &str = "audio/weapons/great_sword_swing.ogg";
-const STRIKE_VOLUME: f32 = 0.55;
+const STRIKE_VOLUME: f32 = 0.3;
+const VOICE_AFTER_IMPACT_SECONDS: f32 = 0.1;
 const STRIKE_PLAYBACK_SPEED: f32 = 0.78;
 const PANTING_SOUND: &str = "audio/creatures/deserter_panting_0.ogg";
 const PANTING_VOLUME: f32 = 0.75;
@@ -73,6 +75,8 @@ struct DeserterSound {
     height: f32,
     speed: f32,
     voice: bool,
+    whoosh: bool,
+    delay: f32,
 }
 
 impl DeserterSound {
@@ -84,6 +88,22 @@ impl DeserterSound {
             height,
             speed: 1.0,
             voice: false,
+            whoosh: false,
+            delay: 0.0,
+        }
+    }
+
+    fn swung_whoosh(self) -> Self {
+        Self {
+            whoosh: true,
+            ..self
+        }
+    }
+
+    fn after_the_impact(self) -> Self {
+        Self {
+            delay: VOICE_AFTER_IMPACT_SECONDS,
+            ..self
         }
     }
 
@@ -130,6 +150,28 @@ fn play_deserter_sounds(
         .read()
         .map(|SimulationOutput(event)| *event)
         .collect();
+    let lead_ticks = (SWING_LEAD_SECONDS / TICK_SECONDS).round() as u32;
+    for fighter in simulation.0.fighters() {
+        if fighter.action != CreatureAction::WindUp || fighter.ticks_left != lead_ticks {
+            continue;
+        }
+        let Some(creature) = simulation.0.creature(fighter.creature_id) else {
+            continue;
+        };
+        let sound = DeserterSound::new(
+            "DeserterStrike",
+            &sounds.strike,
+            STRIKE_VOLUME,
+            CHEST_HEIGHT,
+        )
+        .with_speed(STRIKE_PLAYBACK_SPEED)
+        .swung_whoosh();
+        let point = Vec3::new(creature.position.x, sound.height, creature.position.z);
+        let entity = spawn_spatial_sound(&mut commands, &mixer, &sound, point);
+        commands
+            .entity(entity)
+            .insert(SwingWhoosh(Striker::Creature(fighter.creature_id)));
+    }
     for event in &events {
         let (creature_id, played) = match *event {
             SimulationEvent::CreatureDamaged {
@@ -147,22 +189,11 @@ fn play_deserter_sounds(
                             HURT_VOLUME,
                             HEAD_HEIGHT,
                         )
-                        .voiced(),
+                        .voiced()
+                        .after_the_impact(),
                     ],
                 )
             }
-            SimulationEvent::CreatureStruck { creature_id, .. } => (
-                creature_id,
-                vec![
-                    DeserterSound::new(
-                        "DeserterStrike",
-                        &sounds.strike,
-                        STRIKE_VOLUME,
-                        CHEST_HEIGHT,
-                    )
-                    .with_speed(STRIKE_PLAYBACK_SPEED),
-                ],
-            ),
             SimulationEvent::PlayerBitten { creature_id } => (
                 creature_id,
                 vec![DeserterSound::new(
@@ -245,7 +276,8 @@ fn play_deserter_sounds(
                             DEATH_VOLUME,
                             HEAD_HEIGHT,
                         )
-                        .voiced(),
+                        .voiced()
+                        .after_the_impact(),
                     ],
                 )
             }
@@ -312,23 +344,34 @@ fn spawn_spatial_sound(
     sound: &DeserterSound,
     point: Vec3,
 ) -> Entity {
-    let settings = PlaybackSettings::DESPAWN
+    let mut settings = PlaybackSettings::DESPAWN
         .with_spatial(true)
         .with_spatial_scale(SpatialScale::new(HEARING_SCALE))
         .with_speed(sound.speed);
-    commands
-        .spawn((
-            Name::new(sound.name),
-            SessionEntity,
-            mixer.mixed_sound(
-                sound.source.clone(),
-                SoundCategory::Effects,
-                sound.volume,
-                settings,
-            ),
-            Transform::from_translation(point),
-        ))
-        .id()
+    if sound.whoosh {
+        settings = whoosh_settings(settings);
+    }
+    let mut start_delay = None;
+    if sound.delay > 0.0 {
+        let (delay, paused_settings) = StartDelay::delayed(sound.delay, settings);
+        start_delay = Some(delay);
+        settings = paused_settings;
+    }
+    let mut entity = commands.spawn((
+        Name::new(sound.name),
+        SessionEntity,
+        mixer.mixed_sound(
+            sound.source.clone(),
+            SoundCategory::Effects,
+            sound.volume,
+            settings,
+        ),
+        Transform::from_translation(point),
+    ));
+    if let Some(delay) = start_delay {
+        entity.insert(delay);
+    }
+    entity.id()
 }
 
 fn silence_voices(

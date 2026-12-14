@@ -38,9 +38,19 @@ Este arquivo resume o que aconteceu nas conversas que criaram o Valefrio em Rust
 | `04bc35c` | Ataque recusado sem arma (`AttackRejected`) e virada suave do herói no cliente |
 | `8afc64b` | Andar por padrão e correr com `Shift` (`Gait`), mais poses sem arma (`unarmed_idle`, `unarmed_walk`, `unarmed_run`) |
 | `9cfb1c3` | Baú com o modelo do Matheus: tranca que cai, tampa animada, sons do Kenney (`CREDITS.md`) e `tools/build_containers.py` |
+| `c89fd32`, `1575577` | Este arquivo atualizado; menu de pausa com volumes salvos e sons do herói, do alforje e do chão |
+| `c33765a` a `316d2e0` | A criatura (`Lurker`): rig, animações, colisão, mapa de três salas, transparência das paredes, travessia roteirizada, ronda em volta do baú e a corrida do Mixamo |
+| `4f26cc0` a `8ed2abd` | Passos gravados (Freesound), fôlego da corrida, som ambiente, mixagem e texturas de pixel art do cenário |
+| `48dce5f` a `bf63bf1` | O Desertor Faminto e o combate, parte 1: vida do herói, golpe da espada curta, kit inicial de espada e escudo, desertor cansado |
+| `4bb263b` | Combate, parte 2: escudo erguido, aparar e guarda quebrada |
+| `5cbfb73`, `63bf000` | Passos da ronda somem depois de 12 s; cotovelos do desertor fora do corpo, com a checagem nos builds |
+| `d892b37`, `b89456a` | Combate, parte 3: o desertor desesperado larga as armas, dá o bote, agarra e morde; o herói o empurra |
+| `266e247`, `2213937` | Botão de recomeçar, voz do herói, tranco e morte do herói, dor e morte do desertor |
+| `9641f80` | Mira no mouse e no analógico direito, com as pernas misturadas pela direção do passo |
+| (sem commit) | Agarrão sem corpos atravessados (`DESERTER_GRAB_HOLD_DISTANCE`, empurrão de 1,6 m, poses do `grabbed`); som da lâmina na carne (`WeaponHitBody`) e ordem vento → impacto → gemido; sons de vestir; espada grande de duas mãos e no baú para teste; correção do passo de vestir da captura |
 
 ## Pendências
-- **Próximo passo de jogo:** um inimigo com ataque avisado e dano, tanto do herói quanto no herói. É o "protótipo de combate" da seção 8 do `AGENTS.md`. Hoje o golpe não acerta nada. Ele depende de duas decisões em aberto: o aviso prévio dos ataques (o protótipo pede um ataque avisado) e a punição na morte, que o documento de design manda fechar antes do protótipo.
+- **Próximo passo de jogo:** o protótipo de combate da seção 8 do `AGENTS.md` já tem o desertor com três partes de combate. O que falta está no fim daquela seção: esquiva, escudo e quebra de guarda do desertor e pathfinding. A punição na morte continua em aberto: hoje o herói só volta na entrada do salão.
 - **Decisões em aberto:** nada disso deve ser implementado antes de o Leonardo e o Matheus decidirem.
   - fôlego ou recarga como recurso do combate;
   - o que acontece com o equipamento ao morrer;
@@ -57,8 +67,8 @@ Este arquivo resume o que aconteceu nas conversas que criaram o Valefrio em Rust
   - As animações do Mixamo nunca podem ir soltas no jogo distribuído.
   - A Steam pede a declaração de conteúdo feito com IA.
 - **Print inicial do modo de captura:** logo depois de carregar, o herói aparece pequeno e estranho por um instante. Nos prints seguintes ele está normal. Parece ser só o carregamento, mas não foi investigado.
-- **Sons:** o golpe da espada grande foi gerado por script e é provisório; um som gravado pode substituir `assets/audio/weapons/great_sword_swing.ogg` sem mexer no código. Só a espada grande tem som de golpe. Os passos conhecem pedra e madeira.
-- **Som de impacto da espada:** foi pedido, mas fica para o protótipo de combate, porque ainda não existe acerto. O plano está na skill `valefrio-audio` (seção "Weapon impacts").
+- **Sons:** o vento do golpe ainda é sintetizado (`great_sword_swing.ogg`, mais agudo na espada curta e no desertor) e pode ser trocado por um gravado sem mexer no código. O acerto na carne foi refeito cinco vezes até ser aprovado: só camadas molhadas de carne, sem tábua, cutelo, osso ou soco (histórico na skill `valefrio-audio`). Tirar uma peça de equipamento não faz som. Os passos conhecem pedra e madeira.
+- **Captura:** a correção do passo de vestir (`EquipChestContents`) ainda não foi conferida numa captura inteira.
 - **Menu de pausa e áudio:**
   - o `Esc` abre o menu e trava a entrada do jogador, mas o jogo **não pausa**: a simulação continua. Pausar de verdade mexe na simulação e no co-op, então ficou para o Leonardo e o Matheus decidirem;
   - o gamepad ainda não abre nem navega o menu;

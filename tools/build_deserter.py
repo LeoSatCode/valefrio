@@ -8,6 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from deserter_animation import (
     build_tired_slash,
     cut_action,
+    hands_on,
     hold_weapons_like_the_guard,
     keep_hips_in_place,
     let_the_sword_hang,
@@ -47,6 +48,9 @@ SHOVED_FRAMES = (10, 64)
 
 CLIPS_IN_GAME = ("idle", "walk", "attack", "impact", "death", "winded", "scream", "lunge", "bite", "shoved")
 DEATH_ARMS_RELEASE_FRAMES = 24
+BITE_HAND_GOALS = (("Left", Vector((0.17, -0.74, 1.37))), ("Right", Vector((-0.17, -0.74, 1.37))))
+BITE_HANDS_WEIGHT = [(24, 0.0), (34, 1.0), (76, 1.0), (84, 0.0)]
+BITE_HANDS_FOLLOW = [(24, 0.06), (36, -0.015), (46, 0.0)]
 DESPERATE_CLIPS = ("scream", "lunge", "bite", "shoved")
 
 PREVIEW_FRACTIONS = {
@@ -182,8 +186,9 @@ def main():
     for clip_name in DESPERATE_CLIPS:
         move_from_the_guard_arms(armature, actions[clip_name], actions["winded"])
     let_the_sword_hang(armature, actions["winded"], actions[BASE_CLIP])
-    for clip_name in ("lunge", "shoved"):
+    for clip_name in ("lunge", "bite", "shoved"):
         keep_hips_in_place(armature, actions[clip_name])
+    hands_on(armature, actions["bite"], BITE_HAND_GOALS, BITE_HANDS_WEIGHT, BITE_HANDS_FOLLOW)
     slash = load_clip_action(SLASH_CLIP)
     move_from_the_guard_arms(armature, slash, actions[BASE_CLIP])
     actions["attack"] = build_tired_slash(armature, slash)

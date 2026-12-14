@@ -7,18 +7,19 @@ use crate::{
     ContainerKind, Creature, CreatureAction, CreatureId, CreatureKind, DESERTER_BITE_DAMAGE,
     DESERTER_BODY_RADIUS, DESERTER_CROUCH_TICKS, DESERTER_DESPERATE_HEALTH,
     DESERTER_DESPERATE_SPEED, DESERTER_DISARM_TICKS, DESERTER_ENGAGE_RANGE, DESERTER_FLINCH_TICKS,
-    DESERTER_GRAB_REACH, DESERTER_GRAB_TICKS, DESERTER_GUARD_WALK_SPEED, DESERTER_LUNGE_RANGE,
-    DESERTER_LUNGE_SPEED, DESERTER_LUNGE_TICKS, DESERTER_MAX_HEALTH, DESERTER_RECOVERY_TICKS,
-    DESERTER_SHOVE_DISTANCE, DESERTER_SHOVE_SLIDE_TICKS, DESERTER_SHOVED_TICKS,
-    DESERTER_STRIKE_ARC_COSINE, DESERTER_STRIKE_DAMAGE, DESERTER_STRIKE_REACH,
-    DESERTER_STRIKES_PER_BREATH, DESERTER_STUMBLE_TICKS, DESERTER_TURN_SPEED, DESERTER_WATCH_RANGE,
+    DESERTER_GRAB_HOLD_DISTANCE, DESERTER_GRAB_REACH, DESERTER_GRAB_TICKS,
+    DESERTER_GUARD_WALK_SPEED, DESERTER_LUNGE_RANGE, DESERTER_LUNGE_SPEED, DESERTER_LUNGE_TICKS,
+    DESERTER_MAX_HEALTH, DESERTER_RECOVERY_TICKS, DESERTER_SHOVE_DISTANCE,
+    DESERTER_SHOVE_SLIDE_TICKS, DESERTER_SHOVED_TICKS, DESERTER_STRIKE_ARC_COSINE,
+    DESERTER_STRIKE_DAMAGE, DESERTER_STRIKE_REACH, DESERTER_STRIKES_PER_BREATH,
+    DESERTER_STUMBLE_TICKS, DESERTER_TURN_SPEED, DESERTER_WATCH_RANGE, DESERTER_WEAPON,
     DESERTER_WINDED_TICKS, DESERTER_WINDUP_TICKS, DungeonLayout, EquipmentError, EquipmentItem,
     EquipmentSlot, Fighter, GroundItem, GroundVector, Inventory, ItemInstanceId, ItemKind,
     LURKER_DASH_SPEED, LURKER_PROWL_SPEED, Loadout, Obstacle, PLAYER_GUARD_ARC_COSINE,
     PLAYER_GUARD_BREAK_TICKS, PLAYER_GUARD_WALK_SPEED, PLAYER_MAX_HEALTH, PLAYER_RESPAWN_TICKS,
     PLAYER_SHOVE_TICKS, PlayerCommand, STRIKE_ARC_COSINE, ShieldGuard, SimulationEvent, Stamina,
-    SurfaceKind, SurfacePatch, Trigger, TriggerAction, TriggerCondition, TriggerId, WallCrack,
-    WeaponSwing, shield_guard, weapon_swing, within_arc,
+    Striker, SurfaceKind, SurfacePatch, Trigger, TriggerAction, TriggerCondition, TriggerId,
+    WallCrack, WeaponSwing, shield_guard, weapon_swing, within_arc,
 };
 
 pub const TICK_SECONDS: f32 = 1.0 / 60.0;
@@ -110,7 +111,7 @@ pub struct PlayerState {
     pub running_unlocked: bool,
     pub stamina: Stamina,
     pub attack_ticks_left: u32,
-    pub attack_swing: Option<WeaponSwing>,
+    pub attack_swing: Option<(ItemKind, WeaponSwing)>,
     pub guarding: bool,
     pub stagger_ticks_left: u32,
     pub grabbed_by: Option<CreatureId>,
@@ -168,12 +169,19 @@ pub struct Simulation {
     dashes: Vec<CreatureDash>,
 }
 
+pub const HALL_CHEST_GREAT_SWORD: EquipmentItem = EquipmentItem {
+    id: ItemInstanceId(8),
+    kind: ItemKind::GreatSword,
+    level: 1,
+};
+
 impl Default for Simulation {
     fn default() -> Self {
         let mut chest = Container::new(ContainerId(1), ContainerKind::Chest, HALL_CHEST_POSITION);
         for item in Loadout::starter_kit() {
             let _ = chest.inventory.add(item);
         }
+        let _ = chest.inventory.add(HALL_CHEST_GREAT_SWORD);
 
         let mut loot_bag = Container::new(
             ContainerId(2),
@@ -514,6 +522,13 @@ impl Simulation {
         events: &mut Vec<SimulationEvent>,
     ) {
         let Some(shield) = self.shield_facing(from) else {
+            if self.player_is_alive() {
+                events.push(SimulationEvent::WeaponHitBody {
+                    striker: Striker::Creature(attacker),
+                    weapon: DESERTER_WEAPON,
+                    position: self.player.position,
+                });
+            }
             self.damage_player(amount, events);
             return;
         };
@@ -596,11 +611,16 @@ impl Simulation {
         self.release_player(creature_id, events);
     }
 
-    fn resolve_player_strike(&mut self, swing: WeaponSwing, events: &mut Vec<SimulationEvent>) {
+    fn resolve_player_strike(
+        &mut self,
+        weapon: ItemKind,
+        swing: WeaponSwing,
+        events: &mut Vec<SimulationEvent>,
+    ) {
         let origin = self.player.position;
         let facing = self.player.facing;
         let reach = swing.reach;
-        let struck: Vec<CreatureId> = self
+        let struck: Vec<(CreatureId, GroundVector)> = self
             .creatures
             .iter()
             .filter(|creature| !creature.hidden && self.fighter(creature.id).is_some())
@@ -613,9 +633,14 @@ impl Simulation {
                     STRIKE_ARC_COSINE,
                 )
             })
-            .map(|creature| creature.id)
+            .map(|creature| (creature.id, creature.position))
             .collect();
-        for creature_id in struck {
+        for (creature_id, position) in struck {
+            events.push(SimulationEvent::WeaponHitBody {
+                striker: Striker::Player,
+                weapon,
+                position,
+            });
             self.damage_creature(creature_id, swing.damage, events);
         }
     }
@@ -757,6 +782,13 @@ impl Simulation {
                         fighter.action = CreatureAction::Stumble;
                         fighter.ticks_left = DESERTER_STUMBLE_TICKS;
                     } else {
+                        let toward = (player - creature.position).normalized();
+                        creature.position = self.resolve_circle(
+                            player - toward * DESERTER_GRAB_HOLD_DISTANCE,
+                            DESERTER_BODY_RADIUS,
+                            Some(creature_id),
+                        );
+                        creature.facing = toward;
                         self.grab_player(creature_id, creature.position, events);
                         fighter.action = CreatureAction::Grab;
                         fighter.ticks_left = DESERTER_GRAB_TICKS;
@@ -1070,10 +1102,10 @@ impl Simulation {
         if self.player.attack_ticks_left > 0 {
             reject_busy_commands(commands, &mut events);
             self.player.attack_ticks_left -= 1;
-            if let Some(swing) = self.player.attack_swing
+            if let Some((weapon, swing)) = self.player.attack_swing
                 && self.player.attack_ticks_left == swing.ticks_left_at_strike()
             {
-                self.resolve_player_strike(swing, &mut events);
+                self.resolve_player_strike(weapon, swing, &mut events);
             }
             if self.player.attack_ticks_left == 0 {
                 self.player.attack_swing = None;
@@ -1089,7 +1121,7 @@ impl Simulation {
         for command in commands {
             match *command {
                 PlayerCommand::EquipItem { item_id } => {
-                    events.push(self.equip_from_inventory(item_id));
+                    self.equip_from_inventory(item_id, &mut events);
                 }
                 PlayerCommand::UnequipSlot { slot } => {
                     events.push(self.unequip_to_inventory(slot));
@@ -1133,7 +1165,7 @@ impl Simulation {
                     container_id,
                     item_id,
                 } => {
-                    events.push(self.equip_from_container(container_id, item_id));
+                    self.equip_from_container(container_id, item_id, &mut events);
                 }
                 PlayerCommand::MoveInventorySlot { from, to } => {
                     events.push(self.move_inventory_slot(from, to));
@@ -1165,7 +1197,7 @@ impl Simulation {
                     );
                 }
                 PlayerCommand::UnequipToSlot { slot, target_slot } => {
-                    events.push(self.unequip_to_slot(slot, target_slot));
+                    self.unequip_to_slot(slot, target_slot, &mut events);
                 }
                 PlayerCommand::DepositEquippedToContainerSlot {
                     container_id,
@@ -1336,27 +1368,61 @@ impl Simulation {
         position
     }
 
-    fn equip_from_inventory(&mut self, item_id: ItemInstanceId) -> SimulationEvent {
+    fn equip_from_inventory(&mut self, item_id: ItemInstanceId, events: &mut Vec<SimulationEvent>) {
         let Some(slot_index) = self.player.inventory.find_slot(item_id) else {
-            return SimulationEvent::EquipmentActionRejected {
+            events.push(SimulationEvent::EquipmentActionRejected {
                 reason: EquipmentError::ItemNotInInventory,
-            };
+            });
+            return;
         };
         let item = self
             .player
             .inventory
-            .remove(item_id)
+            .get(slot_index)
             .expect("checked slot index above");
+        let frees_a_slot = self.player.loadout.equipped(item.slot()).is_none();
+        let Some(hand) = self.free_hand_for(item, frees_a_slot) else {
+            reject_full_inventory(events);
+            return;
+        };
+        let _ = self.player.inventory.remove(item_id);
         let slot = item.slot();
         let replaced = self.player.loadout.equip(item);
         if let Some(previous) = replaced {
             let _ = self.player.inventory.place_at(slot_index, previous);
         }
-        SimulationEvent::ItemEquipped {
+        events.push(SimulationEvent::ItemEquipped {
             slot,
             item,
             replaced,
+        });
+        self.stow_in_alforje(hand, events);
+    }
+
+    fn free_hand_for(
+        &self,
+        item: EquipmentItem,
+        frees_a_slot: bool,
+    ) -> Option<Option<EquipmentSlot>> {
+        let hand = self.player.loadout.hand_in_the_way(item);
+        if hand.is_some() && !frees_a_slot && self.player.inventory.is_full() {
+            return None;
         }
+        Some(hand)
+    }
+
+    fn stow_in_alforje(&mut self, hand: Option<EquipmentSlot>, events: &mut Vec<SimulationEvent>) {
+        let Some(slot) = hand else {
+            return;
+        };
+        let Some(item) = self.player.loadout.unequip(slot) else {
+            return;
+        };
+        self.player
+            .inventory
+            .add(item)
+            .expect("checked room in the alforje before equipping");
+        events.push(SimulationEvent::SlotUnequipped { slot, item });
     }
 
     fn unequip_to_inventory(&mut self, slot: EquipmentSlot) -> SimulationEvent {
@@ -1450,7 +1516,7 @@ impl Simulation {
         self.player.moving = false;
         self.set_guard(false, events);
         self.player.attack_ticks_left = swing.duration_ticks;
-        self.player.attack_swing = Some(swing);
+        self.player.attack_swing = Some((weapon, swing));
         events.push(SimulationEvent::PlayerAttacked {
             facing: self.player.facing,
             weapon,
@@ -1675,21 +1741,29 @@ impl Simulation {
         &mut self,
         container_id: ContainerId,
         item_id: ItemInstanceId,
-    ) -> SimulationEvent {
+        events: &mut Vec<SimulationEvent>,
+    ) {
         let Some(index) = self.is_container_open_and_in_range(container_id) else {
-            return SimulationEvent::EquipmentActionRejected {
+            events.push(SimulationEvent::EquipmentActionRejected {
                 reason: EquipmentError::ContainerNotOpen,
-            };
+            });
+            return;
         };
         let Some(slot_index) = self.containers[index].inventory.find_slot(item_id) else {
-            return SimulationEvent::EquipmentActionRejected {
+            events.push(SimulationEvent::EquipmentActionRejected {
                 reason: EquipmentError::ItemNotInContainer,
-            };
+            });
+            return;
         };
         let item = self.containers[index]
             .inventory
-            .remove(item_id)
+            .get(slot_index)
             .expect("checked slot index above");
+        let Some(hand) = self.free_hand_for(item, false) else {
+            reject_full_inventory(events);
+            return;
+        };
+        let _ = self.containers[index].inventory.remove(item_id);
         let slot = item.slot();
         let replaced = self.player.loadout.equip(item);
         if let Some(previous) = replaced {
@@ -1697,11 +1771,12 @@ impl Simulation {
                 .inventory
                 .place_at(slot_index, previous);
         }
-        SimulationEvent::ItemEquipped {
+        events.push(SimulationEvent::ItemEquipped {
             slot,
             item,
             replaced,
-        }
+        });
+        self.stow_in_alforje(hand, events);
     }
 
     fn move_inventory_slot(&mut self, from: usize, to: usize) -> SimulationEvent {
@@ -1839,16 +1914,23 @@ impl Simulation {
         }
     }
 
-    fn unequip_to_slot(&mut self, slot: EquipmentSlot, target_slot: usize) -> SimulationEvent {
+    fn unequip_to_slot(
+        &mut self,
+        slot: EquipmentSlot,
+        target_slot: usize,
+        events: &mut Vec<SimulationEvent>,
+    ) {
         if target_slot >= self.player.inventory.capacity() {
-            return SimulationEvent::EquipmentActionRejected {
+            events.push(SimulationEvent::EquipmentActionRejected {
                 reason: EquipmentError::InvalidSlot,
-            };
+            });
+            return;
         }
         if self.player.loadout.equipped(slot).is_none() {
-            return SimulationEvent::EquipmentActionRejected {
+            events.push(SimulationEvent::EquipmentActionRejected {
                 reason: EquipmentError::SlotEmpty,
-            };
+            });
+            return;
         }
         match self.player.inventory.get(target_slot) {
             None => {
@@ -1858,21 +1940,26 @@ impl Simulation {
                     .unequip(slot)
                     .expect("checked non-empty slot above");
                 let _ = self.player.inventory.place_at(target_slot, item);
-                SimulationEvent::SlotUnequipped { slot, item }
+                events.push(SimulationEvent::SlotUnequipped { slot, item });
             }
             Some(existing) if existing.slot() == slot => {
+                let Some(hand) = self.free_hand_for(existing, false) else {
+                    reject_full_inventory(events);
+                    return;
+                };
                 let replaced = self.player.loadout.equip(existing);
                 let old = replaced.expect("checked non-empty slot above");
                 let _ = self.player.inventory.place_at(target_slot, old);
-                SimulationEvent::ItemEquipped {
+                events.push(SimulationEvent::ItemEquipped {
                     slot,
                     item: existing,
                     replaced: Some(old),
-                }
+                });
+                self.stow_in_alforje(hand, events);
             }
-            Some(_) => SimulationEvent::EquipmentActionRejected {
+            Some(_) => events.push(SimulationEvent::EquipmentActionRejected {
                 reason: EquipmentError::SlotOccupied,
-            },
+            }),
         }
     }
 
@@ -1913,6 +2000,10 @@ impl Simulation {
                 events.push(SimulationEvent::ItemDeposited { container_id, item });
             }
             Some(existing) if existing.slot() == slot => {
+                let Some(hand) = self.free_hand_for(existing, false) else {
+                    reject_full_inventory(events);
+                    return;
+                };
                 let replaced = self.player.loadout.equip(existing);
                 let old = replaced.expect("checked non-empty slot above");
                 let _ = self.containers[index].inventory.place_at(target_slot, old);
@@ -1921,6 +2012,7 @@ impl Simulation {
                     item: existing,
                     replaced: Some(old),
                 });
+                self.stow_in_alforje(hand, events);
             }
             Some(_) => {
                 events.push(SimulationEvent::EquipmentActionRejected {
@@ -2049,4 +2141,10 @@ fn lurker_prowl() -> Trigger {
             speed: LURKER_PROWL_SPEED,
         },
     )
+}
+
+fn reject_full_inventory(events: &mut Vec<SimulationEvent>) {
+    events.push(SimulationEvent::EquipmentActionRejected {
+        reason: EquipmentError::InventoryFull,
+    });
 }

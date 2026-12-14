@@ -420,17 +420,28 @@ fn equipping_from_container_swaps_with_full_container_and_validates_state() {
         }]
     );
 
+    let starter_shield = simulation
+        .player()
+        .loadout
+        .equipped(EquipmentSlot::OffHand)
+        .unwrap();
     let equipped = simulation.tick(&[PlayerCommand::EquipFromContainer {
         container_id: ContainerId(70),
         item_id: upgrade_sword.id,
     }]);
     assert_eq!(
         equipped,
-        vec![SimulationEvent::ItemEquipped {
-            slot: EquipmentSlot::Weapon,
-            item: upgrade_sword,
-            replaced: Some(starter_sword),
-        }]
+        vec![
+            SimulationEvent::ItemEquipped {
+                slot: EquipmentSlot::Weapon,
+                item: upgrade_sword,
+                replaced: Some(starter_sword),
+            },
+            SimulationEvent::SlotUnequipped {
+                slot: EquipmentSlot::OffHand,
+                item: starter_shield,
+            },
+        ]
     );
     assert_eq!(
         simulation.player().loadout.equipped(EquipmentSlot::Weapon),

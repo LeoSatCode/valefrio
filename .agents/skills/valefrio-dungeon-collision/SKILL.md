@@ -65,6 +65,7 @@ The user's choice: walls keep their full 2.5 m height, and whatever hides the he
 The script is a list of `Step`s (`Wait`, `Shot`, `Walk`, `WalkTo`, `WalkToChest`, `Attack`, `Interact`, `CloseContainer`, pause menu steps, `Exit`), run one after another. Walking steps finish on arrival, so the route survives map changes as long as the waypoints are on the floor.
 - When the map changes, update the `WalkTo` waypoints (they must be reachable in straight lines between pillars and walls) and look at every PNG.
 - `wall_fade.png` stops the hero against the hall's south wall to prove the fade works.
+- `EquipChestContents` equips only the pieces of `Loadout::starter_kit()` (the chest also holds the test `GreatSword`, which would stow the shield) and counts as sent only once it found the open chest and sent at least one command: on a slow frame the chest window may open a tick late, and a step that sent nothing used to pass anyway, leaving the hero naked and the shield steps (`GuardUntilBlocked`) stuck until the timeout. Any scripted step that builds commands from simulation state should do the same: mark `command_sent` only when the list is not empty.
 - Run with `VALEFRIO_CAPTURE_DIR` set to an existing absolute folder. A step that takes more than `STEP_TIMEOUT_FRAMES` (1800) exits with an error naming the step: usually a waypoint behind a chest, pillar or wall, with the hero running in place against it.
 
 ## Checklist when changing the map

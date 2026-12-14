@@ -1,7 +1,7 @@
 use bevy::prelude::*;
 use valefrio_sim::SimulationEvent;
 
-use crate::audio_mixer::{AudioMixer, SoundCategory};
+use crate::audio_mixer::{AudioMixer, SoundCategory, StartDelay};
 use crate::session::SessionEntity;
 use crate::simulation_bridge::{SimulationOutput, SimulationSet};
 
@@ -16,6 +16,7 @@ const DEATH_SOUND: &str = "audio/hero/death_0.ogg";
 const HURT_VOLUME: f32 = 0.48;
 const BITTEN_VOLUME: f32 = 0.62;
 const DEATH_VOLUME: f32 = 0.85;
+const VOICE_AFTER_IMPACT_SECONDS: f32 = 0.1;
 
 pub struct HeroVoicePlugin;
 
@@ -102,15 +103,13 @@ fn cry_out_in_pain(
         Cry::Bitten => (&sounds.bitten[cycle.0 % sounds.bitten.len()], BITTEN_VOLUME),
         Cry::Death => (&sounds.death, DEATH_VOLUME),
     };
+    let (start_delay, settings) =
+        StartDelay::delayed(VOICE_AFTER_IMPACT_SECONDS, PlaybackSettings::DESPAWN);
     commands.spawn((
         Name::new("HeroVoice"),
         HeroVoice,
         SessionEntity,
-        mixer.mixed_sound(
-            sound.clone(),
-            SoundCategory::Effects,
-            volume,
-            PlaybackSettings::DESPAWN,
-        ),
+        start_delay,
+        mixer.mixed_sound(sound.clone(), SoundCategory::Effects, volume, settings),
     ));
 }

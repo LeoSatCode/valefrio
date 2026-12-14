@@ -17,7 +17,11 @@ impl Plugin for AudioMixerPlugin {
         app.insert_resource(AudioMixer::load(settings_path()))
             .add_systems(
                 Update,
-                apply_mixer_levels.run_if(resource_changed::<AudioMixer>),
+                (
+                    apply_mixer_levels.run_if(resource_changed::<AudioMixer>),
+                    (start_delayed_sounds, fade_out_sounds),
+                )
+                    .chain(),
             )
             .add_systems(
                 Last,
@@ -223,7 +227,97 @@ pub struct MixedSound {
 
 impl MixedSound {
     fn volume(self, mixer: &AudioMixer) -> Volume {
-        Volume::Linear(self.base_volume * mixer.effective_level(self.category))
+        Volume::Linear(self.linear_volume(mixer))
+    }
+
+    fn linear_volume(self, mixer: &AudioMixer) -> f32 {
+        self.base_volume * mixer.effective_level(self.category)
+    }
+}
+
+#[derive(Component)]
+pub struct FadeOut {
+    seconds: f32,
+    elapsed: f32,
+}
+
+impl FadeOut {
+    pub fn over(seconds: f32) -> Self {
+        Self {
+            seconds,
+            elapsed: 0.0,
+        }
+    }
+}
+
+#[derive(Component)]
+pub struct StartDelay(Timer);
+
+impl StartDelay {
+    pub fn delayed(seconds: f32, settings: PlaybackSettings) -> (Self, PlaybackSettings) {
+        (
+            Self(Timer::from_seconds(seconds, TimerMode::Once)),
+            PlaybackSettings {
+                paused: true,
+                ..settings
+            },
+        )
+    }
+}
+
+fn start_delayed_sounds(
+    mut commands: Commands,
+    time: Res<Time>,
+    mut delayed: Query<(
+        Entity,
+        &mut StartDelay,
+        Option<&AudioSink>,
+        Option<&SpatialAudioSink>,
+    )>,
+) {
+    for (entity, mut delay, sink, spatial_sink) in &mut delayed {
+        if !delay.0.tick(time.delta()).is_finished() {
+            continue;
+        }
+        if let Some(sink) = sink {
+            sink.play();
+        } else if let Some(sink) = spatial_sink {
+            sink.play();
+        } else {
+            continue;
+        }
+        commands.entity(entity).remove::<StartDelay>();
+    }
+}
+
+type FadingSound = (
+    Entity,
+    &'static MixedSound,
+    &'static mut FadeOut,
+    Option<&'static mut AudioSink>,
+    Option<&'static mut SpatialAudioSink>,
+);
+
+fn fade_out_sounds(
+    mut commands: Commands,
+    time: Res<Time>,
+    mixer: Res<AudioMixer>,
+    mut fading: Query<FadingSound>,
+) {
+    for (entity, sound, mut fade, sink, spatial_sink) in &mut fading {
+        fade.elapsed += time.delta_secs();
+        let remaining = 1.0 - fade.elapsed / fade.seconds;
+        if remaining <= 0.0 {
+            commands.entity(entity).despawn();
+            continue;
+        }
+        let volume = Volume::Linear(sound.linear_volume(&mixer) * remaining);
+        if let Some(mut sink) = sink {
+            sink.set_volume(volume);
+        }
+        if let Some(mut sink) = spatial_sink {
+            sink.set_volume(volume);
+        }
     }
 }
 

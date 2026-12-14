@@ -1,6 +1,6 @@
 use valefrio_sim::{
-    AreaKind, AttackError, ContainerKind, EquipmentSlot, GroundVector, Loadout, PlayerCommand,
-    Simulation, SimulationEvent,
+    AreaKind, AttackError, ContainerKind, EquipmentSlot, GroundVector, HALL_CHEST_GREAT_SWORD,
+    Loadout, PlayerCommand, Simulation, SimulationEvent,
 };
 
 fn hall_chest(simulation: &Simulation) -> &valefrio_sim::Container {
@@ -55,7 +55,9 @@ fn the_hall_chest_holds_the_whole_starter_kit_behind_a_lock() {
     let chest = hall_chest(&simulation);
 
     assert!(chest.locked);
-    assert_eq!(chest.inventory.items(), Loadout::starter_kit().as_slice());
+    let mut expected = Loadout::starter_kit().to_vec();
+    expected.push(HALL_CHEST_GREAT_SWORD);
+    assert_eq!(chest.inventory.items(), expected.as_slice());
 }
 
 #[test]

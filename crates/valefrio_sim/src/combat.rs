@@ -5,6 +5,7 @@ use crate::{CreatureId, GroundVector, ItemKind};
 pub const PLAYER_MAX_HEALTH: u32 = 100;
 pub const PLAYER_RESPAWN_TICKS: u32 = 180;
 pub const STRIKE_ARC_COSINE: f32 = 0.35;
+pub const DESERTER_WEAPON: ItemKind = ItemKind::ShortSword;
 pub const GREAT_SWORD_SWING: WeaponSwing = WeaponSwing {
     duration_ticks: 110,
     strike_tick: 42,
@@ -46,12 +47,19 @@ pub const DESERTER_LUNGE_AIM_LOCK_TICKS: u32 = 10;
 pub const DESERTER_LUNGE_SPEED: f32 = 6.0;
 pub const DESERTER_LUNGE_TICKS: u32 = 25;
 pub const DESERTER_GRAB_REACH: f32 = 0.9;
+pub const DESERTER_GRAB_HOLD_DISTANCE: f32 = 0.7;
 pub const DESERTER_GRAB_TICKS: u32 = 72;
 pub const DESERTER_BITE_DAMAGE: u32 = 20;
 pub const DESERTER_STUMBLE_TICKS: u32 = 60;
 pub const DESERTER_SHOVED_TICKS: u32 = 60;
 pub const DESERTER_SHOVE_SLIDE_TICKS: u32 = 24;
-pub const DESERTER_SHOVE_DISTANCE: f32 = 1.5;
+pub const DESERTER_SHOVE_DISTANCE: f32 = 1.6;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Striker {
+    Player,
+    Creature(CreatureId),
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CreatureAction {

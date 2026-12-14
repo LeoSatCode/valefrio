@@ -40,6 +40,16 @@ MONSTER_BITE = "467701__lucasduff__monster-bite.mp3"
 FLESH_BITES = "155973__mrpokephile__zombie-flesh-bites.mp3"
 BLADE_DROPS = "434332__draftcraft__metal-blade-drop.mp3"
 PLANKS_CLATTERING = "478238__fission9__planks-clattering.mp3"
+CHICKEN_STABS = "870738__challsmith__knife-stabs-into-chicken-breasts-1.mp3"
+FLESH_SLASHES = "635046__sillygrizzlies__flesh-slice-and-slash.mp3"
+GORE_IMPACT = "641046__magnuswaker__gore-impact-lot-of-heart.mp3"
+KENNEY_RPG = "../kenney_rpg/"
+MEATY_SWORD_HITS = [
+    "877025__qubodup__meat-slime-hit-layer-1.mp3",
+    "877026__qubodup__meat-slime-hit-layer-2.mp3",
+    "877027__qubodup__meat-slime-hit-layer-3.mp3",
+]
+MEATY_SPLOSH = "528834__magnuswaker__meaty-splosh.mp3"
 LURKER_REVEAL_CAPTURE = "../screen_recordings/lurker_reveal_capture.wav"
 
 SOURCE_FILTERS = {
@@ -83,6 +93,62 @@ def dash_strides():
     ]
 
 
+def short_sword_body_hits():
+    takes = [(0, 21.53, 1.52), (1, 38.1, 4.86), (2, 28.15, 9.31)]
+    return [
+        [
+            layer(MEATY_SWORD_HITS[hit], 0.01, 0.35),
+            layer(FLESH_SLASHES, tear, 0.5, pitch=0.95, gain=0.9),
+            layer(CHICKEN_STABS, stab, 0.3, pitch=0.9, gain=0.5),
+            layer(MEATY_SPLOSH, 0.03, 0.35, gain=0.4, delay=0.02),
+        ]
+        for hit, tear, stab in takes
+    ]
+
+
+def great_sword_body_hits():
+    takes = [(0, 28.15, 3.34), (1, 21.53, 11.99), (2, 38.1, 14.06)]
+    return [
+        [
+            layer(MEATY_SWORD_HITS[hit], 0.01, 0.4, pitch=0.8),
+            layer(FLESH_SLASHES, tear, 0.7, pitch=0.85, gain=0.95),
+            layer(CHICKEN_STABS, stab, 0.35, pitch=0.75, gain=0.55),
+            layer(MEATY_SPLOSH, 0.03, 0.4, pitch=0.75, gain=0.5, delay=0.02),
+            layer(GORE_IMPACT, 0.01, 0.5, pitch=0.8, gain=0.45, delay=0.025),
+        ]
+        for hit, tear, stab in takes
+    ]
+
+
+def kenney(name, pitch=1.0, gain=1.0, delay=0.0, length=1.0):
+    return layer(KENNEY_RPG + name, 0.01, length, pitch=pitch, gain=gain, delay=delay)
+
+
+EQUIP_SOUNDS = {
+    "equipment/short_sword_equip": [
+        [kenney("drawKnife1.ogg"), kenney("beltHandle1.ogg", gain=0.35, delay=0.05)],
+        [kenney("drawKnife2.ogg"), kenney("beltHandle2.ogg", gain=0.35, delay=0.05)],
+    ],
+    "equipment/great_sword_equip": [
+        [kenney("drawKnife3.ogg", pitch=0.75), kenney("beltHandle1.ogg", pitch=0.85, gain=0.5, delay=0.08)],
+        [kenney("drawKnife1.ogg", pitch=0.75), kenney("beltHandle2.ogg", pitch=0.85, gain=0.5, delay=0.08)],
+    ],
+    "equipment/shield_equip": [
+        [kenney("handleSmallLeather.ogg"), kenney("chop.ogg", pitch=0.6, gain=0.35, delay=0.12)],
+        [kenney("handleSmallLeather2.ogg"), kenney("chop.ogg", pitch=0.55, gain=0.35, delay=0.1)],
+    ],
+    "equipment/armor_equip": [
+        [kenney("cloth3.ogg"), kenney("metalLatch.ogg", pitch=0.8, gain=0.45, delay=0.1)],
+        [kenney("cloth2.ogg"), kenney("metalClick.ogg", pitch=0.75, gain=0.45, delay=0.08)],
+        [kenney("handleSmallLeather2.ogg"), kenney("metalLatch.ogg", pitch=0.7, gain=0.4, delay=0.06)],
+    ],
+    "equipment/cloth_equip": [
+        [kenney("cloth1.ogg"), kenney("clothBelt.ogg", gain=0.5, delay=0.1)],
+        [kenney("cloth4.ogg"), kenney("clothBelt2.ogg", gain=0.5, delay=0.1)],
+    ],
+}
+
+
 BOOT_STONE_TAKES = [
     (BOOTS_ON_STONE, 0.097),
     (BOOTS_ON_CONCRETE, 1.044),
@@ -103,8 +169,23 @@ BAREFOOT_STONE_TAKES = [
     (BARE_FEET_ON_STONE, 2.011),
     (BARE_FEET_ON_STONE, 2.477),
 ]
-STONE_ROOM_SOUNDS = {"footsteps/boot_stone_step", "footsteps/barefoot_stone_step", "hero/hurt", "hero/bitten", "hero/death"}
-LOUDNESS_MATCHED_SOUNDS = {"ambience/pebbles": -30.0, "hero/hurt": -20.0, "creatures/deserter_hurt": -20.0}
+STONE_ROOM_SOUNDS = {
+    "footsteps/boot_stone_step",
+    "footsteps/barefoot_stone_step",
+    "hero/hurt",
+    "hero/bitten",
+    "hero/death",
+    "weapons/short_sword_body_hit",
+    "weapons/great_sword_body_hit",
+}
+LOUDNESS_MATCHED_SOUNDS = {
+    "ambience/pebbles": -30.0,
+    "hero/hurt": -20.0,
+    "creatures/deserter_hurt": -20.0,
+    "weapons/short_sword_body_hit": -17.0,
+    "weapons/great_sword_body_hit": -17.0,
+    **{prefix: -24.0 for prefix in EQUIP_SOUNDS},
+}
 
 SOUNDS = {
     "footsteps/boot_stone_step": single_hits(BOOT_STONE_TAKES, 0.25),
@@ -132,6 +213,9 @@ SOUNDS = {
     "creatures/deserter_death": [
         [layer(ZOMBIE_DEATH, 0.04, 0.6, pitch=0.85), layer(DYING_MONSTER, 1.6, 3.0, pitch=0.85, gain=0.55, delay=0.35)],
     ],
+    "weapons/short_sword_body_hit": short_sword_body_hits(),
+    "weapons/great_sword_body_hit": great_sword_body_hits(),
+    **EQUIP_SOUNDS,
     "weapons/deserter_weapons_drop": [
         [layer(BLADE_DROPS, 2.78, 1.2), layer(PLANKS_CLATTERING, 1.55, 1.0, pitch=0.85, gain=0.6, delay=0.07)],
     ],

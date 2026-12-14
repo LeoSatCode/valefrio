@@ -126,6 +126,10 @@ impl ItemKind {
         }
     }
 
+    pub const fn is_two_handed(self) -> bool {
+        matches!(self, Self::GreatSword)
+    }
+
     pub const fn category(self) -> ItemCategory {
         self.slot().category()
     }
@@ -223,6 +227,19 @@ impl Loadout {
     pub fn equip(&mut self, item: EquipmentItem) -> Option<EquipmentItem> {
         let index = item.slot().index();
         self.slots[index].replace(item)
+    }
+
+    pub fn hand_in_the_way(&self, item: EquipmentItem) -> Option<EquipmentSlot> {
+        let weapon_is_two_handed = self
+            .equipped(EquipmentSlot::Weapon)
+            .is_some_and(|weapon| weapon.kind.is_two_handed());
+        if item.kind.is_two_handed() && self.equipped(EquipmentSlot::OffHand).is_some() {
+            Some(EquipmentSlot::OffHand)
+        } else if item.slot() == EquipmentSlot::OffHand && weapon_is_two_handed {
+            Some(EquipmentSlot::Weapon)
+        } else {
+            None
+        }
     }
 
     pub fn unequip(&mut self, slot: EquipmentSlot) -> Option<EquipmentItem> {

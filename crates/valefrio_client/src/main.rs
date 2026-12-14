@@ -11,6 +11,7 @@ mod deserter_sounds;
 mod dropped_weapons;
 mod dungeon_art;
 mod equipment_icons;
+mod equipment_sounds;
 mod follow_camera;
 mod ground_items;
 mod hero;
@@ -24,6 +25,7 @@ mod session;
 mod simulation_bridge;
 mod stamina_bar;
 mod ui_theme;
+mod weapon_hit_sounds;
 
 use bevy::prelude::*;
 use bevy::window::WindowResolution;
@@ -40,6 +42,7 @@ use creatures::CreaturesPlugin;
 use deserter_sounds::DeserterSoundsPlugin;
 use dropped_weapons::DroppedWeaponsPlugin;
 use dungeon_art::DungeonArtPlugin;
+use equipment_sounds::EquipmentSoundsPlugin;
 use follow_camera::FollowCameraPlugin;
 use ground_items::GroundItemsPlugin;
 use hero::HeroPlugin;
@@ -52,6 +55,7 @@ use player_input::PlayerInputPlugin;
 use session::SessionPlugin;
 use simulation_bridge::SimulationBridgePlugin;
 use stamina_bar::StaminaBarPlugin;
+use weapon_hit_sounds::WeaponHitSoundsPlugin;
 
 fn main() -> AppExit {
     App::new()
@@ -79,6 +83,8 @@ fn main() -> AppExit {
                 AmbiencePlugin,
                 CombatFeedbackPlugin,
                 DeserterSoundsPlugin,
+                WeaponHitSoundsPlugin,
+                EquipmentSoundsPlugin,
                 SessionPlugin,
             ),
             FollowCameraPlugin,

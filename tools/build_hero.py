@@ -8,7 +8,7 @@ from mathutils import Matrix, Vector
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from measure_arm_spread import check_arm_spread
 from shield_recoil import steady_shield_arm, upper_body_over_walking_hips
-from deserter_animation import build_pose_sequence, cut_action, keep_hips_in_place, key_bone, move_from_the_guard_arms, pose_of
+from deserter_animation import build_pose_sequence, cut_action, hang_arms, keep_hips_in_place, key_bone, lean_back, let_the_sword_hang, move_from_the_guard_arms, pose_of, turn_held_item
 from held_weapons import SHIELD_MATERIAL, SWORD_MATERIAL, append_weapons, attach_shield, attach_sword as attach_short_sword
 
 ASSETS = Path("assets")
@@ -47,6 +47,11 @@ SWORD_AND_SHIELD_CLIPS = [
 SWORD_AND_SHIELD_BASE_CLIP = "sword_idle"
 GRABBED_SOURCE = "Being Strangled.fbx"
 GRABBED_FRAMES = (218, 266)
+GRABBED_ARMS_HANG = (0.25, 20.0, 6.0, 1.3)
+HERO_FORWARD = Vector((0.0, -1.0, 0.0))
+GRABBED_SHIELD_FACING = Vector((0.85, -0.5, 0.0))
+GRABBED_LEAN_DEGREES = (("mixamorig:Spine", 7.0), ("mixamorig:Spine1", 5.0), ("mixamorig:Spine2", 3.0))
+GRABBED_LEAN_WEIGHT = [(0.0, 0.0), (0.12, 1.2), (0.3, 1.0), (1.0, 1.0)]
 SHOVE_POSE_SOURCE = "Pushing With Both Hands.fbx"
 SHOVE_THRUST_FRAME = 6
 SHOVE_HOLD_FRAME = 11
@@ -368,7 +373,10 @@ strangled = load_clip_action(armature, ANIMATIONS / GRABBED_SOURCE)
 actions["grabbed"] = cut_action(armature, strangled, *GRABBED_FRAMES, "grabbed")
 bpy.data.actions.remove(strangled)
 keep_hips_in_place(armature, actions["grabbed"])
-move_from_the_guard_arms(armature, actions["grabbed"], actions[SWORD_AND_SHIELD_BASE_CLIP])
+lean_back(armature, actions["grabbed"], GRABBED_LEAN_DEGREES, GRABBED_LEAN_WEIGHT)
+hang_arms(armature, actions["grabbed"], actions[SWORD_AND_SHIELD_BASE_CLIP], *GRABBED_ARMS_HANG)
+let_the_sword_hang(armature, actions["grabbed"], actions[SWORD_AND_SHIELD_BASE_CLIP])
+turn_held_item(armature, actions["grabbed"], actions[SWORD_AND_SHIELD_BASE_CLIP], "mixamorig:LeftHand", HERO_FORWARD, GRABBED_SHIELD_FACING)
 pushing = load_clip_action(armature, ANIMATIONS / SHOVE_POSE_SOURCE)
 thrust = pose_of(armature, pushing, int(pushing.frame_range[0]))
 bpy.data.actions.remove(pushing)

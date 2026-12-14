@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     AttackError, ContainerId, ContainerKind, CreatureAction, CreatureId, CreatureKind,
-    EquipmentError, EquipmentItem, EquipmentSlot, Gait, GroundVector, ItemKind, TriggerId,
+    EquipmentError, EquipmentItem, EquipmentSlot, Gait, GroundVector, ItemKind, Striker, TriggerId,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -113,6 +113,11 @@ pub enum SimulationEvent {
     CreatureStruck {
         creature_id: CreatureId,
         landed: bool,
+    },
+    WeaponHitBody {
+        striker: Striker,
+        weapon: ItemKind,
+        position: GroundVector,
     },
     CreatureDamaged {
         creature_id: CreatureId,

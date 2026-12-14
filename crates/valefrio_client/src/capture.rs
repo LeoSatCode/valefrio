@@ -4,8 +4,8 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use bevy::render::view::screenshot::{Screenshot, save_to_disk};
 use valefrio_sim::{
-    ContainerKind, Creature, CreatureAction, CreatureKind, Gait, GroundVector, PlayerCommand,
-    SHORT_SWORD_SWING, SimulationEvent,
+    ContainerKind, Creature, CreatureAction, CreatureKind, Gait, GroundVector, Loadout,
+    PlayerCommand, SHORT_SWORD_SWING, SimulationEvent,
 };
 
 use crate::aim_input::ScriptedAim;
@@ -414,8 +414,9 @@ fn send_capture_commands(
         pending.0.extend(guard_facing_deserter(&simulation));
     }
     if matches!(step, Step::EquipChestContents) && !script.command_sent {
-        pending.0.extend(equip_chest_contents(&simulation));
-        script.command_sent = true;
+        let equips = equip_chest_contents(&simulation);
+        script.command_sent = !equips.is_empty();
+        pending.0.extend(equips);
     }
 }
 
@@ -427,6 +428,7 @@ fn equip_chest_contents(simulation: &SimulationWorld) -> Vec<PlayerCommand> {
         .inventory
         .items()
         .iter()
+        .filter(|item| Loadout::starter_kit().contains(item))
         .map(|item| PlayerCommand::EquipFromContainer {
             container_id: chest.id,
             item_id: item.id,

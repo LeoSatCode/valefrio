@@ -179,6 +179,7 @@ fn apply_player_moves(
                 | SimulationEvent::CreatureVanished { .. }
                 | SimulationEvent::CreatureActionChanged { .. }
                 | SimulationEvent::CreatureStruck { .. }
+                | SimulationEvent::WeaponHitBody { .. }
                 | SimulationEvent::CreatureDamaged { .. }
                 | SimulationEvent::CreatureDied { .. }
                 | SimulationEvent::CreatureHealed { .. }

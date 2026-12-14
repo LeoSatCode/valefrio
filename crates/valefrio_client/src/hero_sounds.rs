@@ -1,15 +1,16 @@
 use bevy::animation::AnimationEvent;
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
-use valefrio_sim::{EquipmentSlot, ItemKind, SimulationEvent, SurfaceKind};
+use valefrio_sim::{EquipmentSlot, ItemKind, SimulationEvent, Striker, SurfaceKind};
 
 use crate::audio_mixer::{AudioMixer, SoundCategory};
 use crate::session::SessionEntity;
 use crate::simulation_bridge::{SimulationOutput, SimulationWorld};
+use crate::weapon_hit_sounds::{SWING_LEAD_SECONDS, SwingWhoosh, whoosh_settings};
 
 const HERO_CLIP_FRAMES_PER_SECOND: f32 = 24.0;
 const WEAPON_SWING_FRAMES: [(&str, f32); 2] = [("attack", 17.0), ("sword_attack", 16.0)];
-const WEAPON_SWING_VOLUME: f32 = 0.6;
+const WEAPON_SWING_VOLUME: f32 = 0.3;
 const PANTING_SOUND: &str = "audio/hero/panting_0.ogg";
 const PANTING_VOLUME: f32 = 0.28;
 const GREAT_SWORD_SWING_SOUND: &str = "audio/weapons/great_sword_swing.ogg";
@@ -171,7 +172,10 @@ pub fn add_hero_sound_events(clip_name: &str, clip: &mut AnimationClip) {
         .iter()
         .find(|(clip, _)| *clip == clip_name)
     {
-        clip.add_event(clip_seconds(frame), WeaponSwing);
+        clip.add_event(
+            (clip_seconds(frame) - SWING_LEAD_SECONDS).max(0.0),
+            WeaponSwing,
+        );
     }
     let Some(timing) = FOOTSTEP_TIMINGS
         .iter()
@@ -233,11 +237,14 @@ fn play_weapon_swing(
     let Some((sound, speed)) = &attacking.swing_sound else {
         return;
     };
-    commands.spawn(mixer.mixed_sound(
-        sound.clone(),
-        SoundCategory::Effects,
-        WEAPON_SWING_VOLUME,
-        PlaybackSettings::DESPAWN.with_speed(*speed),
+    commands.spawn((
+        SwingWhoosh(Striker::Player),
+        mixer.mixed_sound(
+            sound.clone(),
+            SoundCategory::Effects,
+            WEAPON_SWING_VOLUME,
+            whoosh_settings(PlaybackSettings::DESPAWN.with_speed(*speed)),
+        ),
     ));
 }
 

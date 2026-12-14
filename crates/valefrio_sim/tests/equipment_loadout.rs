@@ -100,7 +100,7 @@ fn equipping_into_occupied_slot_swaps_with_inventory_even_when_full() {
         .loadout
         .equipped(EquipmentSlot::Weapon)
         .unwrap();
-    let upgraded_weapon = EquipmentItem::new(ItemInstanceId(99), ItemKind::GreatSword, 3);
+    let upgraded_weapon = EquipmentItem::new(ItemInstanceId(99), ItemKind::ShortSword, 3);
 
     simulation.player_mut().inventory = Inventory::new(1);
     simulation
@@ -271,7 +271,7 @@ fn moving_and_unequipping_to_specific_inventory_slots_preserves_positions() {
     assert_eq!(simulation.player().inventory.get(2), Some(boots));
     assert_eq!(simulation.player().inventory.get(11), Some(sword));
 
-    let upgrade_sword = EquipmentItem::new(ItemInstanceId(901), ItemKind::GreatSword, 4);
+    let upgrade_sword = EquipmentItem::new(ItemInstanceId(901), ItemKind::ShortSword, 4);
     simulation
         .player_mut()
         .inventory

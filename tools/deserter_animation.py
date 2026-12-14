@@ -36,6 +36,13 @@ TREMBLE_SECONDS = (0.6, 0.84)
 TREMBLE_DEGREES = 1.6
 TREMBLE_HERTZ = 11.0
 SHIELD_RAISE_DEGREES = 20.0
+GRIP_HOLD = 0.9
+GRIP_TUG_METERS = 0.025
+GRIP_SQUEEZE_METERS = 0.02
+GRIP_TUG_HERTZ = 1.6
+GRIP_PHASES = (0.0, 0.35)
+GRIP_HOOK_DEGREES = 35.0
+GRIP_CLENCH_DEGREES = 15.0
 SHIELD_RAISE_WEIGHT = [(0.3, 0.0), (0.75, 1.0), (1.15, 1.0), (1.7, 0.0)]
 HUNCH_DEGREES = [(0.0, 0.0), (0.33, 0.0), (0.8, -6.0), (CUT_SECONDS, 4.0), (1.15, 12.0), (2.0, 10.0), (CLIP_SECONDS, 0.0)]
 
@@ -216,6 +223,35 @@ def move_from_the_guard_arms(armature, action, idle_action, release_frames=None)
     print(f"ARMS of {action.name} move from the guard arms for frames {first}-{last}")
 
 
+def hang_arms(armature, action, rest_action, outward, elbow_bend_degrees, sway_degrees, sway_hertz):
+    armature.animation_data.action = rest_action
+    bpy.context.scene.frame_set(middle_frame(rest_action))
+    rest = {name: armature.pose.bones[name].matrix_basis.copy() for name in ARM_BONES}
+    armature.animation_data.action = action
+    fps = bpy.context.scene.render.fps
+    first, last = (int(frame) for frame in action.frame_range)
+    for frame in range(first, last + 1):
+        bpy.context.scene.frame_set(frame)
+        for name in ARM_BONES:
+            armature.pose.bones[name].matrix_basis = rest[name]
+        bpy.context.view_layer.update()
+        for side, sign, phase in (("Left", 1.0, 0.0), ("Right", -1.0, 0.5)):
+            upper, lower, hand = (f"mixamorig:{side}{part}" for part in ("Arm", "ForeArm", "Hand"))
+            shoulder = world_matrix(armature, upper).to_translation()
+            elbow = world_matrix(armature, lower).to_translation()
+            wrist = world_matrix(armature, hand).to_translation()
+            sway = sway_degrees * math.sin(2.0 * math.pi * (sway_hertz * (frame - first) / fps + phase))
+            upper_direction = Matrix.Rotation(math.radians(sway), 3, WORLD_SIDE) @ Vector((sign * outward, 0.0, -1.0)).normalized()
+            point_bone_at(armature, upper, lower, shoulder + upper_direction * (elbow - shoulder).length)
+            forearm_direction = Matrix.Rotation(math.radians(-elbow_bend_degrees), 3, WORLD_SIDE) @ upper_direction
+            elbow = world_matrix(armature, lower).to_translation()
+            point_bone_at(armature, lower, hand, elbow + forearm_direction * (wrist - elbow).length)
+        for name in ARM_BONES:
+            key_bone(armature.pose.bones[name], frame)
+    armature.animation_data.action = None
+    print(f"ARMS HANG in {action.name} frames {first}-{last}")
+
+
 def hold_weapons_like_the_guard(armature, action, idle_action):
     armature.animation_data.action = idle_action
     bpy.context.scene.frame_set(middle_frame(idle_action))
@@ -240,27 +276,31 @@ def hold_weapons_like_the_guard(armature, action, idle_action):
 HANGING_BLADE = Vector((0.0, -0.45, -1.0)).normalized()
 
 
-def let_the_sword_hang(armature, action, idle_action):
+def turn_held_item(armature, action, idle_action, hand_name, idle_direction, wanted):
     armature.animation_data.action = idle_action
     bpy.context.scene.frame_set(middle_frame(idle_action))
-    idle_hand = world_matrix(armature, RIGHT_HAND).to_3x3().normalized()
-    blade_local = max(
+    idle_hand = world_matrix(armature, hand_name).to_3x3().normalized()
+    item_local = max(
         (sign * axis for axis in (Vector((1.0, 0.0, 0.0)), Vector((0.0, 1.0, 0.0)), Vector((0.0, 0.0, 1.0)))
          for sign in (1.0, -1.0)),
-        key=lambda axis: (idle_hand @ axis).dot(WORLD_UP),
+        key=lambda axis: (idle_hand @ axis).dot(idle_direction),
     )
     armature.animation_data.action = action
     first, last = (int(frame) for frame in action.frame_range)
     for frame in range(first, last + 1):
         bpy.context.scene.frame_set(frame)
-        hand = world_matrix(armature, RIGHT_HAND)
-        blade = (hand.to_3x3().normalized() @ blade_local).normalized()
-        turn = blade.rotation_difference(HANGING_BLADE).to_matrix().to_4x4()
+        hand = world_matrix(armature, hand_name)
+        item = (hand.to_3x3().normalized() @ item_local).normalized()
+        turn = item.rotation_difference(wanted.normalized()).to_matrix().to_4x4()
         wrist = hand.to_translation()
-        set_world_matrix(armature, RIGHT_HAND, Matrix.Translation(wrist) @ turn @ Matrix.Translation(-wrist) @ hand)
-        key_bone(armature.pose.bones[RIGHT_HAND], frame)
+        set_world_matrix(armature, hand_name, Matrix.Translation(wrist) @ turn @ Matrix.Translation(-wrist) @ hand)
+        key_bone(armature.pose.bones[hand_name], frame)
     armature.animation_data.action = None
-    print(f"SWORD hangs in {action.name} for frames {first}-{last}")
+    print(f"{hand_name} item turned in {action.name} for frames {first}-{last}")
+
+
+def let_the_sword_hang(armature, action, idle_action):
+    turn_held_item(armature, action, idle_action, RIGHT_HAND, WORLD_UP, HANGING_BLADE)
 
 
 def keep_hips_in_place(armature, action):
@@ -277,6 +317,85 @@ def keep_hips_in_place(armature, action):
         key_bone(armature.pose.bones[HIPS], frame)
     armature.animation_data.action = None
     print(f"HIPS stay in place in {action.name} for frames {first}-{last}")
+
+
+def lean_back(armature, action, bone_degrees, weight_points):
+    armature.animation_data.action = action
+    first, last = (int(frame) for frame in action.frame_range)
+    for frame in range(first, last + 1):
+        bpy.context.scene.frame_set(frame)
+        weight = curve(weight_points, (frame - first) / max(last - first, 1))
+        for name, degrees in bone_degrees:
+            rotate_about(armature, name, WORLD_SIDE, -degrees * weight)
+        for name, _ in bone_degrees:
+            key_bone(armature.pose.bones[name], frame)
+    armature.animation_data.action = None
+    print(f"LEAN BACK {action.name} frames {first}-{last}")
+
+
+def point_bone_at(armature, name, child_name, goal):
+    head = world_matrix(armature, name).to_translation()
+    current = world_matrix(armature, child_name).to_translation() - head
+    wanted = goal - head
+    if current.length < 1e-6 or wanted.length < 1e-6:
+        return
+    rotate_about(armature, name, current.cross(wanted), math.degrees(current.angle(wanted)))
+
+
+def reach_hand(armature, upper, lower, hand, goal):
+    shoulder = world_matrix(armature, upper).to_translation()
+    elbow = world_matrix(armature, lower).to_translation()
+    wrist = world_matrix(armature, hand).to_translation()
+    upper_length = (elbow - shoulder).length
+    lower_length = (wrist - elbow).length
+    toward = goal - shoulder
+    distance = min(toward.length, (upper_length + lower_length) * 0.999)
+    along = toward.normalized()
+    bend = (elbow - shoulder) - along * (elbow - shoulder).dot(along)
+    if bend.length < 1e-6:
+        bend = WORLD_UP.cross(along)
+    bend.normalize()
+    cosine = (upper_length ** 2 + distance ** 2 - lower_length ** 2) / (2.0 * upper_length * distance)
+    angle = math.acos(max(-1.0, min(1.0, cosine)))
+    new_elbow = shoulder + (along * math.cos(angle) + bend * math.sin(angle)) * upper_length
+    point_bone_at(armature, upper, lower, new_elbow)
+    point_bone_at(armature, lower, hand, shoulder + along * distance)
+
+
+def grip_pulse(seconds, phase):
+    return 0.5 - 0.5 * math.cos(2.0 * math.pi * (GRIP_TUG_HERTZ * seconds + phase))
+
+
+def hook_hand(armature, lower, hand, degrees):
+    forearm = world_matrix(armature, hand).to_translation() - world_matrix(armature, lower).to_translation()
+    fingers = world_matrix(armature, hand).to_3x3() @ Vector((0.0, 1.0, 0.0))
+    wanted = Matrix.Rotation(math.radians(degrees), 3, WORLD_UP.cross(forearm)) @ forearm
+    rotate_about(armature, hand, fingers.cross(wanted), math.degrees(fingers.angle(wanted)))
+
+
+def hands_on(armature, action, hand_goals, weight_points, follow_points):
+    armature.animation_data.action = action
+    fps = bpy.context.scene.render.fps
+    first, last = (int(frame) for frame in action.frame_range)
+    chains = [(f"mixamorig:{side}Arm", f"mixamorig:{side}ForeArm", f"mixamorig:{side}Hand", goal, phase)
+              for (side, goal), phase in zip(hand_goals, GRIP_PHASES)]
+    for frame in range(first, last + 1):
+        weight = curve(weight_points, frame)
+        if weight <= 0.0:
+            continue
+        bpy.context.scene.frame_set(frame)
+        follow = Vector((0.0, curve(follow_points, frame), 0.0))
+        for upper, lower, hand, goal, phase in chains:
+            pulse = grip_pulse(frame / fps, phase)
+            tug = Vector((0.0, GRIP_TUG_METERS * pulse, -GRIP_SQUEEZE_METERS * pulse))
+            wrist = world_matrix(armature, hand).to_translation()
+            reach_hand(armature, upper, lower, hand, wrist.lerp(goal + follow + tug, weight * GRIP_HOLD))
+            hook_hand(armature, lower, hand, weight * (GRIP_HOOK_DEGREES + GRIP_CLENCH_DEGREES * pulse))
+        for upper, lower, hand, _, _ in chains:
+            for name in (upper, lower, hand):
+                key_bone(armature.pose.bones[name], frame)
+    armature.animation_data.action = None
+    print(f"HANDS ON {action.name} frames {first}-{last}")
 
 
 def pose_of(armature, action, frame):
