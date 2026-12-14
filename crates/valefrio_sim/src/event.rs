@@ -113,6 +113,12 @@ pub enum SimulationEvent {
     CreatureVanished {
         creature_id: CreatureId,
     },
+    CreatureSighted {
+        creature_id: CreatureId,
+    },
+    CreatureLostFromSight {
+        creature_id: CreatureId,
+    },
     CreatureActionChanged {
         creature_id: CreatureId,
         action: CreatureAction,

@@ -8,7 +8,7 @@ const FOCUS_HEIGHT: f32 = 0.9;
 const FOLLOW_SMOOTHING: f32 = 6.0;
 const SNAP_DISTANCE: f32 = 6.0;
 const FOG_COLOR: Color = Color::srgb(0.01, 0.01, 0.015);
-const FOG_DENSITY: f32 = 0.04;
+const FOG_DENSITY: f32 = 0.07;
 
 pub struct FollowCameraPlugin;
 

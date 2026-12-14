@@ -30,6 +30,17 @@ fn lift_shadows(perceptual: vec3<f32>, lift: f32) -> vec3<f32> {
     return perceptual * gain;
 }
 
+const COLD_SHADOW_TINT: vec3<f32> = vec3(0.82, 0.94, 1.2);
+const COLD_BELOW: f32 = 0.04;
+const WARM_ABOVE: f32 = 0.3;
+
+fn chill_shadows(perceptual: vec3<f32>, desaturation: f32, cooling: f32) -> vec3<f32> {
+    let luma = dot(perceptual, LUMA_WEIGHTS);
+    let darkness = 1.0 - smoothstep(COLD_BELOW, WARM_ABOVE, luma);
+    let muted = mix(perceptual, vec3(luma), darkness * desaturation);
+    return muted * mix(vec3(1.0), COLD_SHADOW_TINT, darkness * cooling);
+}
+
 @fragment
 fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
     let resolution = resolution_and_palette.xy;
@@ -37,12 +48,15 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
     let dither_strength = resolution_and_palette.w;
     let vignette_strength = grading.x;
     let shadow_lift = grading.y;
+    let shadow_desaturation = grading.z;
+    let shadow_cooling = grading.w;
 
     let pixel = floor(in.uv * resolution);
     let sample_uv = (pixel + 0.5) / resolution;
     let linear_color = textureSample(screen_texture, screen_sampler, sample_uv).rgb;
 
-    let perceptual = lift_shadows(pow(max(linear_color, vec3(0.0)), vec3(1.0 / GAMMA)), shadow_lift);
+    let lifted = lift_shadows(pow(max(linear_color, vec3(0.0)), vec3(1.0 / GAMMA)), shadow_lift);
+    let perceptual = chill_shadows(lifted, shadow_desaturation, shadow_cooling);
 
     let centered = in.uv - 0.5;
     let vignette = clamp(1.0 - dot(centered, centered) * vignette_strength * 2.0, 0.0, 1.0);

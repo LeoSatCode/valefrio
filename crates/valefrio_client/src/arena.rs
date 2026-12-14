@@ -4,10 +4,11 @@ use valefrio_sim::{Gait, GroundVector, SimulationEvent};
 use crate::hero::{HeroModel, HeroPose, hero_model_bundle, prepare_hero_rig};
 use crate::session::{SessionEntity, SessionSet, session_started};
 use crate::simulation_bridge::{SimulationOutput, SimulationSet, SimulationWorld};
+use crate::torch_flicker::TorchFlame;
 
 const TORCH_OFFSET: Vec3 = Vec3::new(0.3, 2.1, 0.3);
 const TORCH_INTENSITY: f32 = 260_000.0;
-const TORCH_RANGE: f32 = 11.0;
+const TORCH_RANGE: f32 = 6.0;
 const TORCH_COLOR: Color = Color::srgb(1.0, 0.62, 0.3);
 const TURN_SHARPNESS: f32 = 24.0;
 const MAX_TURN_SPEED_RADIANS_PER_SECOND: f32 = 11.0;
@@ -18,7 +19,7 @@ impl Plugin for ArenaPlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(GlobalAmbientLight {
             color: Color::srgb(0.35, 0.4, 0.5),
-            brightness: 40.0,
+            brightness: 3.0,
             ..default()
         })
         .add_systems(Startup, spawn_player)
@@ -75,6 +76,10 @@ fn spawn_player(
                 .observe(prepare_hero_rig);
             player.spawn((
                 Name::new("Torch"),
+                TorchFlame {
+                    base_intensity: TORCH_INTENSITY,
+                    base_offset: TORCH_OFFSET,
+                },
                 PointLight {
                     color: TORCH_COLOR,
                     intensity: TORCH_INTENSITY,
@@ -191,6 +196,8 @@ fn apply_player_moves(
                 | SimulationEvent::CreatureBlocked { .. }
                 | SimulationEvent::CreatureDamaged { .. }
                 | SimulationEvent::CreatureDied { .. }
+                | SimulationEvent::CreatureSighted { .. }
+                | SimulationEvent::CreatureLostFromSight { .. }
                 | SimulationEvent::CreatureHealed { .. }
                 | SimulationEvent::PlayerBitten { .. }
                 | SimulationEvent::PlayerDamaged { .. } => continue,

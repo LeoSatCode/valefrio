@@ -32,6 +32,48 @@ impl Obstacle {
         };
         rotate(correction, self.yaw)
     }
+
+    pub fn blocks_segment(&self, from: GroundVector, to: GroundVector) -> bool {
+        let start = rotate(from - self.position, -self.yaw);
+        let end = rotate(to - self.position, -self.yaw);
+        match self.collider {
+            Collider::Circle { radius } => segment_touches_circle(start, end, radius),
+            Collider::Box { half_extents } => segment_crosses_box(start, end, half_extents),
+        }
+    }
+}
+
+fn segment_touches_circle(start: GroundVector, end: GroundVector, radius: f32) -> bool {
+    let span = end - start;
+    let length_squared = span.x * span.x + span.z * span.z;
+    let along = if length_squared <= f32::EPSILON {
+        0.0
+    } else {
+        (-(start.x * span.x + start.z * span.z) / length_squared).clamp(0.0, 1.0)
+    };
+    (start + span * along).length() <= radius
+}
+
+fn segment_crosses_box(start: GroundVector, end: GroundVector, half: GroundVector) -> bool {
+    let span = end - start;
+    let mut entry: f32 = 0.0;
+    let mut exit: f32 = 1.0;
+    for (origin, step, extent) in [(start.x, span.x, half.x), (start.z, span.z, half.z)] {
+        if step.abs() <= f32::EPSILON {
+            if origin.abs() > extent {
+                return false;
+            }
+            continue;
+        }
+        let first = (-extent - origin) / step;
+        let second = (extent - origin) / step;
+        entry = entry.max(first.min(second));
+        exit = exit.min(first.max(second));
+        if entry > exit {
+            return false;
+        }
+    }
+    true
 }
 
 fn rotate(vector: GroundVector, yaw: f32) -> GroundVector {

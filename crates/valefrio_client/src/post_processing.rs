@@ -15,8 +15,10 @@ const SCREEN_HEIGHT: u32 = 540;
 const DEFAULT_ASPECT_RATIO: f32 = 16.0 / 9.0;
 const COLOR_LEVELS: f32 = 32.0;
 const DITHER_STRENGTH: f32 = 0.6;
-const VIGNETTE_STRENGTH: f32 = 0.35;
+const VIGNETTE_STRENGTH: f32 = 0.6;
 const SHADOW_LIFT: f32 = 0.3;
+const SHADOW_DESATURATION: f32 = 0.6;
+const SHADOW_COOLING: f32 = 0.6;
 const BLOOM_INTENSITY: f32 = 0.08;
 const BLOOM_THRESHOLD: f32 = 0.6;
 const BLOOM_THRESHOLD_SOFTNESS: f32 = 0.3;
@@ -62,7 +64,12 @@ impl RetroScreenMaterial {
     fn new(screen: Handle<Image>, size: UVec2) -> Self {
         Self {
             resolution_and_palette: Self::resolution_and_palette(size),
-            grading: Vec4::new(VIGNETTE_STRENGTH, SHADOW_LIFT, 0.0, 0.0),
+            grading: Vec4::new(
+                VIGNETTE_STRENGTH,
+                SHADOW_LIFT,
+                SHADOW_DESATURATION,
+                SHADOW_COOLING,
+            ),
             screen,
         }
     }

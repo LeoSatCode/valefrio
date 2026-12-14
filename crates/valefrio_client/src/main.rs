@@ -5,6 +5,7 @@ mod audio_mixer;
 mod capture;
 mod combat_feedback;
 mod containers;
+mod creature_sight;
 mod creature_sounds;
 mod creatures;
 mod deserter_sounds;
@@ -26,6 +27,7 @@ mod post_processing;
 mod session;
 mod simulation_bridge;
 mod stamina_bar;
+mod torch_flicker;
 mod ui_theme;
 mod weapon_hit_sounds;
 
@@ -39,6 +41,7 @@ use audio_mixer::AudioMixerPlugin;
 use capture::CapturePlugin;
 use combat_feedback::CombatFeedbackPlugin;
 use containers::ContainersPlugin;
+use creature_sight::CreatureSightPlugin;
 use creature_sounds::CreatureSoundsPlugin;
 use creatures::CreaturesPlugin;
 use deserter_sounds::DeserterSoundsPlugin;
@@ -59,6 +62,7 @@ use post_processing::PostProcessingPlugin;
 use session::SessionPlugin;
 use simulation_bridge::SimulationBridgePlugin;
 use stamina_bar::StaminaBarPlugin;
+use torch_flicker::TorchFlickerPlugin;
 use weapon_hit_sounds::WeaponHitSoundsPlugin;
 
 fn main() -> AppExit {
@@ -75,11 +79,11 @@ fn main() -> AppExit {
         .add_plugins((
             SimulationBridgePlugin,
             (PlayerInputPlugin, AimInputPlugin),
-            (ArenaPlugin, DungeonArtPlugin),
+            (ArenaPlugin, DungeonArtPlugin, TorchFlickerPlugin),
             HeroPlugin,
             (HeroSoundsPlugin, HeroVoicePlugin),
             ContainersPlugin,
-            (CreaturesPlugin, DroppedWeaponsPlugin),
+            (CreaturesPlugin, DroppedWeaponsPlugin, CreatureSightPlugin),
             CreatureSoundsPlugin,
             (
                 (GroundItemsPlugin, ItemFallPlugin),

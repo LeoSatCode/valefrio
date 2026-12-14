@@ -35,6 +35,7 @@ pub const PLAYER_RUN_SPEED: f32 = 3.2;
 pub const PICKUP_RANGE: f32 = 1.5;
 pub const DROP_DISTANCE: f32 = 0.65;
 pub const PLAYER_RADIUS: f32 = 0.3;
+pub const PLAYER_SIGHT_RANGE: f32 = 6.0;
 pub const PILLAR_HALF_EXTENTS: GroundVector = GroundVector::new(0.5, 0.5);
 const COLLISION_PASSES: usize = 4;
 const COLLISION_REACH: f32 = 2.5;
@@ -175,6 +176,7 @@ pub struct Simulation {
     wall_cracks: Vec<WallCrack>,
     triggers: Vec<Trigger>,
     dashes: Vec<CreatureDash>,
+    sighted: Vec<CreatureId>,
     dice: Dice,
 }
 
@@ -237,6 +239,7 @@ impl Default for Simulation {
             wall_cracks: vec![MIDDLE_ROOM_CRACK, HALL_CRACK],
             triggers: vec![lurker_crossing(), running_unlock(), lurker_prowl()],
             dashes: Vec::new(),
+            sighted: Vec::new(),
             dice: Dice::default(),
             layout,
             obstacles: TEST_LEVEL_PILLARS
@@ -368,6 +371,64 @@ impl Simulation {
         self.creatures.push(creature);
     }
 
+    pub fn creature_in_sight(&self, id: CreatureId) -> bool {
+        self.sighted.contains(&id)
+    }
+
+    pub fn has_line_of_sight(&self, from: GroundVector, to: GroundVector) -> bool {
+        !self
+            .obstacles
+            .iter()
+            .chain(self.layout.walls())
+            .any(|obstacle| obstacle.blocks_segment(from, to))
+    }
+
+    fn player_sees(&self, creature: &Creature) -> bool {
+        if creature.hidden {
+            return false;
+        }
+        if self
+            .dashes
+            .iter()
+            .any(|dash| dash.creature_id == creature.id)
+        {
+            return true;
+        }
+        let eye = self.player.position;
+        if eye.distance_to(creature.position) > PLAYER_SIGHT_RANGE {
+            return false;
+        }
+        let toward = (creature.position - eye).normalized();
+        let side = GroundVector::new(-toward.z, toward.x) * creature.kind.body_radius();
+        [
+            creature.position,
+            creature.position + side,
+            creature.position - side,
+        ]
+        .into_iter()
+        .any(|point| self.has_line_of_sight(eye, point))
+    }
+
+    fn update_sight(&mut self, events: &mut Vec<SimulationEvent>) {
+        let seen: Vec<CreatureId> = self
+            .creatures
+            .iter()
+            .filter(|creature| self.player_sees(creature))
+            .map(|creature| creature.id)
+            .collect();
+        for &creature_id in &seen {
+            if !self.sighted.contains(&creature_id) {
+                events.push(SimulationEvent::CreatureSighted { creature_id });
+            }
+        }
+        for &creature_id in &self.sighted {
+            if !seen.contains(&creature_id) && self.creature(creature_id).is_some() {
+                events.push(SimulationEvent::CreatureLostFromSight { creature_id });
+            }
+        }
+        self.sighted = seen;
+    }
+
     pub fn creature(&self, id: CreatureId) -> Option<&Creature> {
         self.creatures.iter().find(|creature| creature.id == id)
     }
@@ -441,6 +502,7 @@ impl Simulation {
         self.fire_triggers(&mut events);
         self.advance_dashes(&mut events);
         self.advance_fighters(&mut events);
+        self.update_sight(&mut events);
         events
     }
 
@@ -889,7 +951,9 @@ impl Simulation {
                 creature = creature.turned_toward(player, DESERTER_TURN_SPEED * TICK_SECONDS);
             }
             let distance = creature.position.distance_to(player);
-            let rested_action = if distance <= DESERTER_WATCH_RANGE {
+            let notices_player = distance <= DESERTER_WATCH_RANGE
+                && self.has_line_of_sight(creature.position, player);
+            let rested_action = if notices_player {
                 CreatureAction::Approach
             } else {
                 CreatureAction::Idle

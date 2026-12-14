@@ -12,6 +12,7 @@ use valefrio_sim::{
 };
 
 use crate::arena::facing_rotation;
+use crate::creature_sight::{SightFade, SightGlow, own_fade_materials};
 use crate::creature_sounds::{LurkerGait, add_lurker_step_events};
 use crate::session::{SessionEntity, SessionSet, session_started};
 use crate::simulation_bridge::{SimulationOutput, SimulationWorld};
@@ -55,6 +56,10 @@ const DESERTER_SCALE: f32 = 1.0;
 const DESERTER_POSE_BLEND: Duration = Duration::from_millis(150);
 const DESERTER_WINDED_BLEND: Duration = Duration::from_millis(450);
 const FOLLOW_SHARPNESS: f32 = 25.0;
+const LURKER_GLOW_COLOR: Color = Color::srgb(0.55, 0.68, 1.0);
+const LURKER_GLOW_INTENSITY: f32 = 60_000.0;
+const LURKER_GLOW_RANGE: f32 = 4.0;
+const LURKER_GLOW_OFFSET: Vec3 = Vec3::new(0.0, 1.2, 0.3);
 
 pub struct CreaturesPlugin;
 
@@ -165,28 +170,44 @@ fn spawn_creature_model(commands: &mut Commands, asset_server: &AssetServer, cre
     };
     let position = ground_point(creature.position);
     let rotation = facing_rotation(creature.facing);
-    commands
-        .spawn((
-            Name::new(format!("Creature{}", creature.id.0)),
-            SessionEntity,
-            CreatureModel {
-                id: creature.id,
-                kind: creature.kind,
-                desperate: false,
-                rig: None,
-                target_position: position,
-                target_rotation: rotation,
-                pose: CreaturePose::Idle,
-                playing: None,
-                block_recoil_seconds: 0.0,
-                restart_block_recoil: false,
+    let mut model = commands.spawn((
+        Name::new(format!("Creature{}", creature.id.0)),
+        SessionEntity,
+        CreatureModel {
+            id: creature.id,
+            kind: creature.kind,
+            desperate: false,
+            rig: None,
+            target_position: position,
+            target_rotation: rotation,
+            pose: CreaturePose::Idle,
+            playing: None,
+            block_recoil_seconds: 0.0,
+            restart_block_recoil: false,
+        },
+        WorldAssetRoot(asset_server.load(GltfAssetLabel::Scene(0).from_asset(model))),
+        SightFade::out_of_sight(),
+        Visibility::Hidden,
+        Transform::from_translation(position)
+            .with_rotation(rotation)
+            .with_scale(Vec3::splat(creature_scale(creature.kind))),
+    ));
+    model.observe(find_creature_rig).observe(own_fade_materials);
+    if creature.kind == CreatureKind::Lurker {
+        model.with_child((
+            SightGlow {
+                intensity: LURKER_GLOW_INTENSITY,
             },
-            WorldAssetRoot(asset_server.load(GltfAssetLabel::Scene(0).from_asset(model))),
-            Transform::from_translation(position)
-                .with_rotation(rotation)
-                .with_scale(Vec3::splat(creature_scale(creature.kind))),
-        ))
-        .observe(find_creature_rig);
+            PointLight {
+                color: LURKER_GLOW_COLOR,
+                intensity: 0.0,
+                range: LURKER_GLOW_RANGE,
+                shadow_maps_enabled: false,
+                ..default()
+            },
+            Transform::from_translation(LURKER_GLOW_OFFSET),
+        ));
+    }
 }
 
 fn creature_scale(kind: CreatureKind) -> f32 {

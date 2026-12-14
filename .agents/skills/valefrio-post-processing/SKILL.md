@@ -19,7 +19,13 @@ Order: snap UV to the low-res grid, linear to perceptual (gamma 2.2), shadow lif
 - The UI is drawn by the presenter camera at full window resolution: text and icons are not pixelated, on purpose.
 
 ## Tuning (constants at the top of `post_processing.rs`)
-`SCREEN_HEIGHT`, `COLOR_LEVELS`, `DITHER_STRENGTH`, `VIGNETTE_STRENGTH`, `SHADOW_LIFT`, `BLOOM_INTENSITY`, `BLOOM_THRESHOLD`, `BLOOM_THRESHOLD_SOFTNESS`. The user chose 540 lines over Vat 4's 360: at 360 the 128 px/m floor and wall textures lost most of their pixel art (the camera sees about 12 m across). Torch brightness is still `TORCH_INTENSITY` in `arena.rs`; HDR + tone mapping change how it reads, so judge both together.
+`SCREEN_HEIGHT`, `COLOR_LEVELS`, `DITHER_STRENGTH`, `VIGNETTE_STRENGTH`, `SHADOW_LIFT`, `SHADOW_DESATURATION`, `SHADOW_COOLING`, `BLOOM_INTENSITY`, `BLOOM_THRESHOLD`, `BLOOM_THRESHOLD_SOFTNESS`. The user chose 540 lines over Vat 4's 360: at 360 the 128 px/m floor and wall textures lost most of their pixel art (the camera sees about 12 m across). Torch brightness is still `TORCH_INTENSITY` in `arena.rs`; HDR + tone mapping change how it reads, so judge both together.
+
+**Darkness (December 2026, the user's pick after playing):** the game leans to suspense, so the dark has to hide things: `GlobalAmbientLight` brightness 3 (was 40, which lit the whole map faintly), `TORCH_RANGE` 6 m (was 11, almost the whole screen) with the same `TORCH_INTENSITY`, and `FOG_DENSITY` 0.07 in `follow_camera.rs` (was 0.04). The fog counts from the camera, about 7 m from the hero, so much more than 0.07 starts to fog the hero himself. The rule the user agreed on: enemies are heard before they are seen. If a change makes the dark too deep, raise the ambient first (around 8).
+
+**Cold shadows** (`chill_shadows` in the shader, after the shadow lift): below perceptual luma 0.3 the color is pulled toward grey (`SHADOW_DESATURATION`) and tinted by `COLD_SHADOW_TINT` (`SHADOW_COOLING`), fully at 0.04 and below, so the torch stays warm and the edge of its light turns cold. `VIGNETTE_STRENGTH` went from 0.35 to 0.6 in the same pass (corners at about 40%).
+
+**Torch flicker** (`torch_flicker.rs`): the torch light carries `TorchFlame` with its base intensity and offset; each frame the intensity is scaled by a sum of sines (fast flicker plus a slow gust, about 0.75 to 1.25) and the light moves up to about 12 cm, so the shadows tremble. The first try (0.87 to 1.13, 5 cm) was too faint for the user. Watch for: at 540 lines with dithering, bigger moves make the shadow edges shimmer. `flame_stays_close_to_the_torch` guards the bounds.
 
 ## Pitfalls
 - **Bloom must be `BloomCompositeMode::Additive`.** The default `EnergyConserving` mixes the blur into the image and made the whole dungeon darker than before the filter (first try, December 2026).
