@@ -8,7 +8,8 @@ use bevy::prelude::*;
 use bevy::world_serialization::WorldInstanceReady;
 use valefrio_sim::{
     DESERTER_GRAB_TICKS, EquipmentSlot, GroundVector, ItemKind, Loadout, PLAYER_GUARD_WALK_SPEED,
-    PLAYER_SHOVE_TICKS, PLAYER_WALK_SPEED, SimulationEvent, TICK_SECONDS, stride_speed_factor,
+    PLAYER_SHOVE_TICKS, PLAYER_WALK_SPEED, SimulationEvent, TICK_SECONDS, WeaponSwing,
+    heavy_weapon_swing, stride_speed_factor,
 };
 
 use crate::hero_sounds::add_hero_sound_events;
@@ -67,6 +68,7 @@ pub enum HeroPose {
     Walk,
     Run,
     Attack,
+    HeavyAttack,
     Guard,
     BlockImpact,
     Grabbed,
@@ -83,6 +85,14 @@ enum HeroStance {
 }
 
 impl HeroStance {
+    fn heavy_swing(self) -> Option<WeaponSwing> {
+        match self {
+            Self::GreatSword => heavy_weapon_swing(ItemKind::GreatSword),
+            Self::SwordAndShield => heavy_weapon_swing(ItemKind::ShortSword),
+            Self::Unarmed => None,
+        }
+    }
+
     fn for_loadout(loadout: &Loadout) -> Self {
         match loadout
             .equipped(EquipmentSlot::Weapon)
@@ -102,11 +112,13 @@ struct HeroClip {
 }
 
 impl HeroClip {
-    const ALL: [HeroClip; 17] = [
+    const ALL: [HeroClip; 19] = [
         HeroClip::new(HeroPose::Idle, HeroStance::GreatSword),
         HeroClip::new(HeroPose::Walk, HeroStance::GreatSword),
         HeroClip::new(HeroPose::Run, HeroStance::GreatSword),
         HeroClip::new(HeroPose::Attack, HeroStance::GreatSword),
+        HeroClip::new(HeroPose::HeavyAttack, HeroStance::GreatSword),
+        HeroClip::new(HeroPose::HeavyAttack, HeroStance::SwordAndShield),
         HeroClip::new(HeroPose::Idle, HeroStance::SwordAndShield),
         HeroClip::new(HeroPose::Walk, HeroStance::SwordAndShield),
         HeroClip::new(HeroPose::Run, HeroStance::SwordAndShield),
@@ -128,7 +140,7 @@ impl HeroClip {
 
     fn for_pose(pose: HeroPose, stance: HeroStance) -> Self {
         let stance = match (pose, stance) {
-            (HeroPose::Attack, HeroStance::Unarmed)
+            (HeroPose::Attack | HeroPose::HeavyAttack, HeroStance::Unarmed)
             | (
                 HeroPose::Guard
                 | HeroPose::BlockImpact
@@ -161,6 +173,10 @@ impl HeroClip {
             (HeroStance::SwordAndShield, HeroPose::Walk) => "sword_walk",
             (HeroStance::SwordAndShield, HeroPose::Run) => "sword_run",
             (HeroStance::SwordAndShield | HeroStance::Unarmed, HeroPose::Attack) => "sword_attack",
+            (HeroStance::GreatSword, HeroPose::HeavyAttack) => "heavy_attack",
+            (HeroStance::SwordAndShield | HeroStance::Unarmed, HeroPose::HeavyAttack) => {
+                "sword_heavy_attack"
+            }
             (HeroStance::Unarmed, HeroPose::Idle) => "unarmed_idle",
             (HeroStance::Unarmed, HeroPose::Walk) => "unarmed_walk",
             (HeroStance::Unarmed, HeroPose::Run) => "unarmed_run",
@@ -175,10 +191,15 @@ impl HeroClip {
 }
 
 impl HeroPose {
+    fn is_attack(self) -> bool {
+        matches!(self, HeroPose::Attack | HeroPose::HeavyAttack)
+    }
+
     fn loops(self) -> bool {
         !matches!(
             self,
             HeroPose::Attack
+                | HeroPose::HeavyAttack
                 | HeroPose::BlockImpact
                 | HeroPose::Grabbed
                 | HeroPose::Shove
@@ -224,6 +245,7 @@ struct HeroAnimations {
     hit_seconds: f32,
     grabbed_speed: f32,
     shove_speed: f32,
+    heavy_attack_speeds: HashMap<HeroStance, f32>,
 }
 
 #[derive(Clone, Copy)]
@@ -477,6 +499,7 @@ fn build_hero_animations(
     let mut hit_seconds = 0.0;
     let mut grabbed_speed = 1.0;
     let mut shove_speed = 1.0;
+    let mut heavy_attack_speeds = HashMap::new();
     for hero_clip in HeroClip::ALL {
         let name = hero_clip.name();
         let Some(clip) = own_clip(name, &mut clips) else {
@@ -492,6 +515,14 @@ fn build_hero_animations(
                 }
                 HeroPose::Shove => {
                     shove_speed = animation.duration() / (PLAYER_SHOVE_TICKS as f32 * TICK_SECONDS);
+                }
+                HeroPose::HeavyAttack => {
+                    if let Some(swing) = hero_clip.stance.heavy_swing() {
+                        heavy_attack_speeds.insert(
+                            hero_clip.stance,
+                            animation.duration() / (swing.duration_ticks as f32 * TICK_SECONDS),
+                        );
+                    }
                 }
                 _ => {}
             }
@@ -560,6 +591,7 @@ fn build_hero_animations(
         hit_seconds,
         grabbed_speed,
         shove_speed,
+        heavy_attack_speeds,
     });
 }
 
@@ -659,7 +691,7 @@ fn assign_bone_groups(
 fn plan_pose(hero: &HeroModel, animations: &HeroAnimations) -> Option<PosePlan> {
     let recoil = hero.recoil.map(|recoil| recoil.pose);
     let moving = matches!(hero.wanted, HeroPose::Walk | HeroPose::Run);
-    if hero.wanted != HeroPose::Attack && (recoil.is_some() || hero.guarding) && moving {
+    if !hero.wanted.is_attack() && (recoil.is_some() || hero.guarding) && moving {
         let layers = animations.layers;
         return Some(PosePlan {
             main: layers.walking_legs,
@@ -675,7 +707,11 @@ fn plan_pose(hero: &HeroModel, animations: &HeroAnimations) -> Option<PosePlan> 
     }
     let pose = if matches!(
         hero.wanted,
-        HeroPose::Attack | HeroPose::Grabbed | HeroPose::Shove | HeroPose::Death
+        HeroPose::Attack
+            | HeroPose::HeavyAttack
+            | HeroPose::Grabbed
+            | HeroPose::Shove
+            | HeroPose::Death
     ) {
         hero.wanted
     } else if let Some(recoil) = recoil {
@@ -694,6 +730,11 @@ fn plan_pose(hero: &HeroModel, animations: &HeroAnimations) -> Option<PosePlan> 
         main_speed: match pose {
             HeroPose::Grabbed => animations.grabbed_speed,
             HeroPose::Shove => animations.shove_speed,
+            HeroPose::HeavyAttack => animations
+                .heavy_attack_speeds
+                .get(&hero.stance)
+                .copied()
+                .unwrap_or(1.0),
             _ => 1.0,
         },
         upper_body: None,

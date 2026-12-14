@@ -21,6 +21,7 @@ Este arquivo resume o que aconteceu nas conversas que criaram o Valefrio em Rust
 - Assimetria são estilos de jogo diferentes: à distância e com mobilidade; em área, com menos dano e sem mobilidade; corpo a corpo, com mais vigor.
 - O que fica ao morrer (perder tudo ou nada; morte permanente) **ainda não foi decidido**.
 - O escopo cresce aos poucos e bem estruturado, sem inchar.
+- Animação do herói: **prefira um clipe pronto do Mixamo, corrigido por script, a uma animação montada só por poses.** Em dezembro de 2026 a estocada e o corte pesado montados por poses e IK foram recusados no jogo por não serem fluidos; a estocada passou a usar o "Thrust Slash" do Mixamo, com o braço do escudo e a entrada do braço da espada corrigidos.
 
 ## Linha do tempo do repositório
 | Commit | O que entrou |
@@ -47,10 +48,11 @@ Este arquivo resume o que aconteceu nas conversas que criaram o Valefrio em Rust
 | `d892b37`, `b89456a` | Combate, parte 3: o desertor desesperado larga as armas, dá o bote, agarra e morde; o herói o empurra |
 | `266e247`, `2213937` | Botão de recomeçar, voz do herói, tranco e morte do herói, dor e morte do desertor |
 | `9641f80` | Mira no mouse e no analógico direito, com as pernas misturadas pela direção do passo |
+| (sem commit) | Escudo do desertor (guarda reativa por dado, `Dice`), som da lâmina no escudo, janela `RECOMEÇAR` do F5 com o ponto de retorno, e o ataque pesado: estocada com avanço (`Lunge`, `PlayerLunged`) e corte de cima para baixo, 35% do fôlego, 30% de chance de quebrar a guarda do desertor (`GuardBroken`) |
 | (sem commit) | Agarrão sem corpos atravessados (`DESERTER_GRAB_HOLD_DISTANCE`, empurrão de 1,6 m, poses do `grabbed`); som da lâmina na carne (`WeaponHitBody`) e ordem vento → impacto → gemido; sons de vestir; espada grande de duas mãos e no baú para teste; correção do passo de vestir da captura |
 
 ## Pendências
-- **Próximo passo de jogo:** o protótipo de combate da seção 8 do `AGENTS.md` já tem o desertor com três partes de combate. O que falta está no fim daquela seção: esquiva, escudo e quebra de guarda do desertor e pathfinding. A punição na morte continua em aberto: hoje o herói só volta na entrada do salão.
+- **Próximo passo de jogo:** o protótipo de combate da seção 8 do `AGENTS.md` já tem o desertor com três partes de combate. O escudo do desertor e a quebra da guarda dele (pelo ataque pesado) já entraram; falta esquiva e pathfinding. A punição na morte continua em aberto: hoje o herói só volta na entrada do salão.
 - **Decisões em aberto:** nada disso deve ser implementado antes de o Leonardo e o Matheus decidirem.
   - fôlego ou recarga como recurso do combate;
   - o que acontece com o equipamento ao morrer;
@@ -68,6 +70,13 @@ Este arquivo resume o que aconteceu nas conversas que criaram o Valefrio em Rust
   - A Steam pede a declaração de conteúdo feito com IA.
 - **Print inicial do modo de captura:** logo depois de carregar, o herói aparece pequeno e estranho por um instante. Nos prints seguintes ele está normal. Parece ser só o carregamento, mas não foi investigado.
 - **Sons:** o vento do golpe ainda é sintetizado (`great_sword_swing.ogg`, mais agudo na espada curta e no desertor) e pode ser trocado por um gravado sem mexer no código. O acerto na carne foi refeito cinco vezes até ser aprovado: só camadas molhadas de carne, sem tábua, cutelo, osso ou soco (histórico na skill `valefrio-audio`). Tirar uma peça de equipamento não faz som. Os passos conhecem pedra e madeira.
+- **Ataque pesado (dezembro de 2026):**
+  - a estocada da espada curta ainda está sendo ajustada pelo usuário no jogo (escudo de lado, braço da espada fora do corpo, volta para a guarda); os números ficam no `SHORT_SWORD_HEAVY_SWING` e as poses em `tools/hero_heavy_attacks.py`;
+  - o corte vertical da espada grande (`heavy_attack`) ainda é montado por poses e foi recusado; falta o usuário escolher um clipe do Mixamo (sugeridos: "Bash", "Standing Melee Attack Downward", "Zombie Attack");
+  - a guarda quebrada do desertor usa o `impact` esticado, provisório;
+  - o golpe pesado recusado por exaustão (`AttackError::Exhausted`) não tem retorno visual nem sonoro;
+  - o roteiro de captura não passa pelo ataque pesado;
+  - `assets/characters/animations/sword_and_shield/thrust.fbx` e `Great Sword Heavy Slash.fbx` ficaram sem uso e podem ser apagados.
 - **Captura:** a correção do passo de vestir (`EquipChestContents`) ainda não foi conferida numa captura inteira.
 - **Menu de pausa e áudio:**
   - o `Esc` abre o menu e trava a entrada do jogador, mas o jogo **não pausa**: a simulação continua. Pausar de verdade mexe na simulação e no co-op, então ficou para o Leonardo e o Matheus decidirem;

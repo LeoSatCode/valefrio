@@ -31,7 +31,11 @@ const SHOVE_THUD_SOUND: &str = "audio/weapons/shield_block.ogg";
 const SHOVE_THUD_VOLUME: f32 = 0.8;
 const SHOVE_THUD_PLAYBACK_SPEED: f32 = 0.75;
 const SHOVED_GRUNT_PLAYBACK_SPEED: f32 = 0.8;
+const BLOCK_EFFORT_VOLUME: f32 = 0.22;
+const BLOCK_EFFORT_PLAYBACK_SPEED: f32 = 0.95;
 const CHEST_HEIGHT: f32 = 1.2;
+const GUARD_BREAK_SOUND: &str = "audio/weapons/shield_guard_break.ogg";
+const GUARD_BREAK_VOLUME: f32 = 1.0;
 const DEATH_SOUND: &str = "audio/creatures/deserter_death_0.ogg";
 const DEATH_VOLUME: f32 = 0.38;
 const HURT_SOUNDS: [&str; 3] = [
@@ -61,6 +65,7 @@ struct DeserterSounds {
     bite_growl: Handle<AudioSource>,
     bite: Handle<AudioSource>,
     shove_thud: Handle<AudioSource>,
+    guard_break: Handle<AudioSource>,
     death: Handle<AudioSource>,
     hurt: Vec<Handle<AudioSource>>,
 }
@@ -129,6 +134,7 @@ fn load_deserter_sounds(mut commands: Commands, asset_server: Res<AssetServer>) 
         bite_growl: asset_server.load(BITE_GROWL_SOUND),
         bite: asset_server.load(BITE_SOUND),
         shove_thud: asset_server.load(SHOVE_THUD_SOUND),
+        guard_break: asset_server.load(GUARD_BREAK_SOUND),
         death: asset_server.load(DEATH_SOUND),
         hurt: HURT_SOUNDS
             .iter()
@@ -174,6 +180,29 @@ fn play_deserter_sounds(
     }
     for event in &events {
         let (creature_id, played) = match *event {
+            SimulationEvent::CreatureDamaged {
+                creature_id,
+                health,
+                ..
+            } if health > 0
+                && !screams_this_tick(&events, creature_id)
+                && blocks_this_tick(&events, creature_id) =>
+            {
+                (
+                    creature_id,
+                    vec![
+                        DeserterSound::new(
+                            "DeserterBlockEffort",
+                            &sounds.lunge,
+                            BLOCK_EFFORT_VOLUME,
+                            HEAD_HEIGHT,
+                        )
+                        .with_speed(BLOCK_EFFORT_PLAYBACK_SPEED)
+                        .voiced()
+                        .after_the_impact(),
+                    ],
+                )
+            }
             SimulationEvent::CreatureDamaged {
                 creature_id,
                 health,
@@ -257,6 +286,12 @@ fn play_deserter_sounds(
                         HEAD_HEIGHT,
                     )
                     .voiced(),
+                    CreatureAction::GuardBroken => DeserterSound::new(
+                        "DeserterGuardBroken",
+                        &sounds.guard_break,
+                        GUARD_BREAK_VOLUME,
+                        CHEST_HEIGHT,
+                    ),
                     CreatureAction::Flinch => {
                         silence_voices(&mut commands, &voices, creature_id);
                         continue;
@@ -301,6 +336,15 @@ fn play_deserter_sounds(
             }
         }
     }
+}
+
+fn blocks_this_tick(events: &[SimulationEvent], creature_id: CreatureId) -> bool {
+    events.iter().any(|event| {
+        matches!(
+            event,
+            SimulationEvent::CreatureBlocked { creature_id: blocker, .. } if *blocker == creature_id
+        )
+    })
 }
 
 fn screams_this_tick(events: &[SimulationEvent], creature_id: CreatureId) -> bool {

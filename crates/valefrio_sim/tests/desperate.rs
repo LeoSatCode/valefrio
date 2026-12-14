@@ -407,7 +407,14 @@ fn a_raised_shield_stops_the_grab_and_costs_stamina() {
         }
     }
 
-    assert!(events.contains(&SimulationEvent::PlayerBlocked { creature_id: FOE }));
+    assert!(events.iter().any(|event| matches!(
+        event,
+        SimulationEvent::PlayerBlocked {
+            creature_id: FOE,
+            weapon: None,
+            ..
+        }
+    )));
     assert!(
         !events
             .iter()

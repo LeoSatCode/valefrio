@@ -2,7 +2,7 @@ mod common;
 
 use valefrio_sim::{
     CRACKED_SHIELD_GUARD, Creature, CreatureAction, CreatureId, CreatureKind,
-    DESERTER_STRIKE_DAMAGE, EquipmentSlot, GroundVector, PLAYER_GUARD_BREAK_TICKS,
+    DESERTER_STRIKE_DAMAGE, DESERTER_WEAPON, EquipmentSlot, GroundVector, PLAYER_GUARD_BREAK_TICKS,
     PLAYER_GUARD_WALK_SPEED, PLAYER_MAX_HEALTH, PLAYER_WALK_SPEED, PlayerCommand,
     STAMINA_RECOVERY_DELAY_TICKS, Simulation, SimulationEvent, TICK_SECONDS,
 };
@@ -111,7 +111,11 @@ fn a_shield_facing_the_strike_takes_most_of_the_damage_and_some_breath() {
 
     let events = guard_until_struck(&mut simulation);
 
-    assert!(events.contains(&SimulationEvent::PlayerBlocked { creature_id: FOE }));
+    assert!(events.contains(&SimulationEvent::PlayerBlocked {
+        creature_id: FOE,
+        weapon: Some(DESERTER_WEAPON),
+        position: simulation.player().position,
+    }));
     assert_eq!(damage_taken(&events), vec![BLOCKED_HIT]);
     assert_eq!(simulation.player().health, PLAYER_MAX_HEALTH - BLOCKED_HIT);
     let left = 1.0 - CRACKED_SHIELD_GUARD.stamina_cost_percent as f32 / 100.0;

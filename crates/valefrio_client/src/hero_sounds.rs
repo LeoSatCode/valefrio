@@ -1,7 +1,10 @@
 use bevy::animation::AnimationEvent;
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
-use valefrio_sim::{EquipmentSlot, ItemKind, SimulationEvent, Striker, SurfaceKind};
+use valefrio_sim::{
+    EquipmentSlot, GREAT_SWORD_HEAVY_SWING, ItemKind, SHORT_SWORD_HEAVY_SWING, SimulationEvent,
+    Striker, SurfaceKind, TICK_SECONDS, WeaponSwing as SimulatedSwing,
+};
 
 use crate::audio_mixer::{AudioMixer, SoundCategory};
 use crate::session::SessionEntity;
@@ -10,7 +13,13 @@ use crate::weapon_hit_sounds::{SWING_LEAD_SECONDS, SwingWhoosh, whoosh_settings}
 
 const HERO_CLIP_FRAMES_PER_SECOND: f32 = 24.0;
 const WEAPON_SWING_FRAMES: [(&str, f32); 2] = [("attack", 17.0), ("sword_attack", 16.0)];
+const HEAVY_WEAPON_SWINGS: [(&str, SimulatedSwing); 2] = [
+    ("heavy_attack", GREAT_SWORD_HEAVY_SWING),
+    ("sword_heavy_attack", SHORT_SWORD_HEAVY_SWING),
+];
 const WEAPON_SWING_VOLUME: f32 = 0.3;
+const HEAVY_WEAPON_SWING_VOLUME: f32 = 0.42;
+const HEAVY_WEAPON_SWING_PITCH: f32 = 0.82;
 const PANTING_SOUND: &str = "audio/hero/panting_0.ogg";
 const PANTING_VOLUME: f32 = 0.28;
 const GREAT_SWORD_SWING_SOUND: &str = "audio/weapons/great_sword_swing.ogg";
@@ -137,7 +146,7 @@ struct WeaponSwing;
 
 #[derive(Resource, Default)]
 struct AttackingWeapon {
-    swing_sound: Option<(Handle<AudioSource>, f32)>,
+    swing_sound: Option<(Handle<AudioSource>, f32, f32)>,
 }
 
 struct FootstepTiming {
@@ -174,6 +183,19 @@ pub fn add_hero_sound_events(clip_name: &str, clip: &mut AnimationClip) {
     {
         clip.add_event(
             (clip_seconds(frame) - SWING_LEAD_SECONDS).max(0.0),
+            WeaponSwing,
+        );
+    }
+    if let Some(&(_, swing)) = HEAVY_WEAPON_SWINGS
+        .iter()
+        .find(|(clip, _)| *clip == clip_name)
+    {
+        let swing_seconds = swing.duration_ticks as f32 * TICK_SECONDS;
+        let clip_speed = clip.duration() / swing_seconds;
+        let strike_seconds =
+            clip.duration() * swing.strike_tick as f32 / swing.duration_ticks as f32;
+        clip.add_event(
+            (strike_seconds - SWING_LEAD_SECONDS * clip_speed).max(0.0),
             WeaponSwing,
         );
     }
@@ -221,9 +243,14 @@ fn remember_attacking_weapon(
     mut attacking: ResMut<AttackingWeapon>,
 ) {
     for SimulationOutput(event) in outputs.read() {
-        if let SimulationEvent::PlayerAttacked { weapon, .. } = *event {
-            attacking.swing_sound =
-                weapon_swing_sound(weapon).map(|(path, speed)| (asset_server.load(path), speed));
+        if let SimulationEvent::PlayerAttacked { weapon, heavy, .. } = *event {
+            let (pitch, volume) = if heavy {
+                (HEAVY_WEAPON_SWING_PITCH, HEAVY_WEAPON_SWING_VOLUME)
+            } else {
+                (1.0, WEAPON_SWING_VOLUME)
+            };
+            attacking.swing_sound = weapon_swing_sound(weapon)
+                .map(|(path, speed)| (asset_server.load(path), speed * pitch, volume));
         }
     }
 }
@@ -234,7 +261,7 @@ fn play_weapon_swing(
     mixer: Res<AudioMixer>,
     mut commands: Commands,
 ) {
-    let Some((sound, speed)) = &attacking.swing_sound else {
+    let Some((sound, speed, volume)) = &attacking.swing_sound else {
         return;
     };
     commands.spawn((
@@ -242,7 +269,7 @@ fn play_weapon_swing(
         mixer.mixed_sound(
             sound.clone(),
             SoundCategory::Effects,
-            WEAPON_SWING_VOLUME,
+            *volume,
             whoosh_settings(PlaybackSettings::DESPAWN.with_speed(*speed)),
         ),
     ));

@@ -217,6 +217,10 @@ const SCRIPT: &[Step] = &[
 
 pub struct CapturePlugin;
 
+pub fn is_capturing() -> bool {
+    std::env::var_os(CAPTURE_DIRECTORY_ENV).is_some()
+}
+
 impl Plugin for CapturePlugin {
     fn build(&self, app: &mut App) {
         let Ok(directory) = std::env::var(CAPTURE_DIRECTORY_ENV) else {
@@ -343,7 +347,7 @@ fn run_capture_script(
             true
         }
         Step::Restart => {
-            requests.restart.write(RestartRequested);
+            requests.restart.write(RestartRequested::FromBeginning);
             true
         }
         Step::Exit => {

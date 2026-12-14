@@ -44,6 +44,7 @@ CHICKEN_STABS = "870738__challsmith__knife-stabs-into-chicken-breasts-1.mp3"
 FLESH_SLASHES = "635046__sillygrizzlies__flesh-slice-and-slash.mp3"
 GORE_IMPACT = "641046__magnuswaker__gore-impact-lot-of-heart.mp3"
 KENNEY_RPG = "../kenney_rpg/"
+KENNEY_IMPACT = "../kenney_impact/"
 MEATY_SWORD_HITS = [
     "877025__qubodup__meat-slime-hit-layer-1.mp3",
     "877026__qubodup__meat-slime-hit-layer-2.mp3",
@@ -124,6 +125,32 @@ def kenney(name, pitch=1.0, gain=1.0, delay=0.0, length=1.0):
     return layer(KENNEY_RPG + name, 0.01, length, pitch=pitch, gain=gain, delay=delay)
 
 
+def impact(name, pitch=1.0, gain=1.0, delay=0.0, length=0.6):
+    return layer(KENNEY_IMPACT + name, 0.0, length, pitch=pitch, gain=gain, delay=delay)
+
+
+def short_sword_shield_hits():
+    return [
+        [
+            kenney("chop.ogg", pitch=pitch, length=0.45),
+            impact(f"impactWood_medium_00{take}.ogg", gain=0.85),
+            impact(f"impactMetal_light_00{take}.ogg", pitch=1.1, gain=0.4, delay=0.005, length=0.5),
+        ]
+        for take, pitch in ((0, 1.05), (1, 1.0), (2, 1.1))
+    ]
+
+
+def great_sword_shield_hits():
+    return [
+        [
+            kenney("chop.ogg", pitch=pitch, length=0.55),
+            impact(f"impactWood_heavy_00{take}.ogg", pitch=0.85, gain=0.95, length=0.7),
+            impact(f"impactMetal_medium_00{take}.ogg", pitch=0.8, gain=0.45, delay=0.008, length=0.7),
+        ]
+        for take, pitch in ((0, 0.8), (1, 0.75), (2, 0.85))
+    ]
+
+
 EQUIP_SOUNDS = {
     "equipment/short_sword_equip": [
         [kenney("drawKnife1.ogg"), kenney("beltHandle1.ogg", gain=0.35, delay=0.05)],
@@ -195,6 +222,8 @@ STONE_ROOM_SOUNDS = {
     "hero/death",
     "weapons/short_sword_body_hit",
     "weapons/great_sword_body_hit",
+    "weapons/short_sword_shield_hit",
+    "weapons/great_sword_shield_hit",
 }
 LOUDNESS_MATCHED_SOUNDS = {
     "ambience/pebbles": -30.0,
@@ -202,6 +231,8 @@ LOUDNESS_MATCHED_SOUNDS = {
     "creatures/deserter_hurt": -20.0,
     "weapons/short_sword_body_hit": -17.0,
     "weapons/great_sword_body_hit": -17.0,
+    "weapons/short_sword_shield_hit": -17.0,
+    "weapons/great_sword_shield_hit": -16.0,
     **{prefix: -24.0 for prefix in EQUIP_SOUNDS},
     **{prefix: -22.0 for prefix in DROP_SOUNDS},
 }
@@ -234,6 +265,8 @@ SOUNDS = {
     ],
     "weapons/short_sword_body_hit": short_sword_body_hits(),
     "weapons/great_sword_body_hit": great_sword_body_hits(),
+    "weapons/short_sword_shield_hit": short_sword_shield_hits(),
+    "weapons/great_sword_shield_hit": great_sword_shield_hits(),
     **EQUIP_SOUNDS,
     **DROP_SOUNDS,
     "weapons/deserter_weapons_drop": [
@@ -349,14 +382,19 @@ def encode(ffmpeg, signal, path):
 
 def main():
     args = sys.argv[1:]
+    only = set(args[args.index("--only") + 1:]) if "--only" in args else None
+    if only is not None:
+        args = args[: args.index("--only")]
     output_dir = Path(args[0]).resolve()
     ffmpeg = args[1] if len(args) > 1 else shutil.which("ffmpeg")
     if ffmpeg is None:
         sys.exit("ffmpeg not found: pass its path as the second argument")
-    names = {spec["source"] for variants in SOUNDS.values() for layers in variants for spec in layers}
-    names |= {spec["source"] for loop in LOOPS.values() for spec in loop["layers"]}
+    sounds = {prefix: variants for prefix, variants in SOUNDS.items() if only is None or prefix in only}
+    loops = {name: loop for name, loop in LOOPS.items() if only is None or name in only}
+    names = {spec["source"] for variants in sounds.values() for layers in variants for spec in layers}
+    names |= {spec["source"] for loop in loops.values() for spec in loop["layers"]}
     sources = {name: decode(ffmpeg, name) for name in names}
-    for prefix, variants in SOUNDS.items():
+    for prefix, variants in sounds.items():
         for index, layers in enumerate(variants):
             path = output_dir / f"{prefix}_{index}.ogg"
             signal = render(layers, sources)
@@ -366,7 +404,7 @@ def main():
                 signal = at_loudness(signal, LOUDNESS_MATCHED_SOUNDS[prefix])
             encode(ffmpeg, signal, path)
             print(f"EXPORTED {path}")
-    for name, loop in LOOPS.items():
+    for name, loop in loops.items():
         path = output_dir / f"{name}.ogg"
         encode(ffmpeg, render_loop(loop, sources), path)
         print(f"EXPORTED {path}")

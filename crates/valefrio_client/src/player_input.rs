@@ -37,7 +37,7 @@ impl Plugin for PlayerInputPlugin {
 }
 
 #[derive(Resource, Default)]
-struct AttackRequest(bool);
+struct AttackRequest(Option<PlayerCommand>);
 
 #[derive(Resource, Default)]
 struct InteractRequest(bool);
@@ -66,20 +66,27 @@ fn buffer_attack_press(
     ui_pointer: UiPointer,
     mut request: ResMut<AttackRequest>,
 ) {
-    let mouse_attack = !ui_pointer.is_over_ui() && mouse.just_pressed(MouseButton::Left);
-    let pressed = keys.just_pressed(KeyCode::KeyJ)
-        || mouse_attack
+    let over_ui = ui_pointer.is_over_ui();
+    let heavy = keys.just_pressed(KeyCode::KeyL)
+        || (!over_ui && mouse.just_pressed(MouseButton::Middle))
+        || gamepads
+            .iter()
+            .any(|gamepad| gamepad.just_pressed(GamepadButton::RightTrigger));
+    let light = keys.just_pressed(KeyCode::KeyJ)
+        || (!over_ui && mouse.just_pressed(MouseButton::Left))
         || gamepads
             .iter()
             .any(|gamepad| gamepad.just_pressed(GamepadButton::West));
-    if pressed {
-        request.0 = true;
+    if heavy {
+        request.0 = Some(PlayerCommand::HeavyAttack);
+    } else if light && request.0.is_none() {
+        request.0 = Some(PlayerCommand::Attack);
     }
 }
 
 fn gather_attack(mut request: ResMut<AttackRequest>, mut pending: ResMut<PendingCommands>) {
-    if std::mem::take(&mut request.0) {
-        pending.0.push(PlayerCommand::Attack);
+    if let Some(command) = request.0.take() {
+        pending.0.push(command);
     }
 }
 

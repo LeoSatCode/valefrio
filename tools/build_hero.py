@@ -9,6 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from measure_arm_spread import check_arm_spread
 from shield_recoil import steady_shield_arm, upper_body_over_walking_hips
 from deserter_animation import build_pose_sequence, cut_action, hang_arms, keep_hips_in_place, key_bone, lean_back, let_the_sword_hang, move_from_the_guard_arms, pose_of, turn_held_item
+from hero_heavy_attacks import THRUST_LUNGE_FRAMES, build_overhead_cut, cut_and_return, hips_travel
 from held_weapons import SHIELD_MATERIAL, SWORD_MATERIAL, append_weapons, attach_shield, attach_sword as attach_short_sword
 
 ASSETS = Path("assets")
@@ -45,6 +46,7 @@ SWORD_AND_SHIELD_CLIPS = [
     ("sword_death", "death.fbx"),
 ]
 SWORD_AND_SHIELD_BASE_CLIP = "sword_idle"
+THRUST_SOURCE = "thrust_slash.fbx"
 GRABBED_SOURCE = "Being Strangled.fbx"
 GRABBED_FRAMES = (218, 266)
 GRABBED_ARMS_HANG = (0.25, 20.0, 6.0, 1.3)
@@ -66,6 +68,8 @@ DIRECTIONAL_WALKS = {
     "sword_walk": ("sword_walk_back", "sword_strafe_left", "sword_strafe_right"),
 }
 PREVIEW_FRACTIONS = {
+    "heavy_attack": (0.0, 0.38, 0.52, 0.6, 0.73, 1.0),
+    "sword_heavy_attack": (0.0, 0.12, 0.24, 0.32, 0.4, 0.47, 0.56, 0.7, 0.85, 1.0),
     "sword_attack": (0.0, 0.25, 0.42, 0.55, 0.75),
     "sword_block_impact": (0.0, 0.2, 0.35, 0.5, 0.75, 1.0),
     "grabbed": (0.0, 0.15, 0.4, 0.7, 1.0),
@@ -348,6 +352,7 @@ def render_previews(armature, actions, preview_dir):
 args = sys.argv[sys.argv.index("--") + 1:]
 output_path = Path(args[0])
 preview_dir = Path(args[1]) if len(args) > 1 else None
+preview_only = set(args[2].split(",")) if len(args) > 2 else None
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 base_file = dict(CLIPS)[BASE_CLIP]
@@ -389,6 +394,13 @@ actions["shove"] = build_pose_sequence(armature, "shove", [
 ])
 keep_hips_in_place(armature, actions["shove"])
 keep_hips_in_place(armature, actions["sword_hit"])
+actions["heavy_attack"] = build_overhead_cut(armature, actions[BASE_CLIP], "heavy_attack")
+thrust_source = load_clip_action(armature, SWORD_AND_SHIELD_ANIMATIONS / THRUST_SOURCE)
+actions["sword_heavy_attack"] = cut_and_return(armature, thrust_source, actions[SWORD_AND_SHIELD_BASE_CLIP], "sword_heavy_attack")
+bpy.data.actions.remove(thrust_source)
+lunge = hips_travel(armature, actions["sword_heavy_attack"], THRUST_LUNGE_FRAMES)
+print(f"THRUST LUNGE {lunge:.3f} model units = {lunge * HERO_MODEL_SCALE:.3f} m in the game, frames {THRUST_LUNGE_FRAMES}, clip frames {actions['sword_heavy_attack'].frame_range[:]}, fps {bpy.context.scene.render.fps}")
+keep_hips_in_place(armature, actions["sword_heavy_attack"])
 for clip_name in ("sword_hit", "sword_death"):
     move_from_the_guard_arms(armature, actions[clip_name], actions[SWORD_AND_SHIELD_BASE_CLIP])
 for walk_name, directional_names in DIRECTIONAL_WALKS.items():
@@ -405,7 +417,7 @@ attach_shield(armature, held[SHIELD_MATERIAL], actions[SWORD_AND_SHIELD_BASE_CLI
 check_arm_spread(armature, actions)
 
 if preview_dir:
-    render_previews(armature, actions, preview_dir)
+    render_previews(armature, {name: action for name, action in actions.items() if not preview_only or name in preview_only}, preview_dir)
 
 armature.animation_data.action = None
 for clip_name, action in actions.items():

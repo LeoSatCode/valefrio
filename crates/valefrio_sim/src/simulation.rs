@@ -8,8 +8,9 @@ use crate::{
     DESERTER_BODY_RADIUS, DESERTER_CROUCH_TICKS, DESERTER_DESPERATE_HEALTH,
     DESERTER_DESPERATE_SPEED, DESERTER_DISARM_TICKS, DESERTER_ENGAGE_RANGE, DESERTER_FLINCH_TICKS,
     DESERTER_GRAB_HOLD_DISTANCE, DESERTER_GRAB_REACH, DESERTER_GRAB_TICKS,
-    DESERTER_GUARD_WALK_SPEED, DESERTER_LUNGE_RANGE, DESERTER_LUNGE_SPEED, DESERTER_LUNGE_TICKS,
-    DESERTER_MAX_HEALTH, DESERTER_RECOVERY_TICKS, DESERTER_SHOVE_DISTANCE,
+    DESERTER_GUARD_BROKEN_TICKS, DESERTER_GUARD_TICKS, DESERTER_GUARD_WALK_SPEED,
+    DESERTER_LUNGE_RANGE, DESERTER_LUNGE_SPEED, DESERTER_LUNGE_TICKS, DESERTER_MAX_HEALTH,
+    DESERTER_RECOVERY_TICKS, DESERTER_SHIELD_GUARD, DESERTER_SHOVE_DISTANCE,
     DESERTER_SHOVE_SLIDE_TICKS, DESERTER_SHOVED_TICKS, DESERTER_STRIKE_ARC_COSINE,
     DESERTER_STRIKE_DAMAGE, DESERTER_STRIKE_REACH, DESERTER_STRIKES_PER_BREATH,
     DESERTER_STUMBLE_TICKS, DESERTER_TURN_SPEED, DESERTER_WATCH_RANGE, DESERTER_WEAPON,
@@ -19,7 +20,12 @@ use crate::{
     PLAYER_GUARD_BREAK_TICKS, PLAYER_GUARD_WALK_SPEED, PLAYER_MAX_HEALTH, PLAYER_RESPAWN_TICKS,
     PLAYER_SHOVE_TICKS, PlayerCommand, STRIKE_ARC_COSINE, ShieldGuard, SimulationEvent, Stamina,
     Striker, SurfaceKind, SurfacePatch, Trigger, TriggerAction, TriggerCondition, TriggerId,
-    WallCrack, WeaponSwing, deserter_weapon_drops, shield_guard, weapon_swing, within_arc,
+    WallCrack, WeaponSwing, deserter_weapon_drops, heavy_weapon_swing, shield_guard, weapon_swing,
+    within_arc,
+};
+use crate::{
+    DESERTER_GUARD_AFTER_STRIKE_PERCENT, DESERTER_GUARD_LINGER_TICKS, DESERTER_PERCEPTION_MARGIN,
+    DESERTER_REACT_TO_SWING_PERCENT, DESERTER_REACTION_TICKS, Dice,
 };
 
 pub const TICK_SECONDS: f32 = 1.0 / 60.0;
@@ -94,6 +100,7 @@ impl Gait {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum AttackError {
     NoWeaponEquipped,
+    Exhausted,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -167,6 +174,7 @@ pub struct Simulation {
     wall_cracks: Vec<WallCrack>,
     triggers: Vec<Trigger>,
     dashes: Vec<CreatureDash>,
+    dice: Dice,
 }
 
 pub const HALL_CHEST_GREAT_SWORD: EquipmentItem = EquipmentItem {
@@ -228,6 +236,7 @@ impl Default for Simulation {
             wall_cracks: vec![MIDDLE_ROOM_CRACK, HALL_CRACK],
             triggers: vec![lurker_crossing(), running_unlock(), lurker_prowl()],
             dashes: Vec::new(),
+            dice: Dice::default(),
             layout,
             obstacles: TEST_LEVEL_PILLARS
                 .iter()
@@ -248,6 +257,32 @@ impl Default for Simulation {
 impl Simulation {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    pub fn set_dice(&mut self, dice: Dice) {
+        self.dice = dice;
+    }
+
+    pub fn at_checkpoint() -> Self {
+        let mut simulation = Self::default();
+        simulation.player.position = PLAYER_RESPAWN_POSITION;
+        simulation.player.facing = PLAYER_RESPAWN_FACING;
+        simulation.player.loadout = Loadout::starter();
+        simulation.player.running_unlocked = true;
+        for trigger in &mut simulation.triggers {
+            trigger.fired = true;
+        }
+        if let Some(chest) = simulation
+            .containers
+            .iter_mut()
+            .find(|container| container.kind == ContainerKind::Chest)
+        {
+            chest.locked = false;
+            for item in Loadout::starter_kit() {
+                chest.inventory.remove(item.id);
+            }
+        }
+        simulation
     }
 
     pub fn player(&self) -> &PlayerState {
@@ -532,13 +567,14 @@ impl Simulation {
             self.damage_player(amount, events);
             return;
         };
-        self.block_with_shield(attacker, shield, events);
+        self.block_with_shield(attacker, Some(DESERTER_WEAPON), shield, events);
         self.damage_player(shield.damage_through(amount), events);
     }
 
     fn block_with_shield(
         &mut self,
         attacker: CreatureId,
+        weapon: Option<ItemKind>,
         shield: ShieldGuard,
         events: &mut Vec<SimulationEvent>,
     ) {
@@ -547,6 +583,8 @@ impl Simulation {
             .spend_percent(shield.stamina_cost_percent);
         events.push(SimulationEvent::PlayerBlocked {
             creature_id: attacker,
+            weapon,
+            position: self.player.position,
         });
         events.push(SimulationEvent::StaminaChanged {
             stamina: self.player.stamina.fraction(),
@@ -620,10 +658,10 @@ impl Simulation {
         let origin = self.player.position;
         let facing = self.player.facing;
         let reach = swing.reach;
-        let struck: Vec<(CreatureId, GroundVector)> = self
+        let struck: Vec<(CreatureId, GroundVector, bool)> = self
             .creatures
             .iter()
-            .filter(|creature| !creature.hidden && self.fighter(creature.id).is_some())
+            .filter(|creature| !creature.hidden)
             .filter(|creature| {
                 within_arc(
                     origin,
@@ -633,16 +671,83 @@ impl Simulation {
                     STRIKE_ARC_COSINE,
                 )
             })
-            .map(|creature| (creature.id, creature.position))
+            .filter_map(|creature| {
+                let fighter = self.fighter(creature.id)?;
+                let blocked = fighter.blocks_from(creature.position, creature.facing, origin);
+                Some((creature.id, creature.position, blocked))
+            })
             .collect();
-        for (creature_id, position) in struck {
-            events.push(SimulationEvent::WeaponHitBody {
-                striker: Striker::Player,
-                weapon,
-                position,
-            });
-            self.damage_creature(creature_id, swing.damage, events);
+        for (creature_id, position, blocked) in struck {
+            if blocked {
+                events.push(SimulationEvent::CreatureBlocked {
+                    creature_id,
+                    weapon,
+                    position,
+                });
+                self.wear_down_guard(
+                    creature_id,
+                    DESERTER_SHIELD_GUARD.damage_through(swing.damage),
+                    events,
+                );
+                if swing.guard_break_percent > 0 && self.dice.chance(swing.guard_break_percent) {
+                    self.break_guard(creature_id, events);
+                }
+            } else {
+                events.push(SimulationEvent::WeaponHitBody {
+                    striker: Striker::Player,
+                    weapon,
+                    position,
+                });
+                self.damage_creature(creature_id, swing.damage, events);
+            }
         }
+    }
+
+    fn wear_down_guard(
+        &mut self,
+        creature_id: CreatureId,
+        amount: u32,
+        events: &mut Vec<SimulationEvent>,
+    ) {
+        let Some(fighter) = self.fighter(creature_id) else {
+            return;
+        };
+        let health_left = fighter.health.saturating_sub(amount);
+        if health_left <= DESERTER_DESPERATE_HEALTH {
+            self.damage_creature(creature_id, amount, events);
+            return;
+        }
+        if let Some(fighter) = self
+            .fighters
+            .iter_mut()
+            .find(|fighter| fighter.creature_id == creature_id)
+        {
+            fighter.health = health_left;
+        }
+        events.push(SimulationEvent::CreatureDamaged {
+            creature_id,
+            amount,
+            health: health_left,
+        });
+    }
+
+    fn break_guard(&mut self, creature_id: CreatureId, events: &mut Vec<SimulationEvent>) {
+        let Some(fighter) = self
+            .fighters
+            .iter_mut()
+            .find(|fighter| fighter.creature_id == creature_id)
+        else {
+            return;
+        };
+        if fighter.action != CreatureAction::Guard {
+            return;
+        }
+        fighter.action = CreatureAction::GuardBroken;
+        fighter.ticks_left = DESERTER_GUARD_BROKEN_TICKS;
+        events.push(SimulationEvent::CreatureActionChanged {
+            creature_id,
+            action: CreatureAction::GuardBroken,
+        });
     }
 
     fn damage_creature(
@@ -709,6 +814,22 @@ impl Simulation {
         self.release_player(creature_id, events);
     }
 
+    fn swing_to_parry(&mut self, fighter: &Fighter, creature: &Creature) -> Option<u32> {
+        let (_, swing) = self.player.attack_swing?;
+        let elapsed = swing.duration_ticks - self.player.attack_ticks_left;
+        let sees_the_blow_coming = elapsed == DESERTER_REACTION_TICKS
+            && fighter.can_raise_shield_in_time()
+            && within_arc(
+                self.player.position,
+                self.player.facing,
+                creature.position,
+                swing.reach + creature.kind.body_radius() + DESERTER_PERCEPTION_MARGIN,
+                STRIKE_ARC_COSINE,
+            );
+        (sees_the_blow_coming && self.dice.chance(DESERTER_REACT_TO_SWING_PERCENT))
+            .then_some(self.player.attack_ticks_left + DESERTER_GUARD_LINGER_TICKS)
+    }
+
     fn advance_fighters(&mut self, events: &mut Vec<SimulationEvent>) {
         let ids: Vec<CreatureId> = self
             .fighters
@@ -743,6 +864,10 @@ impl Simulation {
                 CreatureAction::Idle
             };
             fighter.ticks_left = fighter.ticks_left.saturating_sub(1);
+            if let Some(guard_ticks) = self.swing_to_parry(&fighter, &creature) {
+                fighter.action = CreatureAction::Guard;
+                fighter.ticks_left = fighter.ticks_left.max(guard_ticks);
+            }
             match fighter.action {
                 CreatureAction::Idle => fighter.action = rested_action,
                 CreatureAction::Approach if distance > DESERTER_GIVE_UP_RANGE => {
@@ -792,7 +917,7 @@ impl Simulation {
                 }
                 CreatureAction::Lunge if distance <= DESERTER_GRAB_REACH => {
                     if let Some(shield) = self.shield_facing(creature.position) {
-                        self.block_with_shield(creature_id, shield, events);
+                        self.block_with_shield(creature_id, None, shield, events);
                         fighter.action = CreatureAction::Stumble;
                         fighter.ticks_left = DESERTER_STUMBLE_TICKS;
                     } else {
@@ -884,15 +1009,21 @@ impl Simulation {
                     if fighter.breath == 0 {
                         fighter.action = CreatureAction::Winded;
                         fighter.ticks_left = DESERTER_WINDED_TICKS;
+                    } else if self.dice.chance(DESERTER_GUARD_AFTER_STRIKE_PERCENT) {
+                        fighter.action = CreatureAction::Guard;
+                        fighter.ticks_left = DESERTER_GUARD_TICKS;
                     } else {
                         fighter.action = rested_action;
                     }
+                }
+                CreatureAction::Guard if fighter.ticks_left == 0 => {
+                    fighter.action = rested_action;
                 }
                 CreatureAction::Winded if fighter.ticks_left == 0 => {
                     fighter.breath = DESERTER_STRIKES_PER_BREATH;
                     fighter.action = rested_action;
                 }
-                CreatureAction::Flinch if fighter.ticks_left == 0 => {
+                CreatureAction::Flinch | CreatureAction::GuardBroken if fighter.ticks_left == 0 => {
                     fighter.action = rested_action;
                 }
                 _ => {}
@@ -1116,6 +1247,7 @@ impl Simulation {
         if self.player.attack_ticks_left > 0 {
             reject_busy_commands(commands, &mut events);
             self.player.attack_ticks_left -= 1;
+            self.advance_lunge(&mut events);
             if let Some((weapon, swing)) = self.player.attack_swing
                 && self.player.attack_ticks_left == swing.ticks_left_at_strike()
             {
@@ -1232,12 +1364,27 @@ impl Simulation {
                 PlayerCommand::Move { .. }
                 | PlayerCommand::Aim { .. }
                 | PlayerCommand::Attack
+                | PlayerCommand::HeavyAttack
                 | PlayerCommand::Guard => {}
             }
         }
-        if commands.contains(&PlayerCommand::Attack) {
+        let swing_kind = if commands.contains(&PlayerCommand::HeavyAttack) {
+            Some(heavy_weapon_swing as fn(ItemKind) -> Option<WeaponSwing>)
+        } else if commands.contains(&PlayerCommand::Attack) {
+            Some(weapon_swing as fn(ItemKind) -> Option<WeaponSwing>)
+        } else {
+            None
+        };
+        if let Some(swing_of) = swing_kind {
             let weapon = self.player.loadout.equipped(EquipmentSlot::Weapon);
-            match weapon.and_then(|weapon| weapon_swing(weapon.kind).map(|swing| (weapon, swing))) {
+            match weapon.and_then(|weapon| swing_of(weapon.kind).map(|swing| (weapon, swing))) {
+                Some((_, swing))
+                    if swing.stamina_cost_percent > 0 && self.player.stamina.is_exhausted() =>
+                {
+                    events.push(SimulationEvent::AttackRejected {
+                        reason: AttackError::Exhausted,
+                    });
+                }
                 Some((weapon, swing)) => {
                     let swing_direction = if aim.is_some() {
                         GroundVector::ZERO
@@ -1309,6 +1456,23 @@ impl Simulation {
             events.push(SimulationEvent::ContainerClosed { container_id });
         }
         events
+    }
+
+    fn advance_lunge(&mut self, events: &mut Vec<SimulationEvent>) {
+        let Some((_, swing)) = self.player.attack_swing else {
+            return;
+        };
+        let step = swing
+            .lunge
+            .step_at(swing.duration_ticks - self.player.attack_ticks_left);
+        if step <= 0.0 {
+            return;
+        }
+        let wanted = self.player.position + self.player.facing * step;
+        self.player.position = self.resolve_collisions(wanted);
+        events.push(SimulationEvent::PlayerLunged {
+            position: self.player.position,
+        });
     }
 
     fn turn_speed(&self) -> f32 {
@@ -1539,9 +1703,19 @@ impl Simulation {
         self.set_guard(false, events);
         self.player.attack_ticks_left = swing.duration_ticks;
         self.player.attack_swing = Some((weapon, swing));
+        if swing.stamina_cost_percent > 0 {
+            self.player
+                .stamina
+                .spend_percent(swing.stamina_cost_percent);
+            events.push(SimulationEvent::StaminaChanged {
+                stamina: self.player.stamina.fraction(),
+                exhausted: self.player.stamina.is_exhausted(),
+            });
+        }
         events.push(SimulationEvent::PlayerAttacked {
             facing: self.player.facing,
             weapon,
+            heavy: swing.heavy,
         });
     }
 
@@ -2060,6 +2234,7 @@ fn requested_movement(commands: &[PlayerCommand]) -> (GroundVector, Gait) {
             PlayerCommand::Move { direction, gait } => Some((*direction, *gait)),
             PlayerCommand::Aim { .. }
             | PlayerCommand::Attack
+            | PlayerCommand::HeavyAttack
             | PlayerCommand::Guard
             | PlayerCommand::EquipItem { .. }
             | PlayerCommand::UnequipSlot { .. }

@@ -47,7 +47,11 @@ impl ItemFall {
         let flight_seconds =
             (TOSS_SPEED + (TOSS_SPEED * TOSS_SPEED + 2.0 * GRAVITY * HAND_HEIGHT).sqrt()) / GRAVITY;
         let variant = (item.id.0 % TUMBLE_VARIANTS) as f32;
-        let direction = if item.id.0.is_multiple_of(2) { 1.0 } else { -1.0 };
+        let direction = if item.id.0.is_multiple_of(2) {
+            1.0
+        } else {
+            -1.0
+        };
         Self {
             kind: item.kind,
             start,

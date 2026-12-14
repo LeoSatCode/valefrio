@@ -12,6 +12,7 @@ pub enum PlayerCommand {
         direction: GroundVector,
     },
     Attack,
+    HeavyAttack,
     Guard,
     EquipItem {
         item_id: ItemInstanceId,

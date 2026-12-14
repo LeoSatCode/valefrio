@@ -1,12 +1,14 @@
 use bevy::prelude::*;
 use valefrio_sim::{PlayerCommand, Simulation, SimulationEvent, TICK_SECONDS};
 
+use crate::session::session_dice;
+
 pub struct SimulationBridgePlugin;
 
 impl Plugin for SimulationBridgePlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(Time::<Fixed>::from_seconds(f64::from(TICK_SECONDS)))
-            .insert_resource(SimulationWorld(Simulation::new()))
+            .insert_resource(SimulationWorld(new_simulation()))
             .init_resource::<PendingCommands>()
             .add_message::<SimulationOutput>()
             .configure_sets(
@@ -21,6 +23,12 @@ impl Plugin for SimulationBridgePlugin {
 pub enum SimulationSet {
     GatherCommands,
     Step,
+}
+
+fn new_simulation() -> Simulation {
+    let mut simulation = Simulation::new();
+    simulation.set_dice(session_dice());
+    simulation
 }
 
 #[derive(Resource)]

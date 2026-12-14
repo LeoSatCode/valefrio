@@ -181,8 +181,11 @@ fn read_combat_events(
     let mut blocked = false;
     for SimulationOutput(event) in outputs.read() {
         match *event {
-            SimulationEvent::PlayerBlocked { .. } => {
+            SimulationEvent::PlayerBlocked { weapon, .. } => {
                 blocked = true;
+                if weapon.is_some() {
+                    continue;
+                }
                 commands.spawn((
                     Name::new("ShieldBlock"),
                     mixer.mixed_sound(

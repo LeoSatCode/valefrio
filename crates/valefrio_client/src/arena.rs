@@ -123,9 +123,13 @@ fn apply_player_moves(
                     interp.current = Vec3::new(position.x, 0.0, position.z);
                     HeroPose::Idle
                 }
-                SimulationEvent::PlayerAttacked { facing, .. } => {
+                SimulationEvent::PlayerAttacked { facing, heavy, .. } => {
                     target_facing.0 = facing_rotation(facing);
-                    HeroPose::Attack
+                    if heavy {
+                        HeroPose::HeavyAttack
+                    } else {
+                        HeroPose::Attack
+                    }
                 }
                 SimulationEvent::PlayerAttackFinished
                 | SimulationEvent::PlayerReleased
@@ -144,6 +148,10 @@ fn apply_player_moves(
                 }
                 SimulationEvent::PlayerTurned { facing } => {
                     target_facing.0 = facing_rotation(facing);
+                    continue;
+                }
+                SimulationEvent::PlayerLunged { position } => {
+                    interp.current = Vec3::new(position.x, 0.0, position.z);
                     continue;
                 }
                 SimulationEvent::PlayerGuardChanged { raised } => {
@@ -180,6 +188,7 @@ fn apply_player_moves(
                 | SimulationEvent::CreatureActionChanged { .. }
                 | SimulationEvent::CreatureStruck { .. }
                 | SimulationEvent::WeaponHitBody { .. }
+                | SimulationEvent::CreatureBlocked { .. }
                 | SimulationEvent::CreatureDamaged { .. }
                 | SimulationEvent::CreatureDied { .. }
                 | SimulationEvent::CreatureHealed { .. }

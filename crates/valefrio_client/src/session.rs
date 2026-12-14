@@ -1,9 +1,11 @@
 use bevy::prelude::*;
-use valefrio_sim::Simulation;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use valefrio_sim::{Dice, Simulation};
+
+use crate::capture::is_capturing;
 
 use crate::simulation_bridge::{PendingCommands, SimulationWorld};
-
-const RESTART_KEY: KeyCode = KeyCode::F5;
 
 pub struct SessionPlugin;
 
@@ -12,20 +14,18 @@ impl Plugin for SessionPlugin {
         app.add_message::<RestartRequested>()
             .add_message::<SessionStarted>()
             .configure_sets(Update, (SessionSet::Restart, SessionSet::Respawn).chain())
-            .add_systems(
-                Update,
-                (request_restart_by_key, restart_session)
-                    .chain()
-                    .in_set(SessionSet::Restart),
-            );
+            .add_systems(Update, restart_session.in_set(SessionSet::Restart));
     }
 }
 
 #[derive(Component, Default)]
 pub struct SessionEntity;
 
-#[derive(Message)]
-pub struct RestartRequested;
+#[derive(Message, Clone, Copy, PartialEq, Eq, Debug)]
+pub enum RestartRequested {
+    FromBeginning,
+    AtCheckpoint,
+}
 
 #[derive(Message)]
 pub struct SessionStarted;
@@ -40,15 +40,6 @@ pub fn session_started(mut started: MessageReader<SessionStarted>) -> bool {
     started.read().count() > 0
 }
 
-fn request_restart_by_key(
-    keys: Res<ButtonInput<KeyCode>>,
-    mut requests: MessageWriter<RestartRequested>,
-) {
-    if keys.just_pressed(RESTART_KEY) {
-        requests.write(RestartRequested);
-    }
-}
-
 fn restart_session(
     mut commands: Commands,
     mut requests: MessageReader<RestartRequested>,
@@ -57,13 +48,27 @@ fn restart_session(
     session_entities: Query<Entity, With<SessionEntity>>,
     mut started: MessageWriter<SessionStarted>,
 ) {
-    if requests.read().count() == 0 {
+    let Some(&request) = requests.read().last() else {
         return;
-    }
-    world.0 = Simulation::new();
+    };
+    world.0 = match request {
+        RestartRequested::FromBeginning => Simulation::new(),
+        RestartRequested::AtCheckpoint => Simulation::at_checkpoint(),
+    };
+    world.0.set_dice(session_dice());
     pending.0.clear();
     for entity in &session_entities {
         commands.entity(entity).try_despawn();
     }
     started.write(SessionStarted);
+}
+
+pub fn session_dice() -> Dice {
+    if is_capturing() {
+        return Dice::default();
+    }
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_nanos());
+    Dice::seeded(nanos as u64)
 }

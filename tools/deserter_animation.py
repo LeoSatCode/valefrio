@@ -10,7 +10,8 @@ RIGHT_FOREARM = "mixamorig:RightForeArm"
 RIGHT_HAND = "mixamorig:RightHand"
 LEFT_ARM = "mixamorig:LeftArm"
 LEFT_FOREARM = "mixamorig:LeftForeArm"
-HAND_BONES = ["mixamorig:LeftHand", "mixamorig:RightHand"]
+LEFT_HAND = "mixamorig:LeftHand"
+HAND_BONES = [LEFT_HAND, "mixamorig:RightHand"]
 ARM_BONES = [
     f"mixamorig:{side}{part}" for side in ("Left", "Right") for part in ("Shoulder", "Arm", "ForeArm", "Hand")
 ]
@@ -36,6 +37,8 @@ TREMBLE_SECONDS = (0.6, 0.84)
 TREMBLE_DEGREES = 1.6
 TREMBLE_HERTZ = 11.0
 SHIELD_RAISE_DEGREES = 20.0
+GUARD_SHIELD_RAISE_DEGREES = 80.0
+GUARD_SHIELD_WRIST_COUNTER = 1.0
 GRIP_HOLD = 0.9
 GRIP_TUG_METERS = 0.025
 GRIP_SQUEEZE_METERS = 0.02
@@ -188,14 +191,14 @@ def guard_weight(frame, first, release_frames):
     return 1.0 - smoothstep(min(1.0, (frame - first) / release_frames))
 
 
-def move_from_the_guard_arms(armature, action, idle_action, release_frames=None):
+def move_from_the_guard_arms(armature, action, idle_action, release_frames=None, bones=ARM_BONES):
     armature.animation_data.action = idle_action
     bpy.context.scene.frame_set(middle_frame(idle_action))
-    guard = {name: armature.pose.bones[name].matrix_basis.copy() for name in ARM_BONES}
+    guard = {name: armature.pose.bones[name].matrix_basis.copy() for name in bones}
     armature.animation_data.action = action
     first, last = (int(frame) for frame in action.frame_range)
     bpy.context.scene.frame_set(first)
-    start = {name: armature.pose.bones[name].matrix_basis.inverted() for name in ARM_BONES}
+    start = {name: armature.pose.bones[name].matrix_basis.inverted() for name in bones}
     poses = []
     for frame in range(first, last + 1):
         bpy.context.scene.frame_set(frame)
@@ -207,12 +210,12 @@ def move_from_the_guard_arms(armature, action, idle_action, release_frames=None)
                     guard[name] @ start[name] @ armature.pose.bones[name].matrix_basis,
                     weight,
                 )
-                for name in ARM_BONES
+                for name in bones
             }
         )
     previous = {}
     for frame, pose in zip(range(first, last + 1), poses):
-        for name in ARM_BONES:
+        for name in bones:
             bone = armature.pose.bones[name]
             bone.matrix_basis = pose[name]
             if bone.rotation_mode == "QUATERNION" and name in previous:
@@ -221,6 +224,30 @@ def move_from_the_guard_arms(armature, action, idle_action, release_frames=None)
             key_bone(bone, frame)
     armature.animation_data.action = None
     print(f"ARMS of {action.name} move from the guard arms for frames {first}-{last}")
+
+
+def raise_the_shield(armature, action, degrees=GUARD_SHIELD_RAISE_DEGREES):
+    armature.animation_data.action = action
+    first, last = (int(frame) for frame in action.frame_range)
+    bones = (LEFT_ARM, LEFT_HAND)
+    poses = []
+    for frame in range(first, last + 1):
+        bpy.context.scene.frame_set(frame)
+        axis = elevation_axis(armature, LEFT_ARM, LEFT_FOREARM)
+        rotate_about(armature, LEFT_ARM, axis, degrees)
+        rotate_about(armature, LEFT_HAND, axis, -GUARD_SHIELD_WRIST_COUNTER * degrees)
+        poses.append({name: armature.pose.bones[name].matrix_basis.copy() for name in bones})
+    previous = {}
+    for frame, pose in zip(range(first, last + 1), poses):
+        for name in bones:
+            bone = armature.pose.bones[name]
+            bone.matrix_basis = pose[name]
+            if bone.rotation_mode == "QUATERNION" and name in previous:
+                bone.rotation_quaternion.make_compatible(previous[name])
+            previous[name] = Quaternion(bone.rotation_quaternion)
+            key_bone(bone, frame)
+    armature.animation_data.action = None
+    print(f"SHIELD of {action.name} raised {degrees} degrees for frames {first}-{last}")
 
 
 def hang_arms(armature, action, rest_action, outward, elbow_bend_degrees, sway_degrees, sway_hertz):

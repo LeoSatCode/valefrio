@@ -22,13 +22,19 @@ pub enum SimulationEvent {
     PlayerAttacked {
         facing: GroundVector,
         weapon: ItemKind,
+        heavy: bool,
     },
     PlayerAttackFinished,
+    PlayerLunged {
+        position: GroundVector,
+    },
     PlayerGuardChanged {
         raised: bool,
     },
     PlayerBlocked {
         creature_id: CreatureId,
+        weapon: Option<ItemKind>,
+        position: GroundVector,
     },
     PlayerGuardBroken,
     RunningUnlocked,
@@ -117,6 +123,11 @@ pub enum SimulationEvent {
     },
     WeaponHitBody {
         striker: Striker,
+        weapon: ItemKind,
+        position: GroundVector,
+    },
+    CreatureBlocked {
+        creature_id: CreatureId,
         weapon: ItemKind,
         position: GroundVector,
     },

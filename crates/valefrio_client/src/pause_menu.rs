@@ -1,3 +1,4 @@
+use bevy::picking::Pickable;
 use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
 use bevy::ui_widgets::{
@@ -17,6 +18,8 @@ use crate::ui_theme::{
 
 const BACKDROP_COLOR: Color = Color::srgba(0.0, 0.0, 0.0, 0.6);
 const MENU_Z_INDEX: i32 = 50;
+const RESTART_KEY: KeyCode = KeyCode::F5;
+const RESTART_MENU_WIDTH: f32 = 340.0;
 const MAIN_MENU_WIDTH: f32 = 300.0;
 const AUDIO_MENU_WIDTH: f32 = 360.0;
 const SLIDER_HEIGHT: f32 = 18.0;
@@ -50,6 +53,7 @@ impl Plugin for PauseMenuPlugin {
 pub enum PauseMenuScreen {
     Main,
     AudioSettings,
+    Restart,
 }
 
 #[derive(Resource, Default)]
@@ -81,7 +85,8 @@ struct PauseMenuRoot;
 
 #[derive(Component, Clone, Copy)]
 enum MenuButton {
-    Restart,
+    RestartFromBeginning,
+    RestartAtCheckpoint,
     OpenAudioSettings,
     Back,
     Close,
@@ -109,12 +114,20 @@ fn toggle_pause_menu(
     simulation: Res<SimulationWorld>,
     mut state: ResMut<PauseMenuState>,
 ) {
+    if keys.just_pressed(RESTART_KEY) {
+        let next = match state.screen {
+            Some(PauseMenuScreen::Restart) => None,
+            _ => Some(PauseMenuScreen::Restart),
+        };
+        state.show(next);
+        return;
+    }
     if !keys.just_pressed(KeyCode::Escape) {
         return;
     }
     let next = match state.screen {
         Some(PauseMenuScreen::AudioSettings) => Some(PauseMenuScreen::Main),
-        Some(PauseMenuScreen::Main) => None,
+        Some(PauseMenuScreen::Main | PauseMenuScreen::Restart) => None,
         None if inventory_ui.any_open() || simulation.0.open_container_id().is_some() => return,
         None => Some(PauseMenuScreen::Main),
     };
@@ -159,12 +172,13 @@ fn sync_pause_menu(
         .with_children(|backdrop| match screen {
             PauseMenuScreen::Main => spawn_main_screen(backdrop, &font.0),
             PauseMenuScreen::AudioSettings => spawn_audio_screen(backdrop, &mixer, &font.0),
+            PauseMenuScreen::Restart => spawn_restart_screen(backdrop, &font.0),
         });
 }
 
 fn spawn_main_screen(parent: &mut ChildSpawnerCommands, font: &Handle<Font>) {
     spawn_menu_window(parent, "PAUSA", MAIN_MENU_WIDTH, font, |body| {
-        spawn_menu_button(body, "Recomeçar do Início", MenuButton::Restart, font);
+        spawn_restart_buttons(body, font);
         spawn_menu_button(
             body,
             "Configurações de Áudio",
@@ -173,6 +187,28 @@ fn spawn_main_screen(parent: &mut ChildSpawnerCommands, font: &Handle<Font>) {
         );
         spawn_footer_hint(body, "[ESC] Retornar à masmorra    [F5] Recomeçar", font);
     });
+}
+
+fn spawn_restart_screen(parent: &mut ChildSpawnerCommands, font: &Handle<Font>) {
+    spawn_menu_window(parent, "RECOMEÇAR", RESTART_MENU_WIDTH, font, |body| {
+        spawn_restart_buttons(body, font);
+        spawn_footer_hint(body, "[ESC] Retornar à masmorra", font);
+    });
+}
+
+fn spawn_restart_buttons(body: &mut ChildSpawnerCommands, font: &Handle<Font>) {
+    spawn_menu_button(
+        body,
+        "Recomeçar no Ponto de Retorno",
+        MenuButton::RestartAtCheckpoint,
+        font,
+    );
+    spawn_menu_button(
+        body,
+        "Recomeçar do Início",
+        MenuButton::RestartFromBeginning,
+        font,
+    );
 }
 
 fn spawn_audio_screen(parent: &mut ChildSpawnerCommands, mixer: &AudioMixer, font: &Handle<Font>) {
@@ -279,6 +315,7 @@ fn spawn_menu_header(parent: &mut ChildSpawnerCommands, title: &str, font: &Hand
                     Text::new("X"),
                     ui_text_font(font, 13.0),
                     TextColor(TEXT_PRIMARY),
+                    Pickable::IGNORE,
                 ));
         });
 }
@@ -309,6 +346,7 @@ fn spawn_menu_button(
             Text::new(label),
             ui_text_font(font, 14.0),
             TextColor(TEXT_PRIMARY),
+            Pickable::IGNORE,
         ));
 }
 
@@ -520,8 +558,12 @@ fn on_menu_button_click(
         return;
     };
     let next = match button {
-        MenuButton::Restart => {
-            restarts.write(RestartRequested);
+        MenuButton::RestartFromBeginning => {
+            restarts.write(RestartRequested::FromBeginning);
+            None
+        }
+        MenuButton::RestartAtCheckpoint => {
+            restarts.write(RestartRequested::AtCheckpoint);
             None
         }
         MenuButton::OpenAudioSettings => Some(PauseMenuScreen::AudioSettings),
