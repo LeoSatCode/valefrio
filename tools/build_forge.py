@@ -44,6 +44,8 @@ BOARD_LENGTH = 2.45
 
 FURNACE_LOW = Vector((-1.3, 0.0, 0.0))
 FURNACE_HIGH = Vector((0.0, 0.85, 0.95))
+BELLOWS_STAND_LOW = Vector((-1.92, FURNACE_LOW.y, 0.0))
+BELLOWS_STAND_HIGH = Vector((FURNACE_LOW.x + 0.02, 0.72, 0.68))
 HOOD_TOP = 1.6
 HEARTH_CENTER_X = (FURNACE_LOW.x + FURNACE_HIGH.x) / 2
 HEARTH_RADIUS = 0.2
@@ -163,6 +165,12 @@ def canvas(bm):
 
 def furnace(bm):
     add_box(bm, FURNACE_LOW, FURNACE_HIGH)
+    add_box(bm, BELLOWS_STAND_LOW, BELLOWS_STAND_HIGH)
+    add_box(
+        bm,
+        (BELLOWS_STAND_LOW.x - 0.03, BELLOWS_STAND_LOW.y - 0.03, BELLOWS_STAND_HIGH.z - 0.05),
+        (BELLOWS_STAND_HIGH.x, BELLOWS_STAND_HIGH.y + 0.02, BELLOWS_STAND_HIGH.z),
+    )
     add_frustum(
         bm,
         FURNACE_LOW + Vector((0.08, 0.08, 0)),
