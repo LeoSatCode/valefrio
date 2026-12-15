@@ -1,0 +1,128 @@
+use std::f32::consts::FRAC_PI_2;
+
+use serde::{Deserialize, Serialize};
+
+use crate::{AreaKind, Collider, DungeonLayout, FloorArea, GroundVector, Obstacle};
+
+pub const REFUGE_PLAYER_START: GroundVector = GroundVector::new(0.0, 3.2);
+pub const REFUGE_PLAYER_FACING: GroundVector = GroundVector::new(0.0, -1.0);
+pub const REFUGE_BONFIRE_POSITION: GroundVector = GroundVector::ZERO;
+pub const REFUGE_PALISADE_HALF_WIDTH: f32 = 12.0;
+pub const REFUGE_PALISADE_BACK: f32 = -10.0;
+pub const REFUGE_PALISADE_FRONT: f32 = 10.0;
+
+const GROUND_MIN: GroundVector = GroundVector::new(-30.0, -26.0);
+const GROUND_MAX: GroundVector = GroundVector::new(30.0, 22.0);
+const BACK_WALL_SEGMENTS: [f32; 5] = [-10.0, -6.0, -2.0, 2.0, 5.6];
+const GATE_X: f32 = 9.6;
+const FRONT_WALL_SEGMENTS: [f32; 5] = [-10.0, -6.0, 2.0, 6.0, 10.0];
+const DAMAGED_FRONT_X: f32 = -2.0;
+const SIDE_WALL_SEGMENTS: [f32; 5] = [-8.0, -4.0, 0.0, 4.0, 8.0];
+const INFIRMARY_YAW: f32 = -2.19;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum PropKind {
+    Bonfire,
+    Forge,
+    ApothecaryTent,
+    ScribeDesk,
+    Infirmary,
+    PalisadeWall,
+    DamagedPalisade,
+    PalisadeGate,
+    Watchtower,
+    Barricade,
+}
+
+impl PropKind {
+    pub const fn collider(self) -> Collider {
+        match self {
+            Self::Bonfire => Collider::Circle { radius: 1.05 },
+            Self::Forge => box_collider(2.2, 1.3),
+            Self::ApothecaryTent => box_collider(1.9, 1.2),
+            Self::ScribeDesk => box_collider(1.65, 0.7),
+            Self::Infirmary => box_collider(2.6, 1.85),
+            Self::PalisadeWall => box_collider(2.08, 0.25),
+            Self::DamagedPalisade => box_collider(2.06, 0.45),
+            Self::PalisadeGate => box_collider(2.26, 0.25),
+            Self::Watchtower => box_collider(1.1, 1.1),
+            Self::Barricade => box_collider(1.9, 0.95),
+        }
+    }
+}
+
+const fn box_collider(half_width: f32, half_depth: f32) -> Collider {
+    Collider::Box {
+        half_extents: GroundVector::new(half_width, half_depth),
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Prop {
+    pub kind: PropKind,
+    pub position: GroundVector,
+    pub yaw: f32,
+}
+
+impl Prop {
+    pub const fn new(kind: PropKind, position: GroundVector, yaw: f32) -> Self {
+        Self {
+            kind,
+            position,
+            yaw,
+        }
+    }
+
+    pub const fn obstacle(&self) -> Obstacle {
+        Obstacle::new(self.position, self.yaw, self.kind.collider())
+    }
+}
+
+pub fn refuge_layout() -> DungeonLayout {
+    DungeonLayout::open(
+        vec![FloorArea::new(AreaKind::Ground, GROUND_MIN, GROUND_MAX)],
+        REFUGE_PLAYER_START,
+    )
+}
+
+pub fn refuge_props() -> Vec<Prop> {
+    let mut props = vec![
+        Prop::new(PropKind::Bonfire, REFUGE_BONFIRE_POSITION, 0.0),
+        Prop::new(PropKind::Forge, GroundVector::new(-6.0, -5.5), 0.3),
+        Prop::new(PropKind::ApothecaryTent, GroundVector::new(-0.5, -7.0), 0.0),
+        Prop::new(PropKind::ScribeDesk, GroundVector::new(6.0, -6.5), -0.3),
+        Prop::new(
+            PropKind::Infirmary,
+            GroundVector::new(7.0, 5.0),
+            INFIRMARY_YAW,
+        ),
+        Prop::new(PropKind::Watchtower, GroundVector::new(-10.0, -8.0), 0.0),
+        Prop::new(PropKind::Barricade, GroundVector::new(-7.5, 6.0), 0.5),
+        Prop::new(
+            PropKind::PalisadeGate,
+            GroundVector::new(GATE_X, REFUGE_PALISADE_BACK),
+            0.0,
+        ),
+        Prop::new(
+            PropKind::DamagedPalisade,
+            GroundVector::new(DAMAGED_FRONT_X, REFUGE_PALISADE_FRONT),
+            0.0,
+        ),
+    ];
+    let wall =
+        |x: f32, z: f32, yaw: f32| Prop::new(PropKind::PalisadeWall, GroundVector::new(x, z), yaw);
+    props.extend(
+        BACK_WALL_SEGMENTS
+            .iter()
+            .map(|&x| wall(x, REFUGE_PALISADE_BACK, 0.0)),
+    );
+    props.extend(
+        FRONT_WALL_SEGMENTS
+            .iter()
+            .map(|&x| wall(x, REFUGE_PALISADE_FRONT, 0.0)),
+    );
+    for side in [-REFUGE_PALISADE_HALF_WIDTH, REFUGE_PALISADE_HALF_WIDTH] {
+        props.extend(SIDE_WALL_SEGMENTS.iter().map(|&z| wall(side, z, FRAC_PI_2)));
+    }
+    props
+}

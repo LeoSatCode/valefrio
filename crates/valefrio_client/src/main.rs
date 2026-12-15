@@ -24,6 +24,7 @@ mod occlusion_fade;
 mod pause_menu;
 mod player_input;
 mod post_processing;
+mod refuge_art;
 mod session;
 mod simulation_bridge;
 mod stamina_bar;
@@ -59,6 +60,7 @@ use occlusion_fade::OcclusionFadePlugin;
 use pause_menu::PauseMenuPlugin;
 use player_input::PlayerInputPlugin;
 use post_processing::PostProcessingPlugin;
+use refuge_art::RefugeArtPlugin;
 use session::SessionPlugin;
 use simulation_bridge::SimulationBridgePlugin;
 use stamina_bar::StaminaBarPlugin;
@@ -79,7 +81,12 @@ fn main() -> AppExit {
         .add_plugins((
             SimulationBridgePlugin,
             (PlayerInputPlugin, AimInputPlugin),
-            (ArenaPlugin, DungeonArtPlugin, TorchFlickerPlugin),
+            (
+                ArenaPlugin,
+                DungeonArtPlugin,
+                RefugeArtPlugin,
+                TorchFlickerPlugin,
+            ),
             HeroPlugin,
             (HeroSoundsPlugin, HeroVoicePlugin),
             ContainersPlugin,

@@ -9,6 +9,7 @@ mod dungeon;
 mod equipment;
 mod event;
 mod ground_vector;
+mod refuge;
 mod simulation;
 mod stamina;
 mod surface;
@@ -59,6 +60,11 @@ pub use equipment::{
 };
 pub use event::SimulationEvent;
 pub use ground_vector::GroundVector;
+pub use refuge::{
+    Prop, PropKind, REFUGE_BONFIRE_POSITION, REFUGE_PALISADE_BACK, REFUGE_PALISADE_FRONT,
+    REFUGE_PALISADE_HALF_WIDTH, REFUGE_PLAYER_FACING, REFUGE_PLAYER_START, refuge_layout,
+    refuge_props,
+};
 pub use simulation::{
     AttackError, DROP_DISTANCE, Gait, HALL_CHEST_GREAT_SWORD, InteractionTarget, PICKUP_RANGE,
     PILLAR_HALF_EXTENTS, PLAYER_RADIUS, PLAYER_RESPAWN_FACING, PLAYER_RESPAWN_POSITION,

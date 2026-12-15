@@ -1,0 +1,58 @@
+---
+name: valefrio-refuge
+description: The Last Light refuge (the village hub) in the Valefrio game - Simulation::at_refuge, village props (Prop, PropKind) with their colliders, the open map without stone walls, the spawn point by the bonfire, exporting the art-direction props to GLB (tools/build_refuge.py), the frosty dirt ground and its variants (tools/build_refuge_textures.py, dungeon_art.rs), bonfire/forge/lantern lights and moonlight (refuge_art.rs), fading props that hide the hero (ModelOccluder), and the VIAGEM travel window of the pause menu. Use when changing the village layout, adding a village prop or NPC spot, changing its lighting or ground, or touching the travel menu.
+---
+
+# Valefrio: the Last Light refuge
+
+Decided by the user in December 2026: the refuge is a **playable hub**, the return point between expeditions where the hero talks to the lore's NPCs (Aldous, Borin, Corvus, Maelis). The first version is a **mock** built from the art-direction props, to be polished step by step. Layout reference: `Models/refuge/reference/refuge_layout.png`; ground sheet: `Models/refuge/reference/ground_sheet.png`.
+
+## Where things live
+
+| What | Where |
+|---|---|
+| Props, colliders, layout, spawn | `crates/valefrio_sim/src/refuge.rs` (`PropKind`, `Prop`, `refuge_props`, `refuge_layout`, `REFUGE_*` constants) |
+| Building the world | `Simulation::at_refuge()` (no creatures, chests, triggers, cracks or pillars; hero at `REFUGE_PLAYER_START` facing the fire, `Loadout::starter()`, running unlocked) |
+| Collision and sight | `Simulation` chains `props.iter().map(Prop::obstacle)` into movement and `has_line_of_sight` |
+| Open map | `DungeonLayout::open(areas, start)`: no generated walls; one `AreaKind::Ground` area of 60 × 48 m; the palisade props are the boundary |
+| Tests | `crates/valefrio_sim/tests/refuge.rs` |
+| Prop models | `assets/models/refuge/*.glb`, from `tools/build_refuge.py` |
+| Ground textures | `assets/environment/refuge/ground_*.png`, from `tools/build_refuge_textures.py` |
+| Models, lights, moonlight | `crates/valefrio_client/src/refuge_art.rs` |
+| Ground variants | `dungeon_art.rs` (`RefugeGround`, `spawn_refuge_ground`) |
+| Fade of a whole model | `occlusion_fade.rs` (`ModelOccluder`, `own_occluder_materials`) |
+| Travel window | `pause_menu.rs` (`PauseMenuScreen::Travel`), `session.rs` (`RestartRequested::AtRefuge`) |
+
+## Layout (game metres; +z is toward the camera, the fronts of the models face +z at yaw 0)
+
+- Palisade: x ±12, z −10 (back) to +10 (front). Walls every 4 m (`PalisadeWall`, 4.16 m wide, so neighbours overlap); the sides use yaw π/2; the gate (`PalisadeGate`) is in the back wall at x 9.6, facing Montenegro; one damaged section in the front wall.
+- Bonfire at the origin; spawn at (0, 3.2) facing −z, toward the fire.
+- Back row: forge (−6, −5.5, yaw 0.3), apothecary tent (−0.5, −7), scribe desk (6, −6.5, yaw −0.3). Front right: infirmary (7, 5) turned to the fire (yaw −2.19). Watchtower in the back-left corner, barricade at front left.
+- A model's yaw and its collider's yaw are the same number: `Quat::from_rotation_y(yaw)` in the client and `Obstacle::yaw` in the simulation rotate the same way.
+- Not modeled yet: benches around the fire, sleeping tents, Montenegro's wall in the background, NPCs, the exit to the dungeon.
+
+## Adding a prop
+
+1. Model it with `valefrio-props-from-reference` (its `.blend` in `Models/<prop>/`).
+2. Add an entry to `PROPS` in `tools/build_refuge.py` (output name, source `.blend`, object name prefix) and run it. Each prop is re-centred on its footprint (x/y), keeping the floor at z 0; it prints the half width, half depth and height to copy into the colliders.
+3. Add the `PropKind` with its `collider()` (box half extents or circle), place it in `refuge_props()`, and extend the tests if it matters to the rules.
+4. In `refuge_art.rs`: `model_path`, `model_height`, and `lights` if it glows.
+
+```
+& "C:\Program Files\Blender Foundation\Blender 5.2\blender.exe" -b --factory-startup --python tools/build_refuge.py -- assets/models/refuge
+python tools/build_refuge_textures.py assets/environment/refuge
+```
+
+## Ground
+
+Seven 256 px tiles (2 m each, like the dungeon floor): dirt, grass, stones, frost, heavy frost, ruts and puddle. Each 2 m block picks one by a hash of its position (`block_roll`): within 4 m of the fire only dirt, grass or stones (the fire melts the frost); along the trail from the gate to the fire, ruts; inside the palisade a mix with some frost and rare puddles; outside it, mostly frost. The ruts texture has diagonal stripes, so it never appears at random.
+
+## Light
+
+The bonfire is a flickering shadow-casting point light (`TorchFlame`, 2.4 M lumens, 16 m); the forge, the apothecary's alembic, the scribe's lantern and the infirmary have small lights without shadows (only the hero's torch and the fire cast shadows). A dim blue `DirectionalLight` stands in for the moon. All are `SessionEntity` and leave on the next travel. Values are a first guess, tuned by the user in the game.
+
+## Traps
+
+- The dungeon art (floor, walls, pillars, cracks) used to be spawned once at `Startup`. Since travel changes the map, it is now `SessionEntity` and is rebuilt in `SessionSet::Respawn`. `add_mipmaps` skips images that already have mips, so reloading the same textures is safe.
+- `spawn_pillars` draws every `Simulation::obstacles()` entry as a stone pillar, so village colliders live in `props`, never in `obstacles`.
+- A GLB's meshes sit in child entities and share materials between copies of the same model, so `CameraOccluder` (one material on the entity itself) does not work for props. `ModelOccluder` clones the materials of each instance on `WorldInstanceReady` and fades all of them; its box is the rotated collider footprint, centred at half the model height.

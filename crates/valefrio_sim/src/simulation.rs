@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::aim::{PLAYER_GUARD_TURN_SPEED, PLAYER_TURN_SPEED, stride_speed_factor};
+use crate::refuge::{Prop, REFUGE_PLAYER_FACING, REFUGE_PLAYER_START, refuge_layout, refuge_props};
 use crate::trigger::CreatureDash;
 use crate::{
     CONTAINER_INTERACT_RANGE, CONTAINER_UNLOCK_TICKS, Collider, Container, ContainerId,
@@ -177,6 +178,7 @@ pub struct Simulation {
     triggers: Vec<Trigger>,
     dashes: Vec<CreatureDash>,
     sighted: Vec<CreatureId>,
+    props: Vec<Prop>,
     dice: Dice,
 }
 
@@ -240,6 +242,7 @@ impl Default for Simulation {
             triggers: vec![lurker_crossing(), running_unlock(), lurker_prowl()],
             dashes: Vec::new(),
             sighted: Vec::new(),
+            props: Vec::new(),
             dice: Dice::default(),
             layout,
             obstacles: TEST_LEVEL_PILLARS
@@ -287,6 +290,32 @@ impl Simulation {
             }
         }
         simulation
+    }
+
+    pub fn at_refuge() -> Self {
+        Self {
+            player: PlayerState {
+                position: REFUGE_PLAYER_START,
+                facing: REFUGE_PLAYER_FACING,
+                loadout: Loadout::starter(),
+                running_unlocked: true,
+                ..PlayerState::default()
+            },
+            layout: refuge_layout(),
+            props: refuge_props(),
+            containers: Vec::new(),
+            creatures: Vec::new(),
+            fighters: Vec::new(),
+            triggers: Vec::new(),
+            wall_cracks: Vec::new(),
+            surfaces: Vec::new(),
+            obstacles: Vec::new(),
+            ..Self::default()
+        }
+    }
+
+    pub fn props(&self) -> &[Prop] {
+        &self.props
     }
 
     pub fn player(&self) -> &PlayerState {
@@ -380,6 +409,8 @@ impl Simulation {
             .obstacles
             .iter()
             .chain(self.layout.walls())
+            .copied()
+            .chain(self.props.iter().map(Prop::obstacle))
             .any(|obstacle| obstacle.blocks_segment(from, to))
     }
 
@@ -1629,6 +1660,7 @@ impl Simulation {
                     .map(Creature::obstacle),
             )
             .chain(self.layout.walls().iter().copied())
+            .chain(self.props.iter().map(Prop::obstacle))
             .chain(player_body)
             .filter(|blocker| blocker.position.distance_to(wanted) < COLLISION_REACH)
             .collect();

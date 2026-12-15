@@ -10,6 +10,7 @@ pub const WALL_CELL_SIZE: f32 = 1.0;
 pub enum AreaKind {
     Room,
     Corridor,
+    Ground,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -57,6 +58,14 @@ impl DungeonLayout {
         Self {
             areas,
             walls,
+            player_start,
+        }
+    }
+
+    pub fn open(areas: Vec<FloorArea>, player_start: GroundVector) -> Self {
+        Self {
+            areas,
+            walls: Vec::new(),
             player_start,
         }
     }

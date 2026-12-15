@@ -7,10 +7,15 @@ use bevy::image::{
 use bevy::math::Rect;
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
-use valefrio_sim::{Collider, DungeonLayout, SurfaceKind, WALL_CELL_SIZE};
+use valefrio_sim::{
+    AreaKind, Collider, DungeonLayout, GroundVector, PropKind, REFUGE_BONFIRE_POSITION,
+    REFUGE_PALISADE_BACK, REFUGE_PALISADE_FRONT, REFUGE_PALISADE_HALF_WIDTH, SurfaceKind,
+    WALL_CELL_SIZE,
+};
 
 use crate::arena::facing_rotation;
 use crate::occlusion_fade::CameraOccluder;
+use crate::session::{SessionEntity, SessionSet, session_started};
 use crate::simulation_bridge::SimulationWorld;
 
 const WALL_HEIGHT: f32 = 2.5;
@@ -31,6 +36,39 @@ const FLOOR_VARIANTS: [(&str, u32); 3] = [
     ("environment/floor_stone_moss.png", 38),
     ("environment/floor_stone.png", 100),
 ];
+const GROUND_DIRT: usize = 0;
+const GROUND_GRASS: usize = 1;
+const GROUND_STONES: usize = 2;
+const GROUND_FROST: usize = 3;
+const GROUND_FROST_HEAVY: usize = 4;
+const GROUND_RUTS: usize = 5;
+const GROUND_PUDDLE: usize = 6;
+const GROUND_TEXTURES: [&str; 7] = [
+    "environment/refuge/ground_dirt.png",
+    "environment/refuge/ground_grass.png",
+    "environment/refuge/ground_stones.png",
+    "environment/refuge/ground_frost.png",
+    "environment/refuge/ground_frost_heavy.png",
+    "environment/refuge/ground_ruts.png",
+    "environment/refuge/ground_puddle.png",
+];
+const FIRESIDE_RADIUS: f32 = 4.0;
+const FIRESIDE_GROUND: [(usize, u32); 3] =
+    [(GROUND_DIRT, 60), (GROUND_GRASS, 85), (GROUND_STONES, 100)];
+const OUTSIDE_GROUND: [(usize, u32); 3] = [
+    (GROUND_FROST_HEAVY, 45),
+    (GROUND_FROST, 85),
+    (GROUND_GRASS, 100),
+];
+const CAMP_GROUND: [(usize, u32); 6] = [
+    (GROUND_DIRT, 40),
+    (GROUND_GRASS, 58),
+    (GROUND_STONES, 68),
+    (GROUND_FROST, 88),
+    (GROUND_FROST_HEAVY, 93),
+    (GROUND_PUDDLE, 100),
+];
+const TRAIL_HALF_WIDTH: f32 = 1.3;
 const WOOD_FLOOR_TEXTURE: &str = "environment/floor_wood.png";
 const WALL_ATLAS_TEXTURE: &str = "environment/wall_atlas.png";
 const PILLAR_ATLAS_TEXTURE: &str = "environment/pillar_atlas.png";
@@ -49,6 +87,12 @@ impl Plugin for DungeonArtPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<PendingMipmaps>()
             .add_systems(Startup, spawn_dungeon_art)
+            .add_systems(
+                Update,
+                spawn_dungeon_art
+                    .in_set(SessionSet::Respawn)
+                    .run_if(session_started),
+            )
             .add_systems(Update, build_pending_mipmaps);
     }
 }
@@ -252,18 +296,79 @@ fn textured_material(texture: Handle<Image>) -> StandardMaterial {
     }
 }
 
-fn floor_variant(cell: IVec2) -> usize {
-    let block = cell.div_euclid(IVec2::splat(FLOOR_TILE_METRES as i32));
+fn block_of(cell: IVec2) -> IVec2 {
+    cell.div_euclid(IVec2::splat(FLOOR_TILE_METRES as i32))
+}
+
+fn block_roll(block: IVec2) -> u32 {
     let mut hash =
         (block.x as u32).wrapping_mul(0x9E37_79B1) ^ (block.y as u32).wrapping_mul(0x85EB_CA77);
     hash ^= hash >> 15;
     hash = hash.wrapping_mul(0xC2B2_AE3D);
     hash ^= hash >> 13;
-    let roll = hash % FLOOR_VARIANT_ROLLS;
+    hash % FLOOR_VARIANT_ROLLS
+}
+
+fn floor_variant(cell: IVec2) -> usize {
+    let roll = block_roll(block_of(cell));
     FLOOR_VARIANTS
         .iter()
         .position(|&(_, threshold)| roll < threshold)
         .unwrap_or(FLOOR_VARIANTS.len() - 1)
+}
+
+fn pick(table: &[(usize, u32)], roll: u32) -> usize {
+    table
+        .iter()
+        .find(|&&(_, threshold)| roll < threshold)
+        .map_or(GROUND_DIRT, |&(variant, _)| variant)
+}
+
+fn distance_to_segment(point: Vec2, start: Vec2, end: Vec2) -> f32 {
+    let span = end - start;
+    let along =
+        ((point - start).dot(span) / span.length_squared().max(f32::EPSILON)).clamp(0.0, 1.0);
+    point.distance(start + span * along)
+}
+
+struct RefugeGround {
+    bonfire: Vec2,
+    trail: Option<(Vec2, Vec2)>,
+}
+
+impl RefugeGround {
+    fn variant(&self, cell: IVec2) -> usize {
+        let block = block_of(cell);
+        let center = (block.as_vec2() + Vec2::splat(0.5)) * FLOOR_TILE_METRES;
+        let roll = block_roll(block);
+        let inside_palisade = center.x.abs() < REFUGE_PALISADE_HALF_WIDTH
+            && (REFUGE_PALISADE_BACK..REFUGE_PALISADE_FRONT).contains(&center.y);
+        if center.distance(self.bonfire) < FIRESIDE_RADIUS {
+            return pick(&FIRESIDE_GROUND, roll);
+        }
+        if let Some((start, end)) = self.trail
+            && distance_to_segment(center, start, end) < TRAIL_HALF_WIDTH
+        {
+            return GROUND_RUTS;
+        }
+        if inside_palisade {
+            pick(&CAMP_GROUND, roll)
+        } else {
+            pick(&OUTSIDE_GROUND, roll)
+        }
+    }
+}
+
+fn ground_vec(vector: GroundVector) -> Vec2 {
+    Vec2::new(vector.x, vector.z)
+}
+
+fn is_ground_cell(layout: &DungeonLayout, cell: IVec2) -> bool {
+    let center = GroundVector::new(cell.x as f32 + 0.5, cell.y as f32 + 0.5);
+    layout
+        .areas()
+        .iter()
+        .any(|area| area.kind == AreaKind::Ground && area.contains(center))
 }
 
 fn walkable_cells(layout: &DungeonLayout) -> Vec<IVec2> {
@@ -323,6 +428,7 @@ fn spawn_dungeon_art(
     simulation: Res<SimulationWorld>,
 ) {
     spawn_floor(&mut commands, &mut assets, simulation.0.layout());
+    spawn_refuge_ground(&mut commands, &mut assets, &simulation);
     spawn_surface_patches(&mut commands, &mut assets, &simulation);
     spawn_walls(&mut commands, &mut assets, simulation.0.layout());
     spawn_pillars(&mut commands, &mut assets, &simulation);
@@ -335,6 +441,9 @@ fn spawn_floor(commands: &mut Commands, assets: &mut ArtAssets, layout: &Dungeon
         .map(|_| QuadBatch::default())
         .collect();
     for cell in walkable_cells(layout) {
+        if is_ground_cell(layout, cell) {
+            continue;
+        }
         let min = cell.as_vec2();
         batches[floor_variant(cell)].push_ground(min, min + Vec2::ONE, 0.0, FLOOR_TILE_METRES);
     }
@@ -345,6 +454,49 @@ fn spawn_floor(commands: &mut Commands, assets: &mut ArtAssets, layout: &Dungeon
         let texture = assets.pixel_texture(path);
         commands.spawn((
             Name::new("Floor"),
+            SessionEntity,
+            Mesh3d(assets.meshes.add(batch.into_mesh())),
+            MeshMaterial3d(assets.materials.add(textured_material(texture))),
+        ));
+    }
+}
+
+fn spawn_refuge_ground(
+    commands: &mut Commands,
+    assets: &mut ArtAssets,
+    simulation: &SimulationWorld,
+) {
+    let layout = simulation.0.layout();
+    let gate = simulation
+        .0
+        .props()
+        .iter()
+        .find(|prop| prop.kind == PropKind::PalisadeGate)
+        .map(|prop| ground_vec(prop.position));
+    let bonfire = ground_vec(REFUGE_BONFIRE_POSITION);
+    let ground = RefugeGround {
+        bonfire,
+        trail: gate.map(|gate| (gate, bonfire)),
+    };
+    let mut batches: Vec<QuadBatch> = GROUND_TEXTURES
+        .iter()
+        .map(|_| QuadBatch::default())
+        .collect();
+    for cell in walkable_cells(layout) {
+        if !is_ground_cell(layout, cell) {
+            continue;
+        }
+        let min = cell.as_vec2();
+        batches[ground.variant(cell)].push_ground(min, min + Vec2::ONE, 0.0, FLOOR_TILE_METRES);
+    }
+    for (path, batch) in GROUND_TEXTURES.iter().zip(batches) {
+        if batch.is_empty() {
+            continue;
+        }
+        let texture = assets.pixel_texture(path);
+        commands.spawn((
+            Name::new("Ground"),
+            SessionEntity,
             Mesh3d(assets.meshes.add(batch.into_mesh())),
             MeshMaterial3d(assets.materials.add(textured_material(texture))),
         ));
@@ -373,6 +525,7 @@ fn spawn_surface_patches(
     let texture = assets.pixel_texture(WOOD_FLOOR_TEXTURE);
     commands.spawn((
         Name::new("WoodenFloor"),
+        SessionEntity,
         Mesh3d(assets.meshes.add(wood.into_mesh())),
         MeshMaterial3d(assets.materials.add(textured_material(texture))),
     ));
@@ -395,6 +548,7 @@ fn spawn_walls(commands: &mut Commands, assets: &mut ArtAssets, layout: &Dungeon
             .clone();
         commands.spawn((
             Name::new("Wall"),
+            SessionEntity,
             Mesh3d(mesh),
             MeshMaterial3d(assets.materials.add(textured_material(texture.clone()))),
             Transform::from_xyz(wall.position.x, WALL_HEIGHT * 0.5, wall.position.z),
@@ -421,6 +575,7 @@ fn spawn_pillars(commands: &mut Commands, assets: &mut ArtAssets, simulation: &S
         };
         commands.spawn((
             Name::new("Pillar"),
+            SessionEntity,
             Mesh3d(assets.meshes.add(mesh)),
             MeshMaterial3d(assets.materials.add(textured_material(texture.clone()))),
             CameraOccluder::new(Vec3::new(footprint.x, PILLAR_HEIGHT * 0.5, footprint.y)),
@@ -451,6 +606,7 @@ fn spawn_wall_cracks(
         let face = crack.position + crack.facing * CRACK_SURFACE_OFFSET;
         commands.spawn((
             Name::new("WallCrack"),
+            SessionEntity,
             Mesh3d(mesh.clone()),
             MeshMaterial3d(material.clone()),
             Transform::from_xyz(face.x, CRACK_HEIGHT * 0.5, face.z)

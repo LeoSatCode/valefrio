@@ -25,6 +25,7 @@ pub struct SessionEntity;
 pub enum RestartRequested {
     FromBeginning,
     AtCheckpoint,
+    AtRefuge,
 }
 
 #[derive(Message)]
@@ -54,6 +55,7 @@ fn restart_session(
     world.0 = match request {
         RestartRequested::FromBeginning => Simulation::new(),
         RestartRequested::AtCheckpoint => Simulation::at_checkpoint(),
+        RestartRequested::AtRefuge => Simulation::at_refuge(),
     };
     world.0.set_dice(session_dice());
     pending.0.clear();

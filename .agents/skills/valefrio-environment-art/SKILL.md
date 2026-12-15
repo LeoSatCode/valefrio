@@ -56,3 +56,6 @@ There is no generated wall base yet. When `source/wall/wall_base_1.png` is missi
 3. Use it in `dungeon_art.rs` (a floor variant is one line in `FLOOR_VARIANTS`).
 4. Run capture mode and **look at the PNGs**, including a zoom on the new surface.
 5. Update this skill.
+
+## Props modeled by script from a reference sheet
+Props and buildings built by script from a ChatGPT reference sheet (the refuge's forge) have their own skill: `valefrio-props-from-reference`.

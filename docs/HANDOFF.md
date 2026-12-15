@@ -64,6 +64,7 @@ Este arquivo resume o que aconteceu nas conversas que criaram o Valefrio em Rust
   - mapa e geração da masmorra;
   - estrutura da partida;
   - direção de arte.
+- **Refúgio da Última Luz (decidido em dezembro de 2026):** o Leonardo decidiu que a vila é jogável, o refúgio entre as expedições onde o herói conversa com os NPCs da lore. Começa como um mock montado com as peças da direção de arte (forja, tenda do Boticário, mesa do Escriba, enfermaria, fogueira e paliçada, modeladas por script a partir das folhas do GPT; skill `valefrio-props-from-reference`) e vai sendo polida. A referência da disposição e o chão ficam em `Models/refuge/reference/`. O menu do `Esc` ganhou o submenu de viagem (Ponto de Retorno, Início da Jornada, Última Luz). Ainda faltam os NPCs, a conversa, a saída da vila para a masmorra, as tendas de dormir e a muralha de Montenegro.
 - **Baú, sacola e piso de madeira de teste:** são criados dentro de `Simulation::default()`. Quando houver geração de masmorra, essa preparação sai da simulação.
 - **Licenças:**
   - A fonte `assets/fonts/FiraSans-Regular.ttf` (licença OFL) precisa entrar em `THIRD_PARTY_LICENSES.txt` e nos créditos antes de qualquer lançamento.

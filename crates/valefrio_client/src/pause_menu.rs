@@ -18,8 +18,8 @@ use crate::ui_theme::{
 
 const BACKDROP_COLOR: Color = Color::srgba(0.0, 0.0, 0.0, 0.6);
 const MENU_Z_INDEX: i32 = 50;
-const RESTART_KEY: KeyCode = KeyCode::F5;
-const RESTART_MENU_WIDTH: f32 = 340.0;
+const TRAVEL_KEY: KeyCode = KeyCode::F5;
+const TRAVEL_MENU_WIDTH: f32 = 300.0;
 const MAIN_MENU_WIDTH: f32 = 300.0;
 const AUDIO_MENU_WIDTH: f32 = 360.0;
 const SLIDER_HEIGHT: f32 = 18.0;
@@ -53,7 +53,7 @@ impl Plugin for PauseMenuPlugin {
 pub enum PauseMenuScreen {
     Main,
     AudioSettings,
-    Restart,
+    Travel,
 }
 
 #[derive(Resource, Default)]
@@ -85,8 +85,10 @@ struct PauseMenuRoot;
 
 #[derive(Component, Clone, Copy)]
 enum MenuButton {
-    RestartFromBeginning,
-    RestartAtCheckpoint,
+    TravelToCheckpoint,
+    TravelToBeginning,
+    TravelToRefuge,
+    OpenTravel,
     OpenAudioSettings,
     Back,
     Close,
@@ -114,10 +116,10 @@ fn toggle_pause_menu(
     simulation: Res<SimulationWorld>,
     mut state: ResMut<PauseMenuState>,
 ) {
-    if keys.just_pressed(RESTART_KEY) {
+    if keys.just_pressed(TRAVEL_KEY) {
         let next = match state.screen {
-            Some(PauseMenuScreen::Restart) => None,
-            _ => Some(PauseMenuScreen::Restart),
+            Some(PauseMenuScreen::Travel) => None,
+            _ => Some(PauseMenuScreen::Travel),
         };
         state.show(next);
         return;
@@ -126,8 +128,10 @@ fn toggle_pause_menu(
         return;
     }
     let next = match state.screen {
-        Some(PauseMenuScreen::AudioSettings) => Some(PauseMenuScreen::Main),
-        Some(PauseMenuScreen::Main | PauseMenuScreen::Restart) => None,
+        Some(PauseMenuScreen::AudioSettings | PauseMenuScreen::Travel) => {
+            Some(PauseMenuScreen::Main)
+        }
+        Some(PauseMenuScreen::Main) => None,
         None if inventory_ui.any_open() || simulation.0.open_container_id().is_some() => return,
         None => Some(PauseMenuScreen::Main),
     };
@@ -172,43 +176,41 @@ fn sync_pause_menu(
         .with_children(|backdrop| match screen {
             PauseMenuScreen::Main => spawn_main_screen(backdrop, &font.0),
             PauseMenuScreen::AudioSettings => spawn_audio_screen(backdrop, &mixer, &font.0),
-            PauseMenuScreen::Restart => spawn_restart_screen(backdrop, &font.0),
+            PauseMenuScreen::Travel => spawn_travel_screen(backdrop, &font.0),
         });
 }
 
 fn spawn_main_screen(parent: &mut ChildSpawnerCommands, font: &Handle<Font>) {
     spawn_menu_window(parent, "PAUSA", MAIN_MENU_WIDTH, font, |body| {
-        spawn_restart_buttons(body, font);
         spawn_menu_button(
             body,
             "Configurações de Áudio",
             MenuButton::OpenAudioSettings,
             font,
         );
-        spawn_footer_hint(body, "[ESC] Retornar à masmorra    [F5] Recomeçar", font);
+        spawn_menu_button(body, "Viagem", MenuButton::OpenTravel, font);
+        spawn_footer_hint(body, "[ESC] Retornar ao jogo    [F5] Viagem", font);
     });
 }
 
-fn spawn_restart_screen(parent: &mut ChildSpawnerCommands, font: &Handle<Font>) {
-    spawn_menu_window(parent, "RECOMEÇAR", RESTART_MENU_WIDTH, font, |body| {
-        spawn_restart_buttons(body, font);
-        spawn_footer_hint(body, "[ESC] Retornar à masmorra", font);
+fn spawn_travel_screen(parent: &mut ChildSpawnerCommands, font: &Handle<Font>) {
+    spawn_menu_window(parent, "VIAGEM", TRAVEL_MENU_WIDTH, font, |body| {
+        spawn_menu_button(
+            body,
+            "Ponto de Retorno",
+            MenuButton::TravelToCheckpoint,
+            font,
+        );
+        spawn_menu_button(
+            body,
+            "Início da Jornada",
+            MenuButton::TravelToBeginning,
+            font,
+        );
+        spawn_menu_button(body, "Última Luz", MenuButton::TravelToRefuge, font);
+        spawn_menu_button(body, "Voltar", MenuButton::Back, font);
+        spawn_footer_hint(body, "[ESC] Voltar", font);
     });
-}
-
-fn spawn_restart_buttons(body: &mut ChildSpawnerCommands, font: &Handle<Font>) {
-    spawn_menu_button(
-        body,
-        "Recomeçar no Ponto de Retorno",
-        MenuButton::RestartAtCheckpoint,
-        font,
-    );
-    spawn_menu_button(
-        body,
-        "Recomeçar do Início",
-        MenuButton::RestartFromBeginning,
-        font,
-    );
 }
 
 fn spawn_audio_screen(parent: &mut ChildSpawnerCommands, mixer: &AudioMixer, font: &Handle<Font>) {
@@ -558,14 +560,19 @@ fn on_menu_button_click(
         return;
     };
     let next = match button {
-        MenuButton::RestartFromBeginning => {
+        MenuButton::TravelToBeginning => {
             restarts.write(RestartRequested::FromBeginning);
             None
         }
-        MenuButton::RestartAtCheckpoint => {
+        MenuButton::TravelToCheckpoint => {
             restarts.write(RestartRequested::AtCheckpoint);
             None
         }
+        MenuButton::TravelToRefuge => {
+            restarts.write(RestartRequested::AtRefuge);
+            None
+        }
+        MenuButton::OpenTravel => Some(PauseMenuScreen::Travel),
         MenuButton::OpenAudioSettings => Some(PauseMenuScreen::AudioSettings),
         MenuButton::Back => Some(PauseMenuScreen::Main),
         MenuButton::Close => None,
