@@ -68,8 +68,16 @@ STONE_ROOM_SEED = 11
 STONE_STEP_LOUDNESS_DBFS = -23.0
 
 
-def layer(source, start, length, pitch=1.0, gain=1.0, delay=0.0):
-    return {"source": source, "start": start, "length": length, "pitch": pitch, "gain": gain, "delay": delay}
+def layer(source, start, length, pitch=1.0, gain=1.0, delay=0.0, fade_in=FADE_IN):
+    return {
+        "source": source,
+        "start": start,
+        "length": length,
+        "pitch": pitch,
+        "gain": gain,
+        "delay": delay,
+        "fade_in": fade_in,
+    }
 
 
 def single_hits(takes, length):
@@ -151,6 +159,40 @@ def great_sword_shield_hits():
     ]
 
 
+def boot_dirt_steps():
+    return [
+        [
+            layer(KENNEY_IMPACT + f"footstep_grass_00{take}.ogg", PRE_ROLL, 0.45, pitch=0.92),
+            layer(KENNEY_IMPACT + f"footstep_carpet_00{take}.ogg", PRE_ROLL, 0.16, pitch=0.72, gain=0.45),
+        ]
+        for take in range(5)
+    ]
+
+
+def barefoot_dirt_steps():
+    return [
+        [
+            layer(
+                KENNEY_IMPACT + f"footstep_grass_00{take}.ogg",
+                0.022,
+                0.22,
+                pitch=1.05,
+                fade_in=0.028,
+            ),
+            layer(
+                KENNEY_IMPACT + f"footstep_grass_00{(take + 1) % 5}.ogg",
+                0.024,
+                0.22,
+                pitch=1.22,
+                gain=0.65,
+                delay=0.032,
+                fade_in=0.035,
+            ),
+        ]
+        for take in range(5)
+    ]
+
+
 EQUIP_SOUNDS = {
     "equipment/short_sword_equip": [
         [kenney("drawKnife1.ogg"), kenney("beltHandle1.ogg", gain=0.35, delay=0.05)],
@@ -225,7 +267,12 @@ STONE_ROOM_SOUNDS = {
     "weapons/short_sword_shield_hit",
     "weapons/great_sword_shield_hit",
 }
+HIGH_PASSED_SOUNDS = {
+    "footsteps/barefoot_dirt_step": 450.0,
+}
 LOUDNESS_MATCHED_SOUNDS = {
+    "footsteps/boot_dirt_step": -19.0,
+    "footsteps/barefoot_dirt_step": -29.5,
     "ambience/pebbles": -30.0,
     "hero/hurt": -20.0,
     "creatures/deserter_hurt": -20.0,
@@ -241,6 +288,8 @@ SOUNDS = {
     "footsteps/boot_stone_step": single_hits(BOOT_STONE_TAKES, 0.25),
     "footsteps/barefoot_stone_step": single_hits(BAREFOOT_STONE_TAKES, 0.2),
     "footsteps/barefoot_wood_step": single_hits([(WOOD, start) for start in [3.186, 43.701, 19.82, 28.414, 35.419]], 0.25),
+    "footsteps/boot_dirt_step": boot_dirt_steps(),
+    "footsteps/barefoot_dirt_step": barefoot_dirt_steps(),
     "creatures/lurker_crawl_step": crawl_pads(),
     "creatures/lurker_dash_step": dash_strides(),
     "creatures/lurker_reveal": [[layer(LURKER_REVEAL_CAPTURE, 0.15, 4.0)]],
@@ -306,7 +355,7 @@ def render_layer(audio, spec):
     piece = audio[first:first + int(spec["length"] * SAMPLE_RATE)].astype(np.float64)
     count = int(len(piece) / spec["pitch"])
     piece = np.interp(np.arange(count) * spec["pitch"], np.arange(len(piece)), piece)
-    fade_in = int(FADE_IN * SAMPLE_RATE)
+    fade_in = int(spec["fade_in"] * SAMPLE_RATE)
     piece[:fade_in] *= np.linspace(0.0, 1.0, fade_in)
     tail = np.linspace(0.0, 1.0, count) ** 2
     piece *= np.cos(tail * np.pi / 2.0)
@@ -367,6 +416,18 @@ def render_loop(loop, sources):
     return np.clip(looped, -peak_limit, peak_limit)
 
 
+def high_pass(signal, cutoff_hz):
+    alpha = 1.0 / (1.0 + 2.0 * np.pi * cutoff_hz / SAMPLE_RATE)
+    filtered = np.zeros_like(signal)
+    previous_input = 0.0
+    previous_output = 0.0
+    for index, sample in enumerate(signal):
+        previous_output = alpha * (previous_output + sample - previous_input)
+        previous_input = sample
+        filtered[index] = previous_output
+    return filtered
+
+
 def at_loudness(signal, loudness_dbfs):
     loudness_gain = 10.0 ** (loudness_dbfs / 20.0) / np.sqrt(np.mean(signal * signal))
     peak_gain = 10.0 ** (PEAK_DBFS / 20.0) / np.max(np.abs(signal))
@@ -400,6 +461,8 @@ def main():
             signal = render(layers, sources)
             if prefix in STONE_ROOM_SOUNDS:
                 signal = in_stone_room(signal)
+            if prefix in HIGH_PASSED_SOUNDS:
+                signal = high_pass(signal, HIGH_PASSED_SOUNDS[prefix])
             if prefix in LOUDNESS_MATCHED_SOUNDS:
                 signal = at_loudness(signal, LOUDNESS_MATCHED_SOUNDS[prefix])
             encode(ffmpeg, signal, path)

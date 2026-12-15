@@ -4,7 +4,7 @@ use crate::aim::{PLAYER_GUARD_TURN_SPEED, PLAYER_TURN_SPEED, stride_speed_factor
 use crate::refuge::{Prop, REFUGE_PLAYER_FACING, REFUGE_PLAYER_START, refuge_layout, refuge_props};
 use crate::trigger::CreatureDash;
 use crate::{
-    CONTAINER_INTERACT_RANGE, CONTAINER_UNLOCK_TICKS, Collider, Container, ContainerId,
+    AreaKind, CONTAINER_INTERACT_RANGE, CONTAINER_UNLOCK_TICKS, Collider, Container, ContainerId,
     ContainerKind, Creature, CreatureAction, CreatureId, CreatureKind, DESERTER_BITE_DAMAGE,
     DESERTER_BLOCK_PUSHBACK_DISTANCE, DESERTER_BLOCK_PUSHBACK_TICKS, DESERTER_BODY_RADIUS,
     DESERTER_CROUCH_TICKS, DESERTER_DESPERATE_HEALTH, DESERTER_DESPERATE_SPEED,
@@ -373,11 +373,23 @@ impl Simulation {
     }
 
     pub fn surface_at(&self, position: GroundVector) -> SurfaceKind {
-        self.surfaces
+        if let Some(patch) = self
+            .surfaces
             .iter()
             .rev()
             .find(|patch| patch.contains(position))
-            .map_or(SurfaceKind::default(), |patch| patch.kind)
+        {
+            return patch.kind;
+        }
+        if self
+            .layout
+            .areas()
+            .iter()
+            .any(|area| area.kind == AreaKind::Ground && area.contains(position))
+        {
+            return SurfaceKind::Dirt;
+        }
+        SurfaceKind::default()
     }
 
     pub fn layout(&self) -> &DungeonLayout {

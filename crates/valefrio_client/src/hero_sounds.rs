@@ -25,7 +25,8 @@ const PANTING_VOLUME: f32 = 0.28;
 const GREAT_SWORD_SWING_SOUND: &str = "audio/weapons/great_sword_swing.ogg";
 const GREAT_SWORD_SWING_SPEED: f32 = 1.0;
 const SHORT_SWORD_SWING_SPEED: f32 = 1.2;
-const SURFACES_WITH_FOOTSTEPS: [SurfaceKind; 2] = [SurfaceKind::Stone, SurfaceKind::Wood];
+const SURFACES_WITH_FOOTSTEPS: [SurfaceKind; 3] =
+    [SurfaceKind::Stone, SurfaceKind::Wood, SurfaceKind::Dirt];
 const STONE_FOOTSTEP_SOUNDS: [&str; 8] = [
     "audio/footsteps/boot_stone_step_0.ogg",
     "audio/footsteps/boot_stone_step_1.ogg",
@@ -43,6 +44,13 @@ const WOOD_FOOTSTEP_SOUNDS: [&str; 5] = [
     "audio/footsteps/wood_step_3.ogg",
     "audio/footsteps/wood_step_4.ogg",
 ];
+const DIRT_FOOTSTEP_SOUNDS: [&str; 5] = [
+    "audio/footsteps/boot_dirt_step_0.ogg",
+    "audio/footsteps/boot_dirt_step_1.ogg",
+    "audio/footsteps/boot_dirt_step_2.ogg",
+    "audio/footsteps/boot_dirt_step_3.ogg",
+    "audio/footsteps/boot_dirt_step_4.ogg",
+];
 const BAREFOOT_STONE_FOOTSTEP_SOUNDS: [&str; 8] = [
     "audio/footsteps/barefoot_stone_step_0.ogg",
     "audio/footsteps/barefoot_stone_step_1.ogg",
@@ -59,6 +67,13 @@ const BAREFOOT_WOOD_FOOTSTEP_SOUNDS: [&str; 5] = [
     "audio/footsteps/barefoot_wood_step_2.ogg",
     "audio/footsteps/barefoot_wood_step_3.ogg",
     "audio/footsteps/barefoot_wood_step_4.ogg",
+];
+const BAREFOOT_DIRT_FOOTSTEP_SOUNDS: [&str; 5] = [
+    "audio/footsteps/barefoot_dirt_step_0.ogg",
+    "audio/footsteps/barefoot_dirt_step_1.ogg",
+    "audio/footsteps/barefoot_dirt_step_2.ogg",
+    "audio/footsteps/barefoot_dirt_step_3.ogg",
+    "audio/footsteps/barefoot_dirt_step_4.ogg",
 ];
 const BAREFOOT_VOLUME_SCALE: f32 = 1.0;
 const FOOTSTEP_PLAYBACK_SPEEDS: [f32; 4] = [1.0, 0.94, 1.05, 0.97];
@@ -279,8 +294,10 @@ fn footstep_sound_paths(surface: SurfaceKind, footwear: Footwear) -> &'static [&
     match (surface, footwear) {
         (SurfaceKind::Stone, Footwear::Shod) => &STONE_FOOTSTEP_SOUNDS,
         (SurfaceKind::Wood, Footwear::Shod) => &WOOD_FOOTSTEP_SOUNDS,
+        (SurfaceKind::Dirt, Footwear::Shod) => &DIRT_FOOTSTEP_SOUNDS,
         (SurfaceKind::Stone, Footwear::Barefoot) => &BAREFOOT_STONE_FOOTSTEP_SOUNDS,
         (SurfaceKind::Wood, Footwear::Barefoot) => &BAREFOOT_WOOD_FOOTSTEP_SOUNDS,
+        (SurfaceKind::Dirt, Footwear::Barefoot) => &BAREFOOT_DIRT_FOOTSTEP_SOUNDS,
     }
 }
 

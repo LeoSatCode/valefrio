@@ -7,6 +7,7 @@ pub enum SurfaceKind {
     #[default]
     Stone,
     Wood,
+    Dirt,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
