@@ -1,6 +1,8 @@
 import sys
 from pathlib import Path
 
+from PIL import Image, ImageEnhance
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from prop_textures import build_textures
 
@@ -19,3 +21,10 @@ build_textures(
     planks_from="infirmary_wood",
     planks_name="infirmary_planks",
 )
+
+TEXTURES_DIR = Path(sys.argv[1])
+bedding = Image.open(TEXTURES_DIR / "infirmary_bedding.png").convert("RGB")
+bandage = ImageEnhance.Color(bedding).enhance(0.32)
+bandage = ImageEnhance.Brightness(bandage).enhance(1.38)
+bandage = ImageEnhance.Contrast(bandage).enhance(1.12)
+bandage.save(TEXTURES_DIR / "infirmary_bandage.png")

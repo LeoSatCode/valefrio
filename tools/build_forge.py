@@ -4,12 +4,14 @@ import random
 import sys
 from pathlib import Path
 
+import bpy
 from mathutils import Matrix, Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import prop_builder
 
 importlib.reload(prop_builder)
+from held_weapons import SWORD_MATERIAL, append_weapons, bounds, sword_grip
 from prop_builder import (
     add_bar,
     add_box,
@@ -315,8 +317,87 @@ def anvil(bm):
     add_cylinder(bm, (x + 0.2, y, z + 0.255), 0.07, 0.0, 0.2, 6, horn)
 
 
+def add_anvil_sword(collection):
+    sword = append_weapons([SWORD_MATERIAL])[SWORD_MATERIAL]
+    low, high = bounds(sword)
+    _, blade_down = sword_grip(sword)
+    center = (low + high) * 0.5
+    length = high.z - low.z
+    scale = 0.86 / max(length, 1e-4)
+    yaw_y = math.radians(90.0 if blade_down else -90.0)
+    transform = (
+        Matrix.Translation((STUMP_CENTER.x + 0.02, STUMP_CENTER.y, STUMP_HEIGHT + 0.30))
+        @ Matrix.Diagonal((1.0, 1.0, 1.35, 1.0))
+        @ Matrix.Rotation(yaw_y, 4, "Y")
+        @ Matrix.Rotation(math.radians(90.0), 4, "Z")
+        @ Matrix.Scale(scale, 4)
+        @ Matrix.Translation(-center)
+    )
+    sword.data.transform(transform)
+    sword_low, sword_high = bounds(sword)
+    sword.data.transform(Matrix.Translation((0.0, 0.0, STUMP_HEIGHT + 0.30 - sword_low.z)))
+    hot_steel = color_material("hot_steel", (0.78, 0.14, 0.04, 1.0), (0.95, 0.16, 0.03, 1.0), 2.6)
+    sword.data.materials.append(hot_steel)
+    hot_index = len(sword.data.materials) - 1
+    hot_split_x = sword_low.x + (sword_high.x - sword_low.x) * 0.42
+    hot_count = 0
+    for polygon in sword.data.polygons:
+        if polygon.center.x <= hot_split_x:
+            polygon.material_index = hot_index
+            hot_count += 1
+    print(f"ANVIL_SWORD x=[{sword_low.x:.2f}, {sword_high.x:.2f}] split={hot_split_x:.2f} hot_faces={hot_count}/{len(sword.data.polygons)}")
+    sword.data.update()
+    sword.name = "anvil_sword"
+    for other in list(sword.users_collection):
+        other.objects.unlink(sword)
+    collection.objects.link(sword)
+    for image in bpy.data.images:
+        if not image.packed_file:
+            try:
+                image.pack()
+            except RuntimeError:
+                pass
+    return sword
+
+
 def barrel(bm):
     add_cylinder(bm, BARREL_CENTER, BARREL_RADIUS, BARREL_RADIUS, BARREL_HEIGHT, 12)
+
+
+def crucible(bm):
+    x, y = STUMP_CENTER.x, STUMP_CENTER.y
+    for index in range(3):
+        angle = math.radians(30.0 + index * 120.0)
+        foot = Vector((x + math.cos(angle) * 0.25, y + math.sin(angle) * 0.25, 0.0))
+        top = Vector((x + math.cos(angle) * 0.18, y + math.sin(angle) * 0.18, 0.26))
+        add_bar(bm, foot, top, 0.036)
+    add_cylinder(bm, (x, y, 0.20), 0.18, 0.24, 0.44, 10)
+    add_cylinder(bm, (x, y, 0.61), 0.255, 0.255, 0.045, 10)
+    add_box(bm, (x - 0.05, y - 0.30, 0.59), (x + 0.05, y - 0.20, 0.65))
+    for side in (-1, 1):
+        lug = Vector((x + side * 0.25, y, 0.58))
+        add_box(bm, lug - Vector((0.03, 0.03, 0.03)), lug + Vector((0.03, 0.03, 0.03)))
+    arch = [
+        Vector((x - 0.25, y, 0.58)),
+        Vector((x - 0.22, y + 0.14, 0.72)),
+        Vector((x, y + 0.20, 0.78)),
+        Vector((x + 0.22, y + 0.14, 0.72)),
+        Vector((x + 0.25, y, 0.58)),
+    ]
+    for start, end in zip(arch, arch[1:]):
+        add_bar(bm, start, end, 0.022)
+    add_bar(bm, (x - 0.26, y - 0.08, 0.66), (x + 0.34, y + 0.12, 0.72), 0.024)
+    bucket_x, bucket_y = x + 0.36, y - 0.18
+    for hoop_z in (0.07, 0.25):
+        add_cylinder(bm, (bucket_x, bucket_y, hoop_z), 0.158, 0.158, 0.028, 10)
+
+
+def crucible_molten(bm):
+    add_cylinder(bm, (STUMP_CENTER.x, STUMP_CENTER.y, 0.605), 0.21, 0.21, 0.025, 10)
+
+
+def flux_bucket(bm):
+    add_cylinder(bm, (STUMP_CENTER.x + 0.36, STUMP_CENTER.y - 0.18, 0.0), 0.135, 0.155, 0.32, 10)
 
 
 def tools(bm):
@@ -365,8 +446,16 @@ def build_forge():
     piece("forge_bellows", bellows, [leather])
     piece("forge_bellows_boards", bellows_wood, [planks])
     piece("forge_bellows_nozzle", bellows_nozzle, [iron])
-    piece("forge_stump", stump, [post])
-    piece("forge_anvil", anvil, [iron])
+    piece("anvil_stump", stump, [post])
+    piece("anvil_body", anvil, [iron])
+    add_anvil_sword(collection)
+    piece("forge_crucible", crucible, [iron])
+    piece(
+        "forge_crucible_molten",
+        crucible_molten,
+        [color_material("forge_molten", EMBER_COLOR, EMBER_COLOR, EMBER_STRENGTH * 0.85)],
+    )
+    piece("forge_flux_bucket", flux_bucket, [post])
     piece("forge_barrel", barrel, [staves, planks], cylinder_uvs(BARREL_CENTER, BARREL_HEIGHT, 3.0, TILE_METERS["forge_planks"]))
     piece("forge_tools", tools, [iron])
     piece("forge_tool_handles", tool_handles, [post])

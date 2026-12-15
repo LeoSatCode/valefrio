@@ -4,10 +4,14 @@ import random
 import sys
 from pathlib import Path
 
-from mathutils import Vector
+import bpy
+from mathutils import Matrix, Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import prop_builder
+from deserter_animation import rotate_about
+from held_weapons import bounds, flat_shade, matte
+from hero_heavy_attacks import aim_bone
 
 importlib.reload(prop_builder)
 from prop_builder import (
@@ -49,12 +53,12 @@ BANNER_BAR_Z = 2.62
 COUNTER_LOW = Vector((-1.86, -1.36, FLOOR_Z))
 COUNTER_HIGH = Vector((-0.96, -0.84, 0.88))
 
-SHELF_LOW = Vector((-0.78, 0.56, FLOOR_Z))
-SHELF_HIGH = Vector((0.02, 1.04, 1.66))
+SHELF_LOW = Vector((-1.90, -0.45, FLOOR_Z))
+SHELF_HIGH = Vector((-1.42, 0.75, 1.66))
 SHELF_BOARDS = (0.56, 1.04, 1.50)
 
-BED_LOW = Vector((0.26, -0.20, FLOOR_Z))
-BED_HIGH = Vector((1.48, 0.92, 0.62))
+BED_LOW = Vector((0.62, -0.95, FLOOR_Z))
+BED_HIGH = Vector((1.52, 1.00, 0.62))
 
 FRONT_BARREL = Vector((HALF_WIDTH + 0.34, -HALF_DEPTH + 0.12, 0.0))
 BACK_BARREL = Vector((HALF_WIDTH + 0.34, HALF_DEPTH - 0.18, 0.0))
@@ -80,6 +84,7 @@ TILE_METERS = {
     "infirmary_planks": 0.7,
     "infirmary_red": 0.45,
     "infirmary_bedding": 0.55,
+    "infirmary_bandage": 0.30,
 }
 ROPE_COLOR = (0.28, 0.20, 0.12, 1.0)
 IRON_COLOR = (0.11, 0.11, 0.12, 1.0)
@@ -89,7 +94,9 @@ GLASS_COLORS = {
     "glass_green": (0.22, 0.32, 0.22, 1.0),
     "glass_blue": (0.28, 0.36, 0.42, 1.0),
     "glass_amber": (0.46, 0.28, 0.10, 1.0),
+    "glass_red": (0.58, 0.09, 0.08, 1.0),
 }
+PATIENT_FBX = ROOT / "assets/characters/Character_Base.fbx"
 
 
 def spaced(start, end, count):
@@ -336,17 +343,228 @@ def lantern_flames(bm):
         add_sphere(bm, (x, y, z + 0.10), 0.034, 6, 4, 1.3)
 
 
+def shelf_buckets_wood(bm):
+    add_cylinder(bm, (-1.66, 0.18, SHELF_BOARDS[1] + 0.04), 0.105, 0.125, 0.24, 10)
+    add_cylinder(bm, (-1.66, -0.18, SHELF_BOARDS[0] + 0.04), 0.12, 0.14, 0.27, 10)
+
+
+def shelf_buckets_iron(bm):
+    for y, z, r, h in (
+        (0.18, SHELF_BOARDS[1] + 0.04, 0.128, 0.24),
+        (-0.18, SHELF_BOARDS[0] + 0.04, 0.143, 0.27),
+    ):
+        for offset in (0.05, h - 0.06):
+            add_cylinder(bm, (-1.66, y, z + offset), r, r, 0.024, 10)
+
+
+def add_folded_towel(bm, center, width, depth, thickness, yaw_deg):
+    cx, cy, cz = center
+    rot = Matrix.Translation((cx, cy, cz)) @ Matrix.Rotation(math.radians(yaw_deg), 4, "Z")
+    add_box(bm, (-width / 2, -depth / 2, 0.0), (width / 2, depth / 2, thickness), rot)
+    add_box(
+        bm,
+        (width / 2 - 0.015, -depth / 2 + 0.01, thickness * 0.15),
+        (width / 2 + 0.018, depth / 2 - 0.01, thickness * 0.85),
+        rot,
+    )
+
+
+def shelf_towels(bm):
+    rng = random.Random(101)
+    z = SHELF_BOARDS[1] + 0.04
+    for i in range(4):
+        t = 0.038
+        add_folded_towel(
+            bm,
+            (-1.66 + rng.uniform(-0.01, 0.01), -0.22 + rng.uniform(-0.01, 0.01), z + i * t),
+            0.30 - i * 0.008,
+            0.28 - i * 0.006,
+            t * 0.92,
+            rng.uniform(-7.0, 7.0),
+        )
+    z = SHELF_BOARDS[0] + 0.04
+    for i in range(5):
+        t = 0.040
+        add_folded_towel(
+            bm,
+            (-1.66 + rng.uniform(-0.01, 0.01), 0.34 + rng.uniform(-0.01, 0.01), z + i * t),
+            0.32 - i * 0.008,
+            0.34 - i * 0.008,
+            t * 0.92,
+            rng.uniform(-9.0, 9.0),
+        )
+
+
+def corner_cloth_pile(bm):
+    base_x, base_y, base_z = -0.74, 1.12, FLOOR_Z
+    layers = (
+        (0.00, 0.00, 0.02, 0.44, 0.34, 0.06, 12.0),
+        (0.14, 0.06, 0.04, 0.36, 0.30, 0.07, -24.0),
+        (-0.14, 0.04, 0.05, 0.36, 0.28, 0.07, 28.0),
+        (-0.02, -0.08, 0.08, 0.34, 0.26, 0.08, -12.0),
+        (0.06, 0.08, 0.13, 0.28, 0.24, 0.08, 35.0),
+        (-0.04, 0.06, 0.19, 0.24, 0.20, 0.06, -18.0),
+    )
+    for idx, (dx, dy, dz, rx, ry, mound, yaw) in enumerate(layers):
+        rng = random.Random(200 + idx)
+        cos_a, sin_a = math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
+        grid = []
+        for iu in range(5):
+            row = []
+            u = (iu / 4.0) * 2.0 - 1.0
+            for iv in range(5):
+                v = (iv / 4.0) * 2.0 - 1.0
+                r2 = u * u + v * v
+                h = max(0.0, 1.0 - r2 * 0.72) * mound + rng.uniform(-0.012, 0.016)
+                lx, ly = u * rx, v * ry
+                wx = base_x + dx + lx * cos_a - ly * sin_a
+                wy = base_y + dy + lx * sin_a + ly * cos_a
+                row.append(Vector((wx, wy, base_z + dz + h)))
+            grid.append(row)
+        add_sheet(bm, grid)
+
+
+def corner_blood_cloths(bm):
+    base_x, base_y, base_z = -0.74, 1.12, FLOOR_Z
+    patches = (
+        (-0.10, -0.02, 0.12, 0.18, 0.14, 0.04, 22.0),
+        (0.10, 0.06, 0.14, 0.16, 0.14, 0.04, -30.0),
+        (-0.02, 0.07, 0.22, 0.16, 0.13, 0.035, 10.0),
+    )
+    for idx, (dx, dy, dz, rx, ry, mound, yaw) in enumerate(patches):
+        rng = random.Random(300 + idx)
+        cos_a, sin_a = math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
+        grid = []
+        for iu in range(4):
+            row = []
+            u = (iu / 3.0) * 2.0 - 1.0
+            for iv in range(4):
+                v = (iv / 3.0) * 2.0 - 1.0
+                r2 = u * u + v * v
+                h = max(0.0, 1.0 - r2 * 0.7) * mound + rng.uniform(-0.006, 0.008)
+                lx, ly = u * rx, v * ry
+                wx = base_x + dx + lx * cos_a - ly * sin_a
+                wy = base_y + dy + lx * sin_a + ly * cos_a
+                row.append(Vector((wx, wy, base_z + dz + h)))
+            grid.append(row)
+        add_sheet(bm, grid)
+
+
+def add_patient(collection):
+    before = set(bpy.data.objects)
+    bpy.ops.import_scene.fbx(filepath=str(PATIENT_FBX), ignore_leaf_bones=True)
+    imported = [obj for obj in bpy.data.objects if obj not in before]
+    armature = next(obj for obj in imported if obj.type == "ARMATURE")
+    body = next(obj for obj in imported if obj.type == "MESH")
+    bpy.context.view_layer.update()
+
+    aim_bone(armature, "mixamorig:LeftArm", Vector((0.18, -0.04, -1.0)))
+    aim_bone(armature, "mixamorig:LeftForeArm", Vector((0.02, -0.14, -1.0)))
+    aim_bone(armature, "mixamorig:RightArm", Vector((-0.18, -0.04, -1.0)))
+    aim_bone(armature, "mixamorig:RightForeArm", Vector((-0.02, -0.14, -1.0)))
+    rotate_about(armature, "mixamorig:Head", Vector((0.0, 0.0, 1.0)), -16.0)
+    bpy.context.view_layer.update()
+
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    evaluated = body.evaluated_get(depsgraph)
+    mesh = bpy.data.meshes.new_from_object(evaluated)
+    patient = bpy.data.objects.new("infirmary_patient", mesh)
+    collection.objects.link(patient)
+    patient.data.transform(body.matrix_world)
+
+    for obj in imported:
+        bpy.data.objects.remove(obj, do_unlink=True)
+
+    low, high = bounds(patient)
+    center = (low + high) * 0.5
+    height = high.z - low.z
+    scale = 1.66 / max(height, 1e-4)
+    bed_cx = (BED_LOW.x + BED_HIGH.x) * 0.5
+    bed_cy = (BED_LOW.y + BED_HIGH.y) * 0.5 - 0.04
+    mattress_top = BED_HIGH.z + 0.14
+    transform = (
+        Matrix.Translation((bed_cx, bed_cy, mattress_top))
+        @ Matrix.Rotation(math.radians(-90.0), 4, "X")
+        @ Matrix.Scale(scale, 4)
+        @ Matrix.Translation(-center)
+    )
+    patient.data.transform(transform)
+    p_low, _ = bounds(patient)
+    patient.data.transform(Matrix.Translation((0.0, 0.0, mattress_top - p_low.z - 0.015)))
+    flat_shade(patient)
+    for material in patient.data.materials:
+        if material and material.node_tree:
+            matte(material)
+    for image in bpy.data.images:
+        if not image.packed_file:
+            try:
+                image.pack()
+            except RuntimeError:
+                pass
+    return patient
+
+
+def patient_bandages(bm):
+    bed_cx = (BED_LOW.x + BED_HIGH.x) * 0.5
+    mattress_top = BED_HIGH.z + 0.14
+    for y_offset, tilt, sx, sz in (
+        (0.14, 6.0, 1.10, 0.86),
+        (0.21, -5.0, 1.13, 0.89),
+        (0.28, 5.0, 1.15, 0.90),
+        (0.35, -4.0, 1.12, 0.88),
+    ):
+        rot = (
+            Matrix.Translation((bed_cx, y_offset, mattress_top + 0.142))
+            @ Matrix.Rotation(math.radians(90.0), 4, "X")
+            @ Matrix.Rotation(math.radians(tilt), 4, "Y")
+            @ Matrix.Diagonal((sx, sz, 1.0, 1.0))
+        )
+        add_cylinder(bm, (0.0, 0.0, -0.036), 0.148, 0.148, 0.072, 12, rot)
+    for y_offset, leg_x, radius, tilt in (
+        (-0.56, 0.155, 0.062, 5.0),
+        (-0.47, 0.148, 0.068, -4.0),
+        (-0.38, 0.140, 0.074, 4.0),
+        (-0.29, 0.132, 0.080, -5.0),
+    ):
+        rot = (
+            Matrix.Translation((bed_cx - leg_x, y_offset, mattress_top + 0.102))
+            @ Matrix.Rotation(math.radians(90.0), 4, "X")
+            @ Matrix.Rotation(math.radians(tilt), 4, "Y")
+        )
+        add_cylinder(bm, (0.0, 0.0, -0.044), radius, radius, 0.088, 10, rot)
+
+
+def patient_blood_seepage(bm):
+    bed_cx = (BED_LOW.x + BED_HIGH.x) * 0.5
+    mattress_top = BED_HIGH.z + 0.14
+    chest_rot = (
+        Matrix.Translation((bed_cx + 0.03, 0.25, mattress_top + 0.145))
+        @ Matrix.Rotation(math.radians(90.0), 4, "X")
+        @ Matrix.Rotation(math.radians(-5.0), 4, "Y")
+        @ Matrix.Diagonal((0.92, 0.905, 1.0, 1.0))
+    )
+    add_cylinder(bm, (0.0, 0.0, -0.042), 0.149, 0.149, 0.084, 12, chest_rot)
+    leg_rot = (
+        Matrix.Translation((bed_cx - 0.144, -0.42, mattress_top + 0.104))
+        @ Matrix.Rotation(math.radians(90.0), 4, "X")
+        @ Matrix.Rotation(math.radians(4.0), 4, "Y")
+        @ Matrix.Diagonal((0.95, 1.01, 1.0, 1.0))
+    )
+    add_cylinder(bm, (0.0, 0.0, -0.045), 0.075, 0.075, 0.090, 10, leg_rot)
+
+
 def bottle_spots():
-    rng = random.Random(SEED + 25)
-    colors = list(GLASS_COLORS)
     spots = [
         (Vector((-1.64, -1.10, COUNTER_HIGH.z)), "glass_green", True),
         (Vector((-1.42, -1.06, COUNTER_HIGH.z)), "glass_blue", False),
         (Vector((-1.18, -1.12, COUNTER_HIGH.z)), "glass_amber", True),
+        (Vector((-1.64, -0.30, SHELF_BOARDS[2] + 0.04)), "glass_red", False),
+        (Vector((-1.68, -0.02, SHELF_BOARDS[2] + 0.04)), "glass_blue", True),
+        (Vector((-1.64, 0.26, SHELF_BOARDS[2] + 0.04)), "glass_green", False),
+        (Vector((-1.68, 0.56, SHELF_BOARDS[2] + 0.04)), "glass_amber", True),
+        (Vector((-1.64, 0.52, SHELF_BOARDS[1] + 0.04)), "glass_red", True),
+        (Vector((-1.68, 0.66, SHELF_BOARDS[1] + 0.04)), "glass_amber", False),
     ]
-    for z in SHELF_BOARDS:
-        for x in (-0.64, -0.40, -0.16):
-            spots.append((Vector((x, 0.80 + rng.uniform(-0.06, 0.06), z + 0.04)), colors[rng.randrange(3)], rng.random() > 0.45))
     return spots
 
 
@@ -378,7 +596,7 @@ def build_infirmary():
     def piece(name, build, materials, uvs=None):
         make_object(name, build, collection, materials, TILE_METERS.get(materials[0].name, 1.0), uvs)
 
-    canvas, wood, planks, staves, red, bed_cloth = (
+    canvas, wood, planks, staves, red, bed_cloth, bandage_cloth = (
         texture_material(name, TEXTURES)
         for name in (
             "infirmary_canvas",
@@ -387,6 +605,7 @@ def build_infirmary():
             "infirmary_barrel",
             "infirmary_red",
             "infirmary_bedding",
+            "infirmary_bandage",
         )
     )
     iron = color_material("infirmary_iron", IRON_COLOR)
@@ -403,6 +622,11 @@ def build_infirmary():
     piece("infirmary_crosses", red_crosses, [red])
     piece("infirmary_counter", counter, [planks])
     piece("infirmary_shelf", shelf, [wood])
+    piece("infirmary_shelf_buckets_wood", shelf_buckets_wood, [wood])
+    piece("infirmary_shelf_buckets_iron", shelf_buckets_iron, [color_material("infirmary_bucket_iron", IRON_COLOR)])
+    make_object("infirmary_shelf_towels", shelf_towels, collection, [bed_cloth], 0.45)
+    make_object("infirmary_corner_cloths", corner_cloth_pile, collection, [bed_cloth], 0.50)
+    make_object("infirmary_corner_blood", corner_blood_cloths, collection, [red], 0.40)
     piece("infirmary_bed_frame", bed_frame, [wood])
     piece("infirmary_bedding", bedding, [bed_cloth])
     piece("infirmary_crates", crates, [planks])

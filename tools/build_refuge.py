@@ -10,6 +10,7 @@ MODELS = ROOT / "Models"
 PROPS = {
     "bonfire": ("bonfire", "bonfire_"),
     "forge": ("forge", "forge_"),
+    "anvil": ("forge", "anvil_"),
     "apothecary_tent": ("apothecary", "apothecary_"),
     "scribe_desk": ("scribe", "scribe_"),
     "infirmary": ("infirmary", "infirmary_"),
@@ -18,6 +19,10 @@ PROPS = {
     "palisade_gate": ("palisade", "palisade_gate_"),
     "watchtower": ("palisade", "palisade_watchtower_"),
     "barricade": ("palisade", "palisade_barricade_"),
+    "log_bench": ("bonfire_seats", "log_bench_"),
+    "wood_bench": ("bonfire_seats", "wood_bench_"),
+    "stone_seat": ("bonfire_seats", "stone_seat_"),
+    "stump_seat": ("bonfire_seats", "stump_seat_"),
 }
 
 

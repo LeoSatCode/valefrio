@@ -35,6 +35,7 @@ CROW_CAW = "813115__qubodup__crow-caw.mp3"
 WOOD_CREAK_SHORT = "506665__rudmer-rotteveel__wood-creak-single-v10.mp3"
 WOOD_CREAK_LONG = "618085__sit-walk__wood-creak-1.mp3"
 BELLOWS_PUFF = "368498__lensson__bellows.mp3"
+ANVIL_STRIKE = "../user_anvil_strike.mp3"
 GLASS_CLINK = "852571__attakat__glass-bottles-tapping.mp3"
 PARCHMENT = "753281__vrymaa__parchment.mp3"
 CANVAS_FLAP = "330638__leonelmail__cloth-flapping-thickly.mp3"
@@ -298,6 +299,7 @@ LOUDNESS_MATCHED_SOUNDS = {
     "ambience/wood_creak": -30.0,
     "ambience/ember_pop": -28.0,
     "ambience/bellows_puff": -28.0,
+    "ambience/anvil_strike": -22.0,
     "ambience/alembic_bubble": -26.0,
     "ambience/glass_clink": -26.0,
     "ambience/parchment_rustle": -32.0,
@@ -345,6 +347,11 @@ SOUNDS = {
     "ambience/bellows_puff": [
         [layer(BELLOWS_PUFF, 0.25, 1.6, pitch=0.92, fade_in=0.08)],
         [layer(BELLOWS_PUFF, 3.25, 1.6, pitch=0.88, fade_in=0.08)],
+    ],
+    "ambience/anvil_strike": [
+        [layer(ANVIL_STRIKE, 0.312, 0.98, pitch=1.00)],
+        [layer(ANVIL_STRIKE, 0.312, 0.98, pitch=0.98)],
+        [layer(ANVIL_STRIKE, 0.312, 0.98, pitch=1.02)],
     ],
     "ambience/alembic_bubble": [
         [

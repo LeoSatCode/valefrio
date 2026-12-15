@@ -234,3 +234,63 @@ fn the_hero_cannot_walk_through_the_blacksmith() {
     let distance = (simulation.player().position - blacksmith).length();
     assert!(distance >= VILLAGER_RADIUS + PLAYER_RADIUS - 0.01);
 }
+
+#[test]
+fn the_anvil_stands_next_to_the_blacksmith() {
+    let simulation = Simulation::at_refuge();
+    let anvil = simulation
+        .props()
+        .iter()
+        .find(|prop| prop.kind == PropKind::Anvil)
+        .expect("the refuge has an anvil");
+    let blacksmith = simulation.villagers()[0];
+    let Collider::Circle { radius } = PropKind::Anvil.collider() else {
+        panic!("the anvil should have a circle collider");
+    };
+    let distance = (anvil.position - blacksmith.position).length();
+
+    assert!(distance > VILLAGER_RADIUS + radius, "{distance}");
+    assert!(distance < 0.8, "{distance}");
+}
+
+#[test]
+fn the_bonfire_is_surrounded_by_seats_the_hero_cannot_walk_through() {
+    let simulation = Simulation::at_refuge();
+    let seats: Vec<_> = simulation
+        .props()
+        .iter()
+        .filter(|prop| {
+            matches!(
+                prop.kind,
+                PropKind::LogBench
+                    | PropKind::WoodBench
+                    | PropKind::StoneSeat
+                    | PropKind::StumpSeat
+            )
+        })
+        .copied()
+        .collect();
+
+    assert_eq!(seats.len(), 5);
+    for seat in &seats {
+        let distance = seat.position.distance_to(REFUGE_BONFIRE_POSITION);
+        assert!(
+            (2.0..=3.0).contains(&distance),
+            "{seat:?} at distance {distance}"
+        );
+    }
+
+    let stump = seats
+        .iter()
+        .find(|prop| prop.kind == PropKind::StumpSeat)
+        .copied()
+        .expect("refuge has a stump seat");
+    let Collider::Circle { radius } = PropKind::StumpSeat.collider() else {
+        panic!("the stump seat should be round");
+    };
+    let mut walkable = Simulation::at_refuge();
+    let toward = (stump.position - walkable.player().position).normalized();
+    walk(&mut walkable, toward, 240);
+    let clearance = walkable.player().position.distance_to(stump.position);
+    assert!(clearance >= radius + PLAYER_RADIUS - 0.01, "{clearance}");
+}

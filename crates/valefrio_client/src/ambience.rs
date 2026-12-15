@@ -1,4 +1,4 @@
-use std::f32::consts::{PI, TAU};
+use std::f32::consts::TAU;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use bevy::audio::SpatialScale;
@@ -75,28 +75,27 @@ const INFIRMARY_COUGH_SOUNDS: [&str; 3] = [
 ];
 const DUNGEON_AIR_VOLUME: f32 = 0.38;
 const TORCH_VOLUME: f32 = 0.09;
-const REFUGE_WIND_VOLUME: f32 = 0.10;
-const BONFIRE_VOLUME: f32 = 0.36;
-const FORGE_HEARTH_VOLUME: f32 = 0.55;
-const BONFIRE_HEARING_SCALE: f32 = 0.55;
-const FORGE_HEARING_SCALE: f32 = 0.50;
-const ALEMBIC_HEARING_SCALE: f32 = 0.55;
-const WORKSHOP_DETAIL_HEARING_SCALE: f32 = 0.50;
-const CROW_HEARING_SCALE: f32 = 0.18;
+const REFUGE_WIND_VOLUME: f32 = 0.14;
+const BONFIRE_VOLUME: f32 = 0.42;
+const FORGE_HEARTH_VOLUME: f32 = 0.65;
+const BONFIRE_HEARING_SCALE: f32 = 0.60;
+const FORGE_HEARING_SCALE: f32 = 0.65;
+const ALEMBIC_HEARING_SCALE: f32 = 0.60;
+const WORKSHOP_DETAIL_HEARING_SCALE: f32 = 0.60;
 const DRIP_VOLUME: f32 = 0.33;
 const PEBBLE_VOLUME: f32 = 0.38;
-const CROW_VOLUME: f32 = 0.95;
-const WIND_GUST_VOLUME: f32 = 0.22;
+const CROW_VOLUME: f32 = 0.22;
+const WIND_GUST_VOLUME: f32 = 0.26;
 const WOOD_CREAK_VOLUME: f32 = 0.45;
-const CANVAS_FLAP_VOLUME: f32 = 0.38;
-const BONFIRE_CRACKLE_VOLUME: f32 = 0.90;
-const EMBER_POP_VOLUME: f32 = 0.75;
-const BELLOWS_PUFF_VOLUME: f32 = 0.45;
-const ALEMBIC_BUBBLE_VOLUME: f32 = 0.50;
-const GLASS_CLINK_VOLUME: f32 = 0.45;
-const PARCHMENT_RUSTLE_VOLUME: f32 = 0.35;
-const PARCHMENT_SHUFFLE_VOLUME: f32 = 0.38;
-const INFIRMARY_COUGH_VOLUME: f32 = 0.52;
+const CANVAS_FLAP_VOLUME: f32 = 0.46;
+const BONFIRE_CRACKLE_VOLUME: f32 = 0.95;
+const EMBER_POP_VOLUME: f32 = 0.85;
+const BELLOWS_PUFF_VOLUME: f32 = 0.55;
+const ALEMBIC_BUBBLE_VOLUME: f32 = 0.78;
+const GLASS_CLINK_VOLUME: f32 = 0.55;
+const PARCHMENT_RUSTLE_VOLUME: f32 = 0.42;
+const PARCHMENT_SHUFFLE_VOLUME: f32 = 0.46;
+const INFIRMARY_COUGH_VOLUME: f32 = 0.62;
 const PEBBLE_CHANCE: f32 = 0.3;
 const CROW_THRESHOLD: f32 = 0.35;
 const WIND_GUST_THRESHOLD: f32 = 0.60;
@@ -110,9 +109,6 @@ const INFIRMARY_COUGH_GAP_SECONDS: (f32, f32) = (18.0, 25.0);
 const PROP_DETAIL_REACH: f32 = 5.5;
 const DETAIL_DISTANCE: (f32, f32) = (4.0, 10.0);
 const DETAIL_HEIGHT: (f32, f32) = (0.5, 2.5);
-const CROW_DISTANCE: (f32, f32) = (9.0, 13.0);
-const CROW_HEIGHT: (f32, f32) = (3.5, 5.5);
-const CROW_ANGLE_RANGE: (f32, f32) = (PI + 0.35, TAU - 0.35);
 const GUST_DISTANCE: (f32, f32) = (8.0, 16.0);
 const CREAK_DISTANCE: (f32, f32) = (6.0, 12.0);
 const CREAK_HEIGHT: (f32, f32) = (1.0, 2.5);
@@ -120,11 +116,15 @@ const CANVAS_DISTANCE: (f32, f32) = (7.0, 14.0);
 const DETAIL_PLAYBACK_SPEED: (f32, f32) = (0.9, 1.1);
 const HEARING_SCALE: f32 = 0.25;
 
+#[derive(Message)]
+pub struct InfirmaryCoughed;
+
 pub struct AmbiencePlugin;
 
 impl Plugin for AmbiencePlugin {
     fn build(&self, app: &mut App) {
-        app.insert_resource(DetailClock::new(FIRST_DETAIL_SECONDS, 1))
+        app.add_message::<InfirmaryCoughed>()
+            .insert_resource(DetailClock::new(FIRST_DETAIL_SECONDS, 1))
             .insert_resource(PropDetailClock {
                 clock: DetailClock::new(FIRST_PROP_DETAIL_SECONDS, 0x9E37_79B9),
                 next_apothecary_bubble: true,
@@ -317,6 +317,7 @@ fn start_ambient_loops(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn play_prop_details(
     time: Res<Time>,
     mut clock: ResMut<PropDetailClock>,
@@ -325,6 +326,7 @@ fn play_prop_details(
     sounds: Res<DetailSounds>,
     simulation: Res<SimulationWorld>,
     players: Query<&Transform, With<PlayerAvatar>>,
+    mut coughed: MessageWriter<InfirmaryCoughed>,
 ) {
     if !is_outdoor(&simulation.0) {
         return;
@@ -358,6 +360,7 @@ fn play_prop_details(
             ),
             Transform::from_xyz(infirmary.position.x, 1.1, infirmary.position.z),
         ));
+        coughed.write(InfirmaryCoughed);
     }
     clock.clock.seconds_left -= delta;
     if clock.clock.seconds_left > 0.0 {
@@ -491,50 +494,58 @@ fn play_ambient_details(
     let Ok(player) = players.single() else {
         return;
     };
-    let (sound, volume, hearing_scale, angle, distance, height) = if outdoor {
+    if outdoor {
         let roll = clock.unit();
         if roll < CROW_THRESHOLD {
-            (
-                clock.pick(&sounds.crows).clone(),
-                CROW_VOLUME,
-                CROW_HEARING_SCALE,
-                clock.between(CROW_ANGLE_RANGE),
-                clock.between(CROW_DISTANCE),
-                clock.between(CROW_HEIGHT),
-            )
-        } else if roll < WIND_GUST_THRESHOLD {
+            let sound = clock.pick(&sounds.crows).clone();
+            let settings =
+                PlaybackSettings::DESPAWN.with_speed(clock.between(DETAIL_PLAYBACK_SPEED));
+            commands.spawn((
+                Name::new("AmbientDetail"),
+                SessionEntity,
+                mixer.mixed_sound(sound, SoundCategory::Ambience, CROW_VOLUME, settings),
+            ));
+            return;
+        }
+        let (sound, volume, distance) = if roll < WIND_GUST_THRESHOLD {
             (
                 clock.pick(&sounds.wind_gusts).clone(),
                 WIND_GUST_VOLUME,
-                HEARING_SCALE,
-                clock.unit() * TAU,
                 clock.between(GUST_DISTANCE),
-                clock.between(CREAK_HEIGHT),
             )
         } else if roll < WOOD_CREAK_THRESHOLD {
             (
                 clock.pick(&sounds.wood_creaks).clone(),
                 WOOD_CREAK_VOLUME,
-                HEARING_SCALE,
-                clock.unit() * TAU,
                 clock.between(CREAK_DISTANCE),
-                clock.between(CREAK_HEIGHT),
             )
         } else {
             (
                 clock.pick(&sounds.canvas_flaps).clone(),
                 CANVAS_FLAP_VOLUME,
-                HEARING_SCALE,
-                clock.unit() * TAU,
                 clock.between(CANVAS_DISTANCE),
-                clock.between(CREAK_HEIGHT),
             )
-        }
-    } else if clock.unit() < PEBBLE_CHANCE {
+        };
+        let angle = clock.unit() * TAU;
+        let height = clock.between(CREAK_HEIGHT);
+        let point =
+            player.translation + Vec3::new(angle.cos() * distance, height, angle.sin() * distance);
+        let settings = PlaybackSettings::DESPAWN
+            .with_spatial(true)
+            .with_spatial_scale(SpatialScale::new(HEARING_SCALE))
+            .with_speed(clock.between(DETAIL_PLAYBACK_SPEED));
+        commands.spawn((
+            Name::new("AmbientDetail"),
+            SessionEntity,
+            mixer.mixed_sound(sound, SoundCategory::Ambience, volume, settings),
+            Transform::from_translation(point),
+        ));
+        return;
+    }
+    let (sound, volume, angle, distance, height) = if clock.unit() < PEBBLE_CHANCE {
         (
             clock.pick(&sounds.pebbles).clone(),
             PEBBLE_VOLUME,
-            HEARING_SCALE,
             clock.unit() * TAU,
             clock.between(DETAIL_DISTANCE),
             clock.between(DETAIL_HEIGHT),
@@ -543,7 +554,6 @@ fn play_ambient_details(
         (
             clock.pick(&sounds.drips).clone(),
             DRIP_VOLUME,
-            HEARING_SCALE,
             clock.unit() * TAU,
             clock.between(DETAIL_DISTANCE),
             clock.between(DETAIL_HEIGHT),
@@ -553,7 +563,7 @@ fn play_ambient_details(
         player.translation + Vec3::new(angle.cos() * distance, height, angle.sin() * distance);
     let settings = PlaybackSettings::DESPAWN
         .with_spatial(true)
-        .with_spatial_scale(SpatialScale::new(hearing_scale))
+        .with_spatial_scale(SpatialScale::new(HEARING_SCALE))
         .with_speed(clock.between(DETAIL_PLAYBACK_SPEED));
     commands.spawn((
         Name::new("AmbientDetail"),

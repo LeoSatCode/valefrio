@@ -21,21 +21,24 @@ const SIDE_WALL_SEGMENTS: [f32; 5] = [-8.0, -4.0, 0.0, 4.0, 8.0];
 const INFIRMARY_YAW: f32 = -2.19;
 const FORGE_POSITION: GroundVector = GroundVector::new(-6.0, -5.5);
 const FORGE_YAW: f32 = 0.3;
-const BLACKSMITH_IN_FRONT_OF_THE_FORGE: GroundVector = GroundVector::new(0.6, 1.85);
+const BLACKSMITH_IN_FRONT_OF_THE_FORGE: GroundVector = GroundVector::new(-1.35, 1.85);
+const ANVIL_IN_FRONT_OF_THE_FORGE: GroundVector = GroundVector::new(-1.01, 2.40);
+const ANVIL_YAW_OFFSET: f32 = 0.55;
 pub const VILLAGER_RADIUS: f32 = 0.3;
 const INFIRMARY_PARTS: [(GroundVector, f32, f32); 6] = [
     (GroundVector::new(-0.20, -1.50), 2.05, 0.15),
     (GroundVector::new(-2.48, -0.02), 0.33, 1.48),
     (GroundVector::new(2.32, 0.02), 0.52, 1.58),
     (GroundVector::new(-1.62, 1.12), 0.50, 0.33),
-    (GroundVector::new(-0.59, -0.80), 0.43, 0.26),
-    (GroundVector::new(0.66, -0.36), 0.62, 0.58),
+    (GroundVector::new(-1.87, -0.15), 0.26, 0.62),
+    (GroundVector::new(0.86, -0.03), 0.47, 0.99),
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum PropKind {
     Bonfire,
     Forge,
+    Anvil,
     ApothecaryTent,
     ScribeDesk,
     Infirmary,
@@ -44,6 +47,10 @@ pub enum PropKind {
     PalisadeGate,
     Watchtower,
     Barricade,
+    LogBench,
+    WoodBench,
+    StoneSeat,
+    StumpSeat,
 }
 
 impl PropKind {
@@ -51,6 +58,7 @@ impl PropKind {
         match self {
             Self::Bonfire => Collider::Circle { radius: 1.3 },
             Self::Forge => box_collider(2.2, 1.3),
+            Self::Anvil => Collider::Circle { radius: 0.3 },
             Self::ApothecaryTent => box_collider(1.9, 1.2),
             Self::ScribeDesk => box_collider(1.65, 0.7),
             Self::Infirmary => box_collider(2.6, 1.85),
@@ -59,6 +67,10 @@ impl PropKind {
             Self::PalisadeGate => box_collider(2.26, 0.25),
             Self::Watchtower => box_collider(1.1, 1.1),
             Self::Barricade => box_collider(1.9, 0.95),
+            Self::LogBench => box_collider(0.74, 0.23),
+            Self::WoodBench => box_collider(0.69, 0.18),
+            Self::StoneSeat => box_collider(0.52, 0.36),
+            Self::StumpSeat => Collider::Circle { radius: 0.28 },
         }
     }
 }
@@ -152,9 +164,19 @@ pub fn refuge_layout() -> DungeonLayout {
 pub fn refuge_props() -> Vec<Prop> {
     let mut props = vec![
         Prop::new(PropKind::Bonfire, REFUGE_BONFIRE_POSITION, 0.0),
+        Prop::new(PropKind::LogBench, GroundVector::new(-2.05, -1.45), 0.96),
+        Prop::new(PropKind::WoodBench, GroundVector::new(2.30, -0.45), 1.76),
+        Prop::new(PropKind::StoneSeat, GroundVector::new(0.70, -2.30), -0.30),
+        Prop::new(PropKind::StumpSeat, GroundVector::new(-1.90, 1.45), 0.40),
+        Prop::new(PropKind::StumpSeat, GroundVector::new(1.75, 1.65), -0.80),
         Prop::new(PropKind::Forge, FORGE_POSITION, FORGE_YAW),
+        Prop::new(
+            PropKind::Anvil,
+            FORGE_POSITION + rotated(ANVIL_IN_FRONT_OF_THE_FORGE, FORGE_YAW),
+            FORGE_YAW + ANVIL_YAW_OFFSET,
+        ),
         Prop::new(PropKind::ApothecaryTent, GroundVector::new(-0.5, -7.0), 0.0),
-        Prop::new(PropKind::ScribeDesk, GroundVector::new(6.0, -6.5), -0.3),
+        Prop::new(PropKind::ScribeDesk, GroundVector::new(4.9, -6.5), -0.3),
         Prop::new(
             PropKind::Infirmary,
             GroundVector::new(7.0, 5.0),

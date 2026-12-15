@@ -1,8 +1,12 @@
+use std::f32::consts::FRAC_PI_2;
+use std::time::Duration;
+
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use bevy::world_serialization::WorldInstanceReady;
 use valefrio_sim::{AreaKind, Collider, Prop, PropKind, Simulation};
 
+use crate::ambience::InfirmaryCoughed;
 use crate::occlusion_fade::{ModelOccluder, own_occluder_materials};
 use crate::session::{SessionEntity, SessionSet, session_started};
 use crate::simulation_bridge::SimulationWorld;
@@ -26,19 +30,35 @@ struct PropLight {
     shadows: bool,
 }
 
-const BONFIRE_LIGHT_RADIUS: f32 = 0.35;
+const BONFIRE_LIGHT_RADIUS: f32 = 0.50;
 
-const BONFIRE_LIGHTS: &[PropLight] = &[PropLight {
-    offset: Vec3::new(0.0, 0.7, 0.0),
-    intensity: 1_800_000.0,
-    range: 16.0,
-    color: FIRE_COLOR,
-    shadows: true,
-}];
+const BONFIRE_LIGHTS: &[PropLight] = &[
+    PropLight {
+        offset: Vec3::new(0.0, 0.60, 0.0),
+        intensity: 780_000.0,
+        range: 5.8,
+        color: FIRE_COLOR,
+        shadows: true,
+    },
+    PropLight {
+        offset: Vec3::new(0.0, 0.85, 0.0),
+        intensity: 280_000.0,
+        range: 10.5,
+        color: FIRE_COLOR,
+        shadows: false,
+    },
+];
 const FORGE_LIGHTS: &[PropLight] = &[PropLight {
     offset: Vec3::new(0.5, 0.9, 0.3),
-    intensity: 550_000.0,
-    range: 7.0,
+    intensity: 340_000.0,
+    range: 4.5,
+    color: FIRE_COLOR,
+    shadows: false,
+}];
+const ANVIL_LIGHTS: &[PropLight] = &[PropLight {
+    offset: Vec3::new(0.0, 1.35, 0.0),
+    intensity: 85_000.0,
+    range: 2.3,
     color: FIRE_COLOR,
     shadows: false,
 }];
@@ -63,6 +83,21 @@ const INFIRMARY_ROOF_PARTS: &[&str] = &[
     "infirmary_front_gable",
     "infirmary_crosses",
 ];
+const PATIENT_MODEL_PATH: &str = "models/refuge/infirmary_patient.glb";
+const PATIENT_OFFSET: Vec3 = Vec3::new(0.86, 0.85, 0.82);
+const PATIENT_IDLE_CLIP: usize = 0;
+const PATIENT_COUGH_CLIP: usize = 1;
+const PATIENT_COUGH_BLEND: Duration = Duration::from_millis(220);
+const PATIENT_IDLE_BLEND: Duration = Duration::from_millis(400);
+
+#[derive(Component)]
+struct InfirmaryPatient {
+    graph: Handle<AnimationGraph>,
+    idle: AnimationNodeIndex,
+    cough: AnimationNodeIndex,
+    player_entity: Option<Entity>,
+    coughing: bool,
+}
 
 const INFIRMARY_LIGHTS: &[PropLight] = &[PropLight {
     offset: Vec3::new(0.0, 2.0, 0.0),
@@ -90,7 +125,8 @@ impl Plugin for RefugeArtPlugin {
                 (spawn_refuge, apply_ambient_light)
                     .in_set(SessionSet::Respawn)
                     .run_if(session_started),
-            );
+            )
+            .add_systems(Update, drive_patient_cough);
     }
 }
 
@@ -108,6 +144,7 @@ fn model_path(kind: PropKind) -> &'static str {
     match kind {
         PropKind::Bonfire => "models/refuge/bonfire.glb",
         PropKind::Forge => "models/refuge/forge.glb",
+        PropKind::Anvil => "models/refuge/anvil.glb",
         PropKind::ApothecaryTent => "models/refuge/apothecary_tent.glb",
         PropKind::ScribeDesk => "models/refuge/scribe_desk.glb",
         PropKind::Infirmary => "models/refuge/infirmary.glb",
@@ -116,6 +153,10 @@ fn model_path(kind: PropKind) -> &'static str {
         PropKind::PalisadeGate => "models/refuge/palisade_gate.glb",
         PropKind::Watchtower => "models/refuge/watchtower.glb",
         PropKind::Barricade => "models/refuge/barricade.glb",
+        PropKind::LogBench => "models/refuge/log_bench.glb",
+        PropKind::WoodBench => "models/refuge/wood_bench.glb",
+        PropKind::StoneSeat => "models/refuge/stone_seat.glb",
+        PropKind::StumpSeat => "models/refuge/stump_seat.glb",
     }
 }
 
@@ -123,6 +164,7 @@ fn model_height(kind: PropKind) -> f32 {
     match kind {
         PropKind::Bonfire => 2.2,
         PropKind::Forge => 3.4,
+        PropKind::Anvil => 0.9,
         PropKind::ApothecaryTent => 3.0,
         PropKind::ScribeDesk => 2.7,
         PropKind::Infirmary => 3.3,
@@ -131,6 +173,10 @@ fn model_height(kind: PropKind) -> f32 {
         PropKind::PalisadeGate => 2.5,
         PropKind::Watchtower => 4.9,
         PropKind::Barricade => 1.6,
+        PropKind::LogBench => 0.39,
+        PropKind::WoodBench => 0.45,
+        PropKind::StoneSeat => 0.46,
+        PropKind::StumpSeat => 0.41,
     }
 }
 
@@ -138,6 +184,7 @@ fn lights(kind: PropKind) -> &'static [PropLight] {
     match kind {
         PropKind::Bonfire => BONFIRE_LIGHTS,
         PropKind::Forge => FORGE_LIGHTS,
+        PropKind::Anvil => ANVIL_LIGHTS,
         PropKind::ApothecaryTent => APOTHECARY_LIGHTS,
         PropKind::ScribeDesk => SCRIBE_LIGHTS,
         PropKind::Infirmary => INFIRMARY_LIGHTS,
@@ -174,6 +221,7 @@ fn disable_bonfire_shadows(
 fn spawn_refuge(
     mut commands: Commands,
     asset_server: Res<AssetServer>,
+    mut graphs: ResMut<Assets<AnimationGraph>>,
     simulation: Res<SimulationWorld>,
 ) {
     let props = simulation.0.props();
@@ -203,6 +251,36 @@ fn spawn_refuge(
                         INFIRMARY_ROOF_PARTS,
                     ))
                     .observe(own_occluder_materials);
+                let idle_clip = asset_server.load(
+                    GltfAssetLabel::Animation(PATIENT_IDLE_CLIP).from_asset(PATIENT_MODEL_PATH),
+                );
+                let cough_clip = asset_server.load(
+                    GltfAssetLabel::Animation(PATIENT_COUGH_CLIP).from_asset(PATIENT_MODEL_PATH),
+                );
+                let mut graph = AnimationGraph::new();
+                let idle = graph.add_clip(idle_clip, 1.0, graph.root);
+                let cough = graph.add_clip(cough_clip, 1.0, graph.root);
+                let patient_scene =
+                    asset_server.load(GltfAssetLabel::Scene(0).from_asset(PATIENT_MODEL_PATH));
+                let patient_graph = graphs.add(graph);
+                entity.with_children(|infirmary| {
+                    infirmary
+                        .spawn((
+                            Name::new("InfirmaryPatient"),
+                            InfirmaryPatient {
+                                graph: patient_graph,
+                                idle,
+                                cough,
+                                player_entity: None,
+                                coughing: false,
+                            },
+                            WorldAssetRoot(patient_scene),
+                            Transform::from_translation(PATIENT_OFFSET)
+                                .with_rotation(Quat::from_rotation_x(-FRAC_PI_2)),
+                            Visibility::default(),
+                        ))
+                        .observe(start_patient_breathing);
+                });
             }
             _ => {}
         }
@@ -243,4 +321,60 @@ fn spawn_refuge(
         },
         Transform::default().looking_to(MOON_DIRECTION, Vec3::Y),
     ));
+}
+
+fn start_patient_breathing(
+    ready: On<WorldInstanceReady>,
+    mut patients: Query<&mut InfirmaryPatient>,
+    children: Query<&Children>,
+    mut players: Query<&mut AnimationPlayer>,
+    mut commands: Commands,
+) {
+    let root = ready.event_target();
+    let Ok(mut patient) = patients.get_mut(root) else {
+        return;
+    };
+    for descendant in children.iter_descendants(root) {
+        if let Ok(mut player) = players.get_mut(descendant) {
+            let mut transitions = AnimationTransitions::new();
+            transitions
+                .play(&mut player, patient.idle, Duration::ZERO)
+                .repeat();
+            commands
+                .entity(descendant)
+                .insert((AnimationGraphHandle(patient.graph.clone()), transitions));
+            patient.player_entity = Some(descendant);
+        }
+    }
+}
+
+fn drive_patient_cough(
+    mut coughed: MessageReader<InfirmaryCoughed>,
+    mut patients: Query<&mut InfirmaryPatient>,
+    mut players: Query<(&mut AnimationPlayer, &mut AnimationTransitions)>,
+) {
+    let triggered = coughed.read().next().is_some();
+    for mut patient in &mut patients {
+        let Some(player_entity) = patient.player_entity else {
+            continue;
+        };
+        let Ok((mut player, mut transitions)) = players.get_mut(player_entity) else {
+            continue;
+        };
+        if triggered {
+            transitions.play(&mut player, patient.cough, PATIENT_COUGH_BLEND);
+            patient.coughing = true;
+            continue;
+        }
+        if patient.coughing
+            && player
+                .animation(patient.cough)
+                .is_none_or(|active| active.is_finished())
+        {
+            transitions
+                .play(&mut player, patient.idle, PATIENT_IDLE_BLEND)
+                .repeat();
+            patient.coughing = false;
+        }
+    }
 }
