@@ -422,7 +422,7 @@ impl Simulation {
             .iter()
             .chain(self.layout.walls())
             .copied()
-            .chain(self.props.iter().map(Prop::obstacle))
+            .chain(self.props.iter().flat_map(Prop::obstacles))
             .any(|obstacle| obstacle.blocks_segment(from, to))
     }
 
@@ -1672,7 +1672,7 @@ impl Simulation {
                     .map(Creature::obstacle),
             )
             .chain(self.layout.walls().iter().copied())
-            .chain(self.props.iter().map(Prop::obstacle))
+            .chain(self.props.iter().flat_map(Prop::obstacles))
             .chain(player_body)
             .filter(|blocker| blocker.position.distance_to(wanted) < COLLISION_REACH)
             .collect();

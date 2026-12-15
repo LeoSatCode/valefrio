@@ -19,6 +19,14 @@ const FRONT_WALL_SEGMENTS: [f32; 5] = [-10.0, -6.0, 2.0, 6.0, 10.0];
 const DAMAGED_FRONT_X: f32 = -2.0;
 const SIDE_WALL_SEGMENTS: [f32; 5] = [-8.0, -4.0, 0.0, 4.0, 8.0];
 const INFIRMARY_YAW: f32 = -2.19;
+const INFIRMARY_PARTS: [(GroundVector, f32, f32); 6] = [
+    (GroundVector::new(-0.20, -1.50), 2.05, 0.15),
+    (GroundVector::new(-2.48, -0.02), 0.33, 1.48),
+    (GroundVector::new(2.32, 0.02), 0.52, 1.58),
+    (GroundVector::new(-1.62, 1.12), 0.50, 0.33),
+    (GroundVector::new(-0.59, -0.80), 0.43, 0.26),
+    (GroundVector::new(0.66, -0.36), 0.62, 0.58),
+];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum PropKind {
@@ -37,7 +45,7 @@ pub enum PropKind {
 impl PropKind {
     pub const fn collider(self) -> Collider {
         match self {
-            Self::Bonfire => Collider::Circle { radius: 1.05 },
+            Self::Bonfire => Collider::Circle { radius: 1.3 },
             Self::Forge => box_collider(2.2, 1.3),
             Self::ApothecaryTent => box_collider(1.9, 1.2),
             Self::ScribeDesk => box_collider(1.65, 0.7),
@@ -73,8 +81,25 @@ impl Prop {
         }
     }
 
-    pub const fn obstacle(&self) -> Obstacle {
-        Obstacle::new(self.position, self.yaw, self.kind.collider())
+    pub fn obstacles(&self) -> Vec<Obstacle> {
+        if self.kind == PropKind::Infirmary {
+            let (sin, cos) = self.yaw.sin_cos();
+            return INFIRMARY_PARTS
+                .iter()
+                .map(|&(offset, half_width, half_depth)| {
+                    let rotated = GroundVector::new(
+                        offset.x * cos + offset.z * sin,
+                        -offset.x * sin + offset.z * cos,
+                    );
+                    Obstacle::new(
+                        self.position + rotated,
+                        self.yaw,
+                        box_collider(half_width, half_depth),
+                    )
+                })
+                .collect();
+        }
+        vec![Obstacle::new(self.position, self.yaw, self.kind.collider())]
     }
 }
 

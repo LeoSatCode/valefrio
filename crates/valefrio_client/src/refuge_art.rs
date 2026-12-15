@@ -56,6 +56,14 @@ const SCRIBE_LIGHTS: &[PropLight] = &[PropLight {
     color: LANTERN_COLOR,
     shadows: false,
 }];
+const INFIRMARY_INTERIOR_MIN: Vec2 = Vec2::new(-2.35, -1.65);
+const INFIRMARY_INTERIOR_MAX: Vec2 = Vec2::new(1.95, 1.85);
+const INFIRMARY_ROOF_PARTS: &[&str] = &[
+    "infirmary_roof",
+    "infirmary_front_gable",
+    "infirmary_crosses",
+];
+
 const INFIRMARY_LIGHTS: &[PropLight] = &[PropLight {
     offset: Vec3::new(0.0, 2.0, 0.0),
     intensity: 180_000.0,
@@ -178,14 +186,25 @@ fn spawn_refuge(
             Name::new(format!("{:?}", prop.kind)),
             SessionEntity,
             WorldAssetRoot(scene),
-            ModelOccluder::new(occluder_half_extents(prop)),
             Transform::from_xyz(prop.position.x, 0.0, prop.position.z)
                 .with_rotation(Quat::from_rotation_y(prop.yaw)),
             Visibility::default(),
         ));
-        entity.observe(own_occluder_materials);
-        if prop.kind == PropKind::Bonfire {
-            entity.observe(disable_bonfire_shadows);
+        match prop.kind {
+            PropKind::Bonfire => {
+                entity.observe(disable_bonfire_shadows);
+            }
+            PropKind::Infirmary => {
+                entity
+                    .insert(ModelOccluder::roof_cutaway(
+                        occluder_half_extents(prop),
+                        INFIRMARY_INTERIOR_MIN,
+                        INFIRMARY_INTERIOR_MAX,
+                        INFIRMARY_ROOF_PARTS,
+                    ))
+                    .observe(own_occluder_materials);
+            }
+            _ => {}
         }
         entity.with_children(|model| {
             for light in lights(prop.kind) {

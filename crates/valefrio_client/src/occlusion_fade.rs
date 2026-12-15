@@ -35,19 +35,36 @@ impl CameraOccluder {
     }
 }
 
+struct FadedPart {
+    entity: Entity,
+    material: Handle<StandardMaterial>,
+    opaque_mode: AlphaMode,
+}
+
 #[derive(Component)]
 pub struct ModelOccluder {
     half_extents: Vec3,
+    interior: Option<(Vec2, Vec2)>,
+    mesh_names: Option<&'static [&'static str]>,
+    hidden_alpha: f32,
     alpha: f32,
-    materials: Vec<(Handle<StandardMaterial>, AlphaMode)>,
+    parts: Vec<FadedPart>,
 }
 
 impl ModelOccluder {
-    pub fn new(half_extents: Vec3) -> Self {
+    pub fn roof_cutaway(
+        half_extents: Vec3,
+        interior_min: Vec2,
+        interior_max: Vec2,
+        mesh_names: &'static [&'static str],
+    ) -> Self {
         Self {
             half_extents,
+            interior: Some((interior_min, interior_max)),
+            mesh_names: Some(mesh_names),
+            hidden_alpha: 0.0,
             alpha: 1.0,
-            materials: Vec::new(),
+            parts: Vec::new(),
         }
     }
 }
@@ -56,6 +73,7 @@ pub fn own_occluder_materials(
     ready: On<WorldInstanceReady>,
     mut occluders: Query<&mut ModelOccluder>,
     children: Query<&Children>,
+    names: Query<&Name>,
     mut meshes: Query<&mut MeshMaterial3d<StandardMaterial>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
@@ -63,7 +81,19 @@ pub fn own_occluder_materials(
     let Ok(mut occluder) = occluders.get_mut(model) else {
         return;
     };
-    for descendant in children.iter_descendants(model) {
+    let targets: Vec<Entity> = match occluder.mesh_names {
+        Some(allowed) => children
+            .iter_descendants(model)
+            .filter(|&entity| {
+                names
+                    .get(entity)
+                    .is_ok_and(|name| allowed.contains(&name.as_str()))
+            })
+            .flat_map(|named| std::iter::once(named).chain(children.iter_descendants(named)))
+            .collect(),
+        None => children.iter_descendants(model).collect(),
+    };
+    for descendant in targets {
         let Ok(mut mesh_material) = meshes.get_mut(descendant) else {
             continue;
         };
@@ -73,23 +103,16 @@ pub fn own_occluder_materials(
         let opaque_mode = original.alpha_mode;
         let handle = materials.add(original);
         mesh_material.0 = handle.clone();
-        occluder.materials.push((handle, opaque_mode));
+        occluder.parts.push(FadedPart {
+            entity: descendant,
+            material: handle,
+            opaque_mode,
+        });
     }
 }
 
-fn faded_alpha(
-    eye: Vec3,
-    feet: Vec3,
-    center: Vec3,
-    half_extents: Vec3,
-    alpha: f32,
-    blend: f32,
-) -> f32 {
-    let half = half_extents + Vec3::splat(SIGHT_MARGIN);
-    let hides_player = SIGHT_HEIGHTS
-        .iter()
-        .any(|&height| segment_hits_box(eye, feet + Vec3::Y * height, center, half));
-    let target = if hides_player { FADED_ALPHA } else { 1.0 };
+fn faded_alpha(hides_player: bool, hidden_alpha: f32, alpha: f32, blend: f32) -> f32 {
+    let target = if hides_player { hidden_alpha } else { 1.0 };
     if (target - alpha).abs() < ALPHA_EPSILON {
         target
     } else {
@@ -97,11 +120,19 @@ fn faded_alpha(
     }
 }
 
+fn box_hides_player(eye: Vec3, feet: Vec3, center: Vec3, half_extents: Vec3) -> bool {
+    let half = half_extents + Vec3::splat(SIGHT_MARGIN);
+    SIGHT_HEIGHTS
+        .iter()
+        .any(|&height| segment_hits_box(eye, feet + Vec3::Y * height, center, half))
+}
+
 fn fade_model_occluders(
     time: Res<Time>,
     cameras: Query<&GlobalTransform, With<Camera3d>>,
     players: Query<&GlobalTransform, With<PlayerAvatar>>,
     mut occluders: Query<(&GlobalTransform, &mut ModelOccluder)>,
+    mut visibilities: Query<&mut Visibility>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     let (Ok(camera), Ok(player)) = (cameras.single(), players.single()) else {
@@ -110,25 +141,40 @@ fn fade_model_occluders(
     let blend = 1.0 - (-FADE_SHARPNESS * time.delta_secs()).exp();
     for (transform, mut occluder) in &mut occluders {
         let center = transform.translation() + Vec3::Y * occluder.half_extents.y;
-        let alpha = faded_alpha(
-            camera.translation(),
-            player.translation(),
-            center,
-            occluder.half_extents,
-            occluder.alpha,
-            blend,
-        );
+        let inside = occluder.interior.is_some_and(|(min, max)| {
+            let local = transform
+                .affine()
+                .inverse()
+                .transform_point3(player.translation());
+            (min.x..=max.x).contains(&local.x) && (min.y..=max.y).contains(&local.z)
+        });
+        let hides_player = inside
+            || box_hides_player(
+                camera.translation(),
+                player.translation(),
+                center,
+                occluder.half_extents,
+            );
+        let alpha = faded_alpha(hides_player, occluder.hidden_alpha, occluder.alpha, blend);
         if alpha == occluder.alpha {
             continue;
         }
         occluder.alpha = alpha;
-        for (handle, opaque_mode) in &occluder.materials {
-            if let Some(mut material) = materials.get_mut(handle) {
+        let visibility = if alpha <= ALPHA_EPSILON {
+            Visibility::Hidden
+        } else {
+            Visibility::Inherited
+        };
+        for part in &occluder.parts {
+            if let Ok(mut part_visibility) = visibilities.get_mut(part.entity) {
+                part_visibility.set_if_neq(visibility);
+            }
+            if let Some(mut material) = materials.get_mut(&part.material) {
                 material.base_color.set_alpha(alpha);
                 material.alpha_mode = if alpha < 1.0 {
                     AlphaMode::Blend
                 } else {
-                    *opaque_mode
+                    part.opaque_mode
                 };
             }
         }
@@ -153,14 +199,9 @@ fn fade_camera_occluders(
     let feet = player.translation();
     let blend = 1.0 - (-FADE_SHARPNESS * time.delta_secs()).exp();
     for (transform, mut occluder, material) in &mut occluders {
-        let alpha = faded_alpha(
-            eye,
-            feet,
-            transform.translation(),
-            occluder.half_extents,
-            occluder.alpha,
-            blend,
-        );
+        let hides_player =
+            box_hides_player(eye, feet, transform.translation(), occluder.half_extents);
+        let alpha = faded_alpha(hides_player, FADED_ALPHA, occluder.alpha, blend);
         if alpha == occluder.alpha {
             continue;
         }

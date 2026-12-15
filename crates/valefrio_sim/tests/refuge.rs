@@ -141,3 +141,27 @@ fn the_hero_cannot_walk_into_the_bonfire() {
         .distance_to(REFUGE_BONFIRE_POSITION);
     assert!(distance >= radius + PLAYER_RADIUS - 0.01, "{distance}");
 }
+
+#[test]
+fn the_hero_can_walk_into_the_infirmary_through_its_doorway() {
+    let mut simulation = Simulation::at_refuge();
+    let infirmary = simulation
+        .props()
+        .iter()
+        .find(|prop| prop.kind == PropKind::Infirmary)
+        .copied()
+        .expect("refuge has an infirmary");
+    let (sin, cos) = infirmary.yaw.sin_cos();
+    let inward = GroundVector::new(-sin, -cos);
+    simulation.player_mut().position = infirmary.position - inward * 3.0;
+
+    walk(&mut simulation, inward, 120);
+
+    let offset = simulation.player().position - infirmary.position;
+    let local_x = offset.x * cos - offset.z * sin;
+    let local_z = offset.x * sin + offset.z * cos;
+    assert!(
+        (-2.0..=1.6).contains(&local_x) && (-1.2..=1.3).contains(&local_z),
+        "expected hero inside infirmary, got local ({local_x:.2}, {local_z:.2})"
+    );
+}
