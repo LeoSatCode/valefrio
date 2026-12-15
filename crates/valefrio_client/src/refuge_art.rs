@@ -1,16 +1,22 @@
+use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
-use valefrio_sim::{Collider, Prop, PropKind};
+use bevy::world_serialization::WorldInstanceReady;
+use valefrio_sim::{AreaKind, Collider, Prop, PropKind, Simulation};
 
 use crate::occlusion_fade::{ModelOccluder, own_occluder_materials};
 use crate::session::{SessionEntity, SessionSet, session_started};
 use crate::simulation_bridge::SimulationWorld;
 use crate::torch_flicker::TorchFlame;
 
-const FIRE_COLOR: Color = Color::srgb(1.0, 0.55, 0.22);
-const LANTERN_COLOR: Color = Color::srgb(1.0, 0.68, 0.36);
-const MOON_COLOR: Color = Color::srgb(0.55, 0.65, 0.95);
-const MOON_ILLUMINANCE: f32 = 6.0;
-const MOON_DIRECTION: Vec3 = Vec3::new(-0.4, -1.0, -0.6);
+const FIRE_COLOR: Color = Color::srgb(1.0, 0.52, 0.18);
+const LANTERN_COLOR: Color = Color::srgb(1.0, 0.68, 0.34);
+const MOON_COLOR: Color = Color::srgb(0.58, 0.70, 1.0);
+const MOON_ILLUMINANCE: f32 = 650.0;
+const MOON_DIRECTION: Vec3 = Vec3::new(0.45, -0.85, 0.45);
+const DUNGEON_AMBIENT_COLOR: Color = Color::srgb(0.35, 0.4, 0.5);
+const DUNGEON_AMBIENT_BRIGHTNESS: f32 = 3.0;
+const OUTDOOR_AMBIENT_COLOR: Color = Color::srgb(0.45, 0.55, 0.82);
+const OUTDOOR_AMBIENT_BRIGHTNESS: f32 = 160.0;
 
 struct PropLight {
     offset: Vec3,
@@ -20,52 +26,73 @@ struct PropLight {
     shadows: bool,
 }
 
+const BONFIRE_LIGHT_RADIUS: f32 = 0.35;
+
 const BONFIRE_LIGHTS: &[PropLight] = &[PropLight {
-    offset: Vec3::new(0.0, 0.8, 0.0),
-    intensity: 2_400_000.0,
+    offset: Vec3::new(0.0, 0.7, 0.0),
+    intensity: 1_800_000.0,
     range: 16.0,
     color: FIRE_COLOR,
     shadows: true,
 }];
 const FORGE_LIGHTS: &[PropLight] = &[PropLight {
     offset: Vec3::new(0.5, 0.9, 0.3),
-    intensity: 300_000.0,
-    range: 5.0,
+    intensity: 550_000.0,
+    range: 7.0,
     color: FIRE_COLOR,
     shadows: false,
 }];
 const APOTHECARY_LIGHTS: &[PropLight] = &[PropLight {
     offset: Vec3::new(0.6, 1.2, 0.2),
-    intensity: 60_000.0,
-    range: 3.5,
+    intensity: 160_000.0,
+    range: 5.5,
     color: LANTERN_COLOR,
     shadows: false,
 }];
 const SCRIBE_LIGHTS: &[PropLight] = &[PropLight {
     offset: Vec3::new(-1.0, 1.15, -0.25),
-    intensity: 80_000.0,
-    range: 4.0,
+    intensity: 200_000.0,
+    range: 6.0,
     color: LANTERN_COLOR,
     shadows: false,
 }];
 const INFIRMARY_LIGHTS: &[PropLight] = &[PropLight {
     offset: Vec3::new(0.0, 2.0, 0.0),
-    intensity: 90_000.0,
-    range: 5.0,
+    intensity: 180_000.0,
+    range: 6.5,
     color: LANTERN_COLOR,
     shadows: false,
 }];
+
+pub fn is_outdoor(simulation: &Simulation) -> bool {
+    simulation
+        .layout()
+        .areas()
+        .iter()
+        .any(|area| area.kind == AreaKind::Ground)
+}
 
 pub struct RefugeArtPlugin;
 
 impl Plugin for RefugeArtPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, spawn_refuge).add_systems(
-            Update,
-            spawn_refuge
-                .in_set(SessionSet::Respawn)
-                .run_if(session_started),
-        );
+        app.add_systems(Startup, (spawn_refuge, apply_ambient_light))
+            .add_systems(
+                Update,
+                (spawn_refuge, apply_ambient_light)
+                    .in_set(SessionSet::Respawn)
+                    .run_if(session_started),
+            );
+    }
+}
+
+fn apply_ambient_light(simulation: Res<SimulationWorld>, mut ambient: ResMut<GlobalAmbientLight>) {
+    if is_outdoor(&simulation.0) {
+        ambient.color = OUTDOOR_AMBIENT_COLOR;
+        ambient.brightness = OUTDOOR_AMBIENT_BRIGHTNESS;
+    } else {
+        ambient.color = DUNGEON_AMBIENT_COLOR;
+        ambient.brightness = DUNGEON_AMBIENT_BRIGHTNESS;
     }
 }
 
@@ -123,6 +150,19 @@ fn occluder_half_extents(prop: &Prop) -> Vec3 {
     )
 }
 
+fn disable_bonfire_shadows(
+    ready: On<WorldInstanceReady>,
+    children: Query<&Children>,
+    meshes: Query<(), With<Mesh3d>>,
+    mut commands: Commands,
+) {
+    for descendant in children.iter_descendants(ready.event_target()) {
+        if meshes.contains(descendant) {
+            commands.entity(descendant).insert(NotShadowCaster);
+        }
+    }
+}
+
 fn spawn_refuge(
     mut commands: Commands,
     asset_server: Res<AssetServer>,
@@ -134,36 +174,44 @@ fn spawn_refuge(
     }
     for prop in props {
         let scene = asset_server.load(GltfAssetLabel::Scene(0).from_asset(model_path(prop.kind)));
-        commands
-            .spawn((
-                Name::new(format!("{:?}", prop.kind)),
-                SessionEntity,
-                WorldAssetRoot(scene),
-                ModelOccluder::new(occluder_half_extents(prop)),
-                Transform::from_xyz(prop.position.x, 0.0, prop.position.z)
-                    .with_rotation(Quat::from_rotation_y(prop.yaw)),
-                Visibility::default(),
-            ))
-            .observe(own_occluder_materials)
-            .with_children(|model| {
-                for light in lights(prop.kind) {
-                    model.spawn((
-                        Name::new("PropLight"),
-                        TorchFlame {
-                            base_intensity: light.intensity,
-                            base_offset: light.offset,
-                        },
-                        PointLight {
-                            color: light.color,
-                            intensity: light.intensity,
-                            range: light.range,
-                            shadow_maps_enabled: light.shadows,
-                            ..default()
-                        },
-                        Transform::from_translation(light.offset),
-                    ));
-                }
-            });
+        let mut entity = commands.spawn((
+            Name::new(format!("{:?}", prop.kind)),
+            SessionEntity,
+            WorldAssetRoot(scene),
+            ModelOccluder::new(occluder_half_extents(prop)),
+            Transform::from_xyz(prop.position.x, 0.0, prop.position.z)
+                .with_rotation(Quat::from_rotation_y(prop.yaw)),
+            Visibility::default(),
+        ));
+        entity.observe(own_occluder_materials);
+        if prop.kind == PropKind::Bonfire {
+            entity.observe(disable_bonfire_shadows);
+        }
+        entity.with_children(|model| {
+            for light in lights(prop.kind) {
+                let radius = if prop.kind == PropKind::Bonfire {
+                    BONFIRE_LIGHT_RADIUS
+                } else {
+                    0.0
+                };
+                model.spawn((
+                    Name::new("PropLight"),
+                    TorchFlame {
+                        base_intensity: light.intensity,
+                        base_offset: light.offset,
+                    },
+                    PointLight {
+                        color: light.color,
+                        intensity: light.intensity,
+                        range: light.range,
+                        radius,
+                        shadow_maps_enabled: light.shadows,
+                        ..default()
+                    },
+                    Transform::from_translation(light.offset),
+                ));
+            }
+        });
     }
     commands.spawn((
         Name::new("Moonlight"),
@@ -171,7 +219,7 @@ fn spawn_refuge(
         DirectionalLight {
             color: MOON_COLOR,
             illuminance: MOON_ILLUMINANCE,
-            shadow_maps_enabled: false,
+            shadow_maps_enabled: true,
             ..default()
         },
         Transform::default().looking_to(MOON_DIRECTION, Vec3::Y),

@@ -49,7 +49,11 @@ Seven 256 px tiles (2 m each, like the dungeon floor): dirt, grass, stones, fros
 
 ## Light
 
-The bonfire is a flickering shadow-casting point light (`TorchFlame`, 2.4 M lumens, 16 m); the forge, the apothecary's alembic, the scribe's lantern and the infirmary have small lights without shadows (only the hero's torch and the fire cast shadows). A dim blue `DirectionalLight` stands in for the moon. All are `SessionEntity` and leave on the next travel. Values are a first guess, tuned by the user in the game.
+Outdoor areas (`refuge_art::is_outdoor`, detected from `AreaKind::Ground`) switch off the dungeon's low-light suspense setup on `Startup` and `SessionSet::Respawn`:
+- **Hero torch:** not spawned outdoors (`arena.rs`).
+- **Moonlight and ambient:** `DirectionalLight` with shadows (`650` lux, cool blue from back-left, matching `refuge_layout.png`) and `GlobalAmbientLight` at brightness `160` (restored to `3` in the dungeon).
+- **Warm camp lights:** the bonfire (`TorchFlame`, `1.8 M` lumens, `16 m`, `radius 0.35`, casting shadows; its own meshes carry `NotShadowCaster` on `WorldInstanceReady` so the cauldron, flames and tripod do not block the firelight), forge (`550 k`, `7 m`), apothecary (`160 k`, `5.5 m`), scribe (`200 k`, `6 m`) and infirmary (`180 k`, `6.5 m`). All are `SessionEntity` and leave on the next travel.
+- **Fog and post-processing:** `follow_camera.rs` switches to light night mist (`density 0.016`, dark blue-slate) and `post_processing.rs` uses lighter vignette/shadow grading (`OUTDOOR_GRADING`) while keeping the PS1 dithering and 32 color levels.
 
 ## Traps
 

@@ -2,6 +2,7 @@ use bevy::prelude::*;
 use valefrio_sim::{Gait, GroundVector, SimulationEvent};
 
 use crate::hero::{HeroModel, HeroPose, hero_model_bundle, prepare_hero_rig};
+use crate::refuge_art::is_outdoor;
 use crate::session::{SessionEntity, SessionSet, session_started};
 use crate::simulation_bridge::{SimulationOutput, SimulationSet, SimulationWorld};
 use crate::torch_flicker::TorchFlame;
@@ -74,21 +75,23 @@ fn spawn_player(
             player
                 .spawn(hero_model_bundle(&asset_server))
                 .observe(prepare_hero_rig);
-            player.spawn((
-                Name::new("Torch"),
-                TorchFlame {
-                    base_intensity: TORCH_INTENSITY,
-                    base_offset: TORCH_OFFSET,
-                },
-                PointLight {
-                    color: TORCH_COLOR,
-                    intensity: TORCH_INTENSITY,
-                    range: TORCH_RANGE,
-                    shadow_maps_enabled: true,
-                    ..default()
-                },
-                Transform::from_translation(TORCH_OFFSET),
-            ));
+            if !is_outdoor(&simulation.0) {
+                player.spawn((
+                    Name::new("Torch"),
+                    TorchFlame {
+                        base_intensity: TORCH_INTENSITY,
+                        base_offset: TORCH_OFFSET,
+                    },
+                    PointLight {
+                        color: TORCH_COLOR,
+                        intensity: TORCH_INTENSITY,
+                        range: TORCH_RANGE,
+                        shadow_maps_enabled: true,
+                        ..default()
+                    },
+                    Transform::from_translation(TORCH_OFFSET),
+                ));
+            }
         });
 }
 

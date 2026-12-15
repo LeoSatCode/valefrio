@@ -10,15 +10,16 @@ use bevy::shader::ShaderRef;
 use bevy::window::PrimaryWindow;
 
 use crate::follow_camera::FollowCamera;
+use crate::refuge_art::is_outdoor;
+use crate::session::{SessionSet, session_started};
+use crate::simulation_bridge::SimulationWorld;
 
 const SCREEN_HEIGHT: u32 = 540;
 const DEFAULT_ASPECT_RATIO: f32 = 16.0 / 9.0;
 const COLOR_LEVELS: f32 = 32.0;
 const DITHER_STRENGTH: f32 = 0.6;
-const VIGNETTE_STRENGTH: f32 = 0.6;
-const SHADOW_LIFT: f32 = 0.3;
-const SHADOW_DESATURATION: f32 = 0.6;
-const SHADOW_COOLING: f32 = 0.6;
+const DUNGEON_GRADING: Vec4 = Vec4::new(0.6, 0.3, 0.6, 0.6);
+const OUTDOOR_GRADING: Vec4 = Vec4::new(0.22, 0.2, 0.35, 0.45);
 const BLOOM_INTENSITY: f32 = 0.08;
 const BLOOM_THRESHOLD: f32 = 0.6;
 const BLOOM_THRESHOLD_SOFTNESS: f32 = 0.3;
@@ -31,6 +32,12 @@ impl Plugin for PostProcessingPlugin {
         app.add_plugins(UiMaterialPlugin::<RetroScreenMaterial>::default())
             .add_systems(PreStartup, create_retro_screen)
             .add_systems(Startup, spawn_presenter)
+            .add_systems(
+                Update,
+                apply_screen_grading
+                    .in_set(SessionSet::Respawn)
+                    .run_if(session_started),
+            )
             .add_systems(Update, fit_screen_to_window)
             .add_observer(render_follow_camera_to_screen);
     }
@@ -61,21 +68,24 @@ struct RetroScreenMaterial {
 }
 
 impl RetroScreenMaterial {
-    fn new(screen: Handle<Image>, size: UVec2) -> Self {
+    fn new(screen: Handle<Image>, size: UVec2, outdoor: bool) -> Self {
         Self {
             resolution_and_palette: Self::resolution_and_palette(size),
-            grading: Vec4::new(
-                VIGNETTE_STRENGTH,
-                SHADOW_LIFT,
-                SHADOW_DESATURATION,
-                SHADOW_COOLING,
-            ),
+            grading: Self::grading(outdoor),
             screen,
         }
     }
 
     fn resolution_and_palette(size: UVec2) -> Vec4 {
         Vec4::new(size.x as f32, size.y as f32, COLOR_LEVELS, DITHER_STRENGTH)
+    }
+
+    fn grading(outdoor: bool) -> Vec4 {
+        if outdoor {
+            OUTDOOR_GRADING
+        } else {
+            DUNGEON_GRADING
+        }
     }
 }
 
@@ -103,10 +113,15 @@ fn create_retro_screen(mut commands: Commands, mut images: ResMut<Assets<Image>>
 
 fn spawn_presenter(
     mut commands: Commands,
+    simulation: Res<SimulationWorld>,
     mut screen: ResMut<RetroScreen>,
     mut materials: ResMut<Assets<RetroScreenMaterial>>,
 ) {
-    let material = materials.add(RetroScreenMaterial::new(screen.image.clone(), screen.size));
+    let material = materials.add(RetroScreenMaterial::new(
+        screen.image.clone(),
+        screen.size,
+        is_outdoor(&simulation.0),
+    ));
     screen.material = Some(material.clone());
     commands.spawn((Name::new("PresenterCamera"), Camera2d, IsDefaultUiCamera));
     commands.spawn((
@@ -121,6 +136,18 @@ fn spawn_presenter(
         GlobalZIndex(i32::MIN),
         Pickable::IGNORE,
     ));
+}
+
+fn apply_screen_grading(
+    simulation: Res<SimulationWorld>,
+    screen: Res<RetroScreen>,
+    mut materials: ResMut<Assets<RetroScreenMaterial>>,
+) {
+    if let Some(handle) = &screen.material
+        && let Some(mut material) = materials.get_mut(handle)
+    {
+        material.grading = RetroScreenMaterial::grading(is_outdoor(&simulation.0));
+    }
 }
 
 fn render_follow_camera_to_screen(
