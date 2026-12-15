@@ -23,6 +23,8 @@ PROPS = {
     "wood_bench": ("bonfire_seats", "wood_bench_"),
     "stone_seat": ("bonfire_seats", "stone_seat_"),
     "stump_seat": ("bonfire_seats", "stump_seat_"),
+    "storehouse": ("storehouse", "storehouse_"),
+    "well": ("well", "well_"),
 }
 
 
@@ -75,9 +77,12 @@ def export_prop(name, source, prefix, output_dir):
 
 
 def main():
-    output_dir = Path(sys.argv[sys.argv.index("--") + 1]).resolve()
+    arguments = sys.argv[sys.argv.index("--") + 1:]
+    output_dir = Path(arguments[0]).resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
-    for name, (source, prefix) in PROPS.items():
+    chosen = arguments[1:] or list(PROPS)
+    for name in chosen:
+        source, prefix = PROPS[name]
         export_prop(name, source, prefix, output_dir)
 
 

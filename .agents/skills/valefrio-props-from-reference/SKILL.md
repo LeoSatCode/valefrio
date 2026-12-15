@@ -14,7 +14,7 @@ The user generates a reference sheet in ChatGPT and asks for the model by script
 | Shared texture code | `tools/prop_textures.py` (`build_textures`: crop, nearest, seamless, optional planks and brighten) |
 | Shared model code | `tools/prop_builder.py` (shape helpers, materials, world UVs, `cylinder_uvs`, `make_object`, previews, `run`) |
 | Per prop | `tools/build_<prop>_textures.py` (just the crop boxes) and `tools/build_<prop>.py` (the shapes) |
-| Props done | `forge` (collection `Forge`), `apothecary` (collection `Apothecary`), `scribe` (collection `Scribe`), `infirmary` (collection `Infirmary`), `bonfire` (collection `Bonfire`), `palisade` (collection `Palisade`) |
+| Props done | `forge` (collection `Forge`), `apothecary` (collection `Apothecary`), `scribe` (collection `Scribe`), `infirmary` (collection `Infirmary`), `bonfire` (collection `Bonfire`), `palisade` (collection `Palisade`), `storehouse` (collection `Storehouse`), `well` (collection `Well`) |
 | Output | `Models/<prop>/textures/*.png`, `Models/<prop>/<prop>.blend` |
 | Previews | `screenshots/<prop>/` (ignored by git) |
 
@@ -67,6 +67,8 @@ Reading the sheet: GPT views are **not** truly orthographic (the roof underside 
 - **Emblem patches on cloth (`Infirmary`)**: crop a clean seamless patch of the red emblem cloth (`infirmary_red`) and lay thin cross shapes (`add_box` on walls/banner, `add_sheet` hugging `roof_z` on the pitched roof) proud of the canvas by ~1.5 cm so emblems stay sharp without distorting on tattered hems.
 - **Stone ring, tripod & chain (`Bonfire`)**: squashed low-poly `add_sphere` boulders (`segments=7, rings=4, squash=0.65..0.85`) read as rugged fieldstones (cylinders look like flat drums); alternating 90° rectangular `add_rotated_box` links form a legible iron chain hanging a cast-iron cauldron from a 3-pole tripod lashed with stacked tilted rope cylinders.
 - **Modular defensive kit (`Palisade`)**: lay multi-piece kits (segment, damaged segment, 90° corner, double gate, watchtower, barricade) along a single `X` row so front/back/top views and per-module close-ups never occlude each other; split sharpened stakes into bark shaft + brightened conical tip (`palisade_tip`) and bind rails with `add_rope_x`.
+- **Supply storehouse (`Storehouse`)**: continuous asymmetric gable + right lean-to roof (`roof_height(x)` with solid plank sheathing under jittered overlapping roof boards so orthographic side views leak no sky gaps), X-braced crates with near-black iron corner hardware, leaning 12-segment spoked cart wheel with an iron tire ring, and plump lying/standing burlap grain sacks with pinched tied necks (`flattened` cloth crop).
+- **Hollow masonry & bucket (`Well`)**: `add_hollow_taper` builds genuine hollow circular rings (the stone curb + overhanging coping rim over a deep water disk, and the tapered wooden bucket wall over a recessed water disk) so top and 3/4 views look open inside instead of capped; broken-plank roof holes are cut by splitting selected boards into upper/lower stubs while keeping intact boards snug (`board_w + 0.004`) so no unwanted pinstripe slits appear.
 
 ### Pitfalls met
 - Tent interiors are lit like the outside in Workbench; the dark interior of the sheet comes from the game's torch light, so do not paint it into the textures.
@@ -77,6 +79,7 @@ Reading the sheet: GPT views are **not** truly orthographic (the roof underside 
 - A long front valance on a cantilevered awning can hang down in front of a hanging map in the orthographic front view; keep `VALANCE_DROP` short enough to clear the map.
 - Keep tent ridge beams tucked below `roof_z` and hang freestanding banners forward of their mast; otherwise beams slice roof emblems in the top view and masts cut banner crosses in half. Exterior barrels next to canvas walls must sit at least `radius + 0.06 m` outside the wall plane so they never poke indoors.
 - Placing modular kit pieces in two rows (`y` front and back) makes front views overlap and can trap a back-row close-up camera inside a front-row structure (e.g. watchtower legs); lay multi-piece kits in a single unobstructed row along `X`.
+- Separate jittered roof boards with small gaps between them let the background show through as vertical slits in orthographic side views; place a solid roof sheathing slab just below the outer boards. Also check standing/lying squashed `add_sphere` sacks from the side so their bottom never dips below `z = 0`.
 
 ## 4. Running it
 Textures, then the model with previews (from the repository root):
@@ -93,6 +96,10 @@ python tools/build_bonfire_textures.py Models/bonfire/textures
 & "C:\Program Files\Blender Foundation\Blender 5.2\blender.exe" -b --factory-startup --python tools/build_bonfire.py -- Models/bonfire/bonfire.blend "$PWD\screenshots\bonfire"
 python tools/build_palisade_textures.py Models/palisade/textures
 & "C:\Program Files\Blender Foundation\Blender 5.2\blender.exe" -b --factory-startup --python tools/build_palisade.py -- Models/palisade/palisade.blend "$PWD\screenshots\palisade"
+python tools/build_storehouse_textures.py Models/storehouse/textures
+& "C:\Program Files\Blender Foundation\Blender 5.2\blender.exe" -b --factory-startup --python tools/build_storehouse.py -- Models/storehouse/storehouse.blend "$PWD\screenshots\storehouse"
+python tools/build_well_textures.py Models/well/textures
+& "C:\Program Files\Blender Foundation\Blender 5.2\blender.exe" -b --factory-startup --python tools/build_well.py -- Models/well/well.blend "$PWD\screenshots\well"
 ```
 `run(build, prefix, center, scale, close_ups)` clears the factory scene, builds, renders front, side, back and top (orthographic) and a 3/4 view, then one perspective close-up per entry of the prop's `*_CLOSE_UPS` (camera position, target), saves the `.blend` and makes the texture paths relative.
 

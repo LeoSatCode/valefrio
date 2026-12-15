@@ -76,6 +76,13 @@ const SCRIBE_LIGHTS: &[PropLight] = &[PropLight {
     color: LANTERN_COLOR,
     shadows: false,
 }];
+const STOREHOUSE_LIGHTS: &[PropLight] = &[PropLight {
+    offset: Vec3::new(-1.96, 1.68, 1.55),
+    intensity: 120_000.0,
+    range: 5.0,
+    color: LANTERN_COLOR,
+    shadows: false,
+}];
 const INFIRMARY_INTERIOR_MIN: Vec2 = Vec2::new(-2.35, -1.65);
 const INFIRMARY_INTERIOR_MAX: Vec2 = Vec2::new(1.95, 1.85);
 const INFIRMARY_ROOF_PARTS: &[&str] = &[
@@ -157,6 +164,8 @@ fn model_path(kind: PropKind) -> &'static str {
         PropKind::WoodBench => "models/refuge/wood_bench.glb",
         PropKind::StoneSeat => "models/refuge/stone_seat.glb",
         PropKind::StumpSeat => "models/refuge/stump_seat.glb",
+        PropKind::Storehouse => "models/refuge/storehouse.glb",
+        PropKind::Well => "models/refuge/well.glb",
     }
 }
 
@@ -177,6 +186,8 @@ fn model_height(kind: PropKind) -> f32 {
         PropKind::WoodBench => 0.45,
         PropKind::StoneSeat => 0.46,
         PropKind::StumpSeat => 0.41,
+        PropKind::Storehouse => 3.47,
+        PropKind::Well => 2.84,
     }
 }
 
@@ -188,6 +199,7 @@ fn lights(kind: PropKind) -> &'static [PropLight] {
         PropKind::ApothecaryTent => APOTHECARY_LIGHTS,
         PropKind::ScribeDesk => SCRIBE_LIGHTS,
         PropKind::Infirmary => INFIRMARY_LIGHTS,
+        PropKind::Storehouse => STOREHOUSE_LIGHTS,
         _ => &[],
     }
 }

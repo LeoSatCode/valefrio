@@ -1,5 +1,5 @@
 use valefrio_sim::{
-    Collider, Gait, GroundVector, Loadout, PLAYER_MAX_HEALTH, PLAYER_RADIUS, PlayerCommand,
+    Collider, Gait, GroundVector, Loadout, PLAYER_MAX_HEALTH, PLAYER_RADIUS, PlayerCommand, Prop,
     PropKind, REFUGE_BONFIRE_POSITION, REFUGE_PALISADE_BACK, REFUGE_PALISADE_FRONT,
     REFUGE_PALISADE_HALF_WIDTH, REFUGE_PLAYER_FACING, REFUGE_PLAYER_START, Simulation,
     VILLAGER_RADIUS, VillagerKind,
@@ -293,4 +293,108 @@ fn the_bonfire_is_surrounded_by_seats_the_hero_cannot_walk_through() {
     walk(&mut walkable, toward, 240);
     let clearance = walkable.player().position.distance_to(stump.position);
     assert!(clearance >= radius + PLAYER_RADIUS - 0.01, "{clearance}");
+}
+
+fn footprint_edges(prop: &Prop) -> Vec<(GroundVector, GroundVector)> {
+    let (sin, cos) = prop.yaw.sin_cos();
+    let local: Vec<GroundVector> = match prop.kind.collider() {
+        Collider::Box { half_extents } => [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)]
+            .iter()
+            .map(|&(x, z)| GroundVector::new(x * half_extents.x, z * half_extents.z))
+            .collect(),
+        Collider::Circle { radius } => (0..8)
+            .map(|step| {
+                let angle = step as f32 * std::f32::consts::FRAC_PI_4;
+                GroundVector::new(angle.cos() * radius, angle.sin() * radius)
+            })
+            .collect(),
+    };
+    let corners: Vec<GroundVector> = local
+        .into_iter()
+        .map(|local| {
+            prop.position
+                + GroundVector::new(
+                    local.x * cos + local.z * sin,
+                    -local.x * sin + local.z * cos,
+                )
+        })
+        .collect();
+    let count = corners.len();
+    let mut edges: Vec<_> = (0..count)
+        .map(|index| (corners[index], corners[(index + 1) % count]))
+        .collect();
+    edges.extend((0..count / 2).map(|index| (corners[index], corners[index + count / 2])));
+    edges
+}
+
+#[test]
+fn the_refuge_holds_the_storehouse_and_the_well() {
+    let simulation = Simulation::at_refuge();
+
+    assert!(has_prop(&simulation, PropKind::Storehouse));
+    assert!(has_prop(&simulation, PropKind::Well));
+}
+
+#[test]
+fn the_storehouse_and_the_well_touch_no_other_building() {
+    let simulation = Simulation::at_refuge();
+
+    for prop in simulation.props() {
+        if !matches!(prop.kind, PropKind::Storehouse | PropKind::Well) {
+            continue;
+        }
+        for other in simulation.props() {
+            if std::ptr::eq(other, prop) {
+                continue;
+            }
+            for obstacle in other.obstacles() {
+                for (from, to) in footprint_edges(prop) {
+                    assert!(
+                        !obstacle.blocks_segment(from, to),
+                        "{:?} touches {:?}",
+                        prop.kind,
+                        other.kind
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn the_trail_from_the_gate_to_the_bonfire_stays_open() {
+    let mut simulation = Simulation::at_refuge();
+    let gate = simulation
+        .props()
+        .iter()
+        .find(|prop| prop.kind == PropKind::PalisadeGate)
+        .expect("the refuge has a gate")
+        .position;
+    let start = gate + GroundVector::new(0.0, 0.8);
+    let toward_start = start - simulation.player().position;
+    for _ in 0..WALK_TICKS {
+        let toward = start - simulation.player().position;
+        if toward.length() < 0.05 {
+            break;
+        }
+        simulation.tick(&[PlayerCommand::Move {
+            direction: toward.normalized(),
+            gait: Gait::Walk,
+        }]);
+    }
+    assert!(toward_start.length() > 0.0);
+    assert!((simulation.player().position - start).length() < 0.3);
+
+    for _ in 0..WALK_TICKS {
+        let toward = REFUGE_BONFIRE_POSITION - simulation.player().position;
+        simulation.tick(&[PlayerCommand::Move {
+            direction: toward.normalized(),
+            gait: Gait::Walk,
+        }]);
+    }
+    let Collider::Circle { radius } = PropKind::Bonfire.collider() else {
+        panic!("the bonfire has a round collider");
+    };
+    let distance = (simulation.player().position - REFUGE_BONFIRE_POSITION).length();
+    assert!(distance < radius + PLAYER_RADIUS + 0.05, "{distance}");
 }

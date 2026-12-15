@@ -19,6 +19,10 @@ const FRONT_WALL_SEGMENTS: [f32; 5] = [-10.0, -6.0, 2.0, 6.0, 10.0];
 const DAMAGED_FRONT_X: f32 = -2.0;
 const SIDE_WALL_SEGMENTS: [f32; 5] = [-8.0, -4.0, 0.0, 4.0, 8.0];
 const INFIRMARY_YAW: f32 = -2.19;
+const STOREHOUSE_POSITION: GroundVector = GroundVector::new(9.7, -2.0);
+const STOREHOUSE_YAW: f32 = -FRAC_PI_2;
+const WELL_POSITION: GroundVector = GroundVector::new(-6.0, 1.5);
+const WELL_YAW: f32 = 0.3;
 const FORGE_POSITION: GroundVector = GroundVector::new(-6.0, -5.5);
 const FORGE_YAW: f32 = 0.3;
 const BLACKSMITH_IN_FRONT_OF_THE_FORGE: GroundVector = GroundVector::new(-1.35, 1.85);
@@ -51,6 +55,8 @@ pub enum PropKind {
     WoodBench,
     StoneSeat,
     StumpSeat,
+    Storehouse,
+    Well,
 }
 
 impl PropKind {
@@ -71,6 +77,8 @@ impl PropKind {
             Self::WoodBench => box_collider(0.69, 0.18),
             Self::StoneSeat => box_collider(0.52, 0.36),
             Self::StumpSeat => Collider::Circle { radius: 0.28 },
+            Self::Storehouse => box_collider(3.1, 1.7),
+            Self::Well => Collider::Circle { radius: 0.98 },
         }
     }
 }
@@ -182,6 +190,8 @@ pub fn refuge_props() -> Vec<Prop> {
             GroundVector::new(7.0, 5.0),
             INFIRMARY_YAW,
         ),
+        Prop::new(PropKind::Storehouse, STOREHOUSE_POSITION, STOREHOUSE_YAW),
+        Prop::new(PropKind::Well, WELL_POSITION, WELL_YAW),
         Prop::new(PropKind::Watchtower, GroundVector::new(-10.0, -8.0), 0.0),
         Prop::new(PropKind::Barricade, GroundVector::new(-7.5, 6.0), 0.5),
         Prop::new(
