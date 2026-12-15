@@ -19,6 +19,10 @@ const FRONT_WALL_SEGMENTS: [f32; 5] = [-10.0, -6.0, 2.0, 6.0, 10.0];
 const DAMAGED_FRONT_X: f32 = -2.0;
 const SIDE_WALL_SEGMENTS: [f32; 5] = [-8.0, -4.0, 0.0, 4.0, 8.0];
 const INFIRMARY_YAW: f32 = -2.19;
+const FORGE_POSITION: GroundVector = GroundVector::new(-6.0, -5.5);
+const FORGE_YAW: f32 = 0.3;
+const BLACKSMITH_IN_FRONT_OF_THE_FORGE: GroundVector = GroundVector::new(0.6, 1.85);
+pub const VILLAGER_RADIUS: f32 = 0.3;
 const INFIRMARY_PARTS: [(GroundVector, f32, f32); 6] = [
     (GroundVector::new(-0.20, -1.50), 2.05, 0.15),
     (GroundVector::new(-2.48, -0.02), 0.33, 1.48),
@@ -83,16 +87,11 @@ impl Prop {
 
     pub fn obstacles(&self) -> Vec<Obstacle> {
         if self.kind == PropKind::Infirmary {
-            let (sin, cos) = self.yaw.sin_cos();
             return INFIRMARY_PARTS
                 .iter()
                 .map(|&(offset, half_width, half_depth)| {
-                    let rotated = GroundVector::new(
-                        offset.x * cos + offset.z * sin,
-                        -offset.x * sin + offset.z * cos,
-                    );
                     Obstacle::new(
-                        self.position + rotated,
+                        self.position + rotated(offset, self.yaw),
                         self.yaw,
                         box_collider(half_width, half_depth),
                     )
@@ -101,6 +100,46 @@ impl Prop {
         }
         vec![Obstacle::new(self.position, self.yaw, self.kind.collider())]
     }
+}
+
+fn rotated(offset: GroundVector, yaw: f32) -> GroundVector {
+    let (sin, cos) = yaw.sin_cos();
+    GroundVector::new(
+        offset.x * cos + offset.z * sin,
+        -offset.x * sin + offset.z * cos,
+    )
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum VillagerKind {
+    Blacksmith,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Villager {
+    pub kind: VillagerKind,
+    pub position: GroundVector,
+    pub yaw: f32,
+}
+
+impl Villager {
+    pub fn obstacle(&self) -> Obstacle {
+        Obstacle::new(
+            self.position,
+            self.yaw,
+            Collider::Circle {
+                radius: VILLAGER_RADIUS,
+            },
+        )
+    }
+}
+
+pub fn refuge_villagers() -> Vec<Villager> {
+    vec![Villager {
+        kind: VillagerKind::Blacksmith,
+        position: FORGE_POSITION + rotated(BLACKSMITH_IN_FRONT_OF_THE_FORGE, FORGE_YAW),
+        yaw: FORGE_YAW,
+    }]
 }
 
 pub fn refuge_layout() -> DungeonLayout {
@@ -113,7 +152,7 @@ pub fn refuge_layout() -> DungeonLayout {
 pub fn refuge_props() -> Vec<Prop> {
     let mut props = vec![
         Prop::new(PropKind::Bonfire, REFUGE_BONFIRE_POSITION, 0.0),
-        Prop::new(PropKind::Forge, GroundVector::new(-6.0, -5.5), 0.3),
+        Prop::new(PropKind::Forge, FORGE_POSITION, FORGE_YAW),
         Prop::new(PropKind::ApothecaryTent, GroundVector::new(-0.5, -7.0), 0.0),
         Prop::new(PropKind::ScribeDesk, GroundVector::new(6.0, -6.5), -0.3),
         Prop::new(

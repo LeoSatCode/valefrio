@@ -30,6 +30,7 @@ mod simulation_bridge;
 mod stamina_bar;
 mod torch_flicker;
 mod ui_theme;
+mod villagers;
 mod weapon_hit_sounds;
 
 use bevy::prelude::*;
@@ -65,6 +66,7 @@ use session::SessionPlugin;
 use simulation_bridge::SimulationBridgePlugin;
 use stamina_bar::StaminaBarPlugin;
 use torch_flicker::TorchFlickerPlugin;
+use villagers::VillagersPlugin;
 use weapon_hit_sounds::WeaponHitSoundsPlugin;
 
 fn main() -> AppExit {
@@ -85,6 +87,7 @@ fn main() -> AppExit {
                 ArenaPlugin,
                 DungeonArtPlugin,
                 RefugeArtPlugin,
+                VillagersPlugin,
                 TorchFlickerPlugin,
             ),
             HeroPlugin,
