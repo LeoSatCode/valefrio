@@ -38,6 +38,7 @@ BELLOWS_PUFF = "368498__lensson__bellows.mp3"
 GLASS_CLINK = "852571__attakat__glass-bottles-tapping.mp3"
 PARCHMENT = "753281__vrymaa__parchment.mp3"
 CANVAS_FLAP = "330638__leonelmail__cloth-flapping-thickly.mp3"
+INFIRMARY_COUGH = "407839__bobtheross__coughing.mp3"
 POLAR_WIND = "521820__fission9__polar-wind.mp3"
 PANTING = "395563__soundsforhim__panting.mp3"
 PAIN_GRUNTS = "610998__unfa__medium-male-pain-grunts.mp3"
@@ -75,6 +76,7 @@ SOURCE_FILTERS = {
     WOOD_CREAK_LONG: "lowpass=f=2200",
     BELLOWS_PUFF: "lowpass=f=2400",
     CANVAS_FLAP: "lowpass=f=2200",
+    INFIRMARY_COUGH: "lowpass=f=2400",
     POLAR_WIND: "lowpass=f=1800",
 }
 STONE_ROOM_REFLECTIONS = ((0.007, 0.35), (0.013, 0.27), (0.021, 0.2), (0.031, 0.15), (0.043, 0.1))
@@ -296,9 +298,12 @@ LOUDNESS_MATCHED_SOUNDS = {
     "ambience/wood_creak": -30.0,
     "ambience/ember_pop": -28.0,
     "ambience/bellows_puff": -28.0,
-    "ambience/glass_clink": -30.0,
+    "ambience/alembic_bubble": -26.0,
+    "ambience/glass_clink": -26.0,
     "ambience/parchment_rustle": -32.0,
+    "ambience/parchment_shuffle": -30.0,
     "ambience/canvas_flap": -30.0,
+    "ambience/infirmary_cough": -28.0,
     "ambience/wind_gust": -28.0,
     "hero/hurt": -20.0,
     "creatures/deserter_hurt": -20.0,
@@ -341,17 +346,41 @@ SOUNDS = {
         [layer(BELLOWS_PUFF, 0.25, 1.6, pitch=0.92, fade_in=0.08)],
         [layer(BELLOWS_PUFF, 3.25, 1.6, pitch=0.88, fade_in=0.08)],
     ],
+    "ambience/alembic_bubble": [
+        [
+            layer(ALEMBIC_BUBBLING, 0.10, 0.90, pitch=0.62, fade_in=0.22),
+            layer(ALEMBIC_BUBBLING, 1.65, 0.90, pitch=0.62, delay=1.05, fade_in=0.22),
+        ],
+        [
+            layer(ALEMBIC_BUBBLING, 1.65, 0.90, pitch=0.58, fade_in=0.22),
+            layer(ALEMBIC_BUBBLING, 0.10, 0.90, pitch=0.58, delay=1.10, fade_in=0.22),
+        ],
+    ],
     "ambience/glass_clink": [
-        [layer(GLASS_CLINK, 1.1, 0.9, pitch=1.15)],
-        [layer(GLASS_CLINK, 14.0, 0.9, pitch=1.08)],
+        [layer(GLASS_CLINK, 1.95, 0.7, pitch=1.10)],
+        [layer(GLASS_CLINK, 8.65, 2.0, pitch=1.08, fade_in=0.04)],
+        [layer(GLASS_CLINK, 12.40, 1.7, pitch=1.05, fade_in=0.04)],
+        [layer(GLASS_CLINK, 16.90, 1.6, pitch=1.12, fade_in=0.04)],
     ],
     "ambience/parchment_rustle": [
         [layer(PARCHMENT, 2.0, 1.2, fade_in=0.15)],
         [layer(PARCHMENT, 24.0, 1.2, fade_in=0.15)],
     ],
+    "ambience/parchment_shuffle": [
+        [layer(PARCHMENT, 52.3, 2.4, pitch=0.95, fade_in=0.12)],
+        [
+            layer(PARCHMENT, 37.3, 2.2, pitch=0.92, fade_in=0.12),
+            layer(PARCHMENT, 54.4, 1.4, pitch=1.02, gain=0.7, delay=0.75, fade_in=0.10),
+        ],
+    ],
     "ambience/canvas_flap": [
         [layer(CANVAS_FLAP, 4.2, 1.8, pitch=0.92, fade_in=0.15)],
         [layer(CANVAS_FLAP, 13.0, 1.8, pitch=0.88, fade_in=0.15)],
+    ],
+    "ambience/infirmary_cough": [
+        [layer(INFIRMARY_COUGH, 0.20, 0.90, pitch=0.94, fade_in=0.04)],
+        [layer(INFIRMARY_COUGH, 7.95, 1.65, pitch=0.92, fade_in=0.04)],
+        [layer(INFIRMARY_COUGH, 18.70, 1.95, pitch=0.96, fade_in=0.04)],
     ],
     "ambience/wind_gust": [
         [layer(POLAR_WIND, 3.0, 3.8, fade_in=0.6)],
@@ -404,8 +433,8 @@ LOOPS = {
     },
     "ambience/bonfire_loop": {
         "layers": [loop_layer(MAPLE_FIRE, 2.0)],
-        "length": 24.0,
-        "crossfade": 3.0,
+        "length": 12.0,
+        "crossfade": 2.0,
     },
     "ambience/forge_hearth_loop": {
         "layers": [loop_layer(MAPLE_FIRE, 10.0)],

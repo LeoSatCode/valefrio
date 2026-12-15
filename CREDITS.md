@@ -20,6 +20,7 @@
   - frascos de vidro na tenda do Boticário: "Full Glass Wine Bottles Tapping Against Each Other", de AttaKat (freesound.org/s/852571);
   - pergaminho na mesa do Escriba: "Parchment - Draw & paint", de Vrymaa (freesound.org/s/753281);
   - lona das tendas no vento: "Cloth Flapping On A Clothesline Thickly", de leonelmail (freesound.org/s/330638);
+  - tosse na enfermaria do refúgio: "coughing", de BOBtheROSS (freesound.org/s/407839);
   - rajadas de vento frio no refúgio: "Polar Wind", de Fission9 (freesound.org/s/521820);
   - corvos à distância no refúgio: "CrowOrRaven2.wav", de iwanPlays (freesound.org/s/512780), e "Crow Caw", de qubodup (freesound.org/s/813115);
   - madeira/paliçada rangendo no vento: "Wood Creak Single V10", de Rudmer_Rotteveel (freesound.org/s/506665), e "2022-02-06 wood creak 1.wav", de sit_walk (freesound.org/s/618085);

@@ -15,9 +15,7 @@ const DUNGEON_AIR_LOOP: &str = "audio/ambience/dungeon_air_loop.ogg";
 const TORCH_LOOP: &str = "audio/ambience/torch_loop.ogg";
 const REFUGE_WIND_LOOP: &str = "audio/ambience/refuge_wind_loop.ogg";
 const BONFIRE_LOOP: &str = "audio/ambience/bonfire_loop.ogg";
-const CAULDRON_LOOP: &str = "audio/ambience/cauldron_loop.ogg";
 const FORGE_HEARTH_LOOP: &str = "audio/ambience/forge_hearth_loop.ogg";
-const ALEMBIC_LOOP: &str = "audio/ambience/alembic_loop.ogg";
 const DRIP_SOUNDS: [&str; 6] = [
     "audio/ambience/drip_0.ogg",
     "audio/ambience/drip_1.ogg",
@@ -52,36 +50,53 @@ const BELLOWS_PUFF_SOUNDS: [&str; 2] = [
     "audio/ambience/bellows_puff_0.ogg",
     "audio/ambience/bellows_puff_1.ogg",
 ];
-const GLASS_CLINK_SOUNDS: [&str; 2] = [
+const ALEMBIC_BUBBLE_SOUNDS: [&str; 2] = [
+    "audio/ambience/alembic_bubble_0.ogg",
+    "audio/ambience/alembic_bubble_1.ogg",
+];
+const GLASS_CLINK_SOUNDS: [&str; 4] = [
     "audio/ambience/glass_clink_0.ogg",
     "audio/ambience/glass_clink_1.ogg",
+    "audio/ambience/glass_clink_2.ogg",
+    "audio/ambience/glass_clink_3.ogg",
 ];
 const PARCHMENT_RUSTLE_SOUNDS: [&str; 2] = [
     "audio/ambience/parchment_rustle_0.ogg",
     "audio/ambience/parchment_rustle_1.ogg",
 ];
+const PARCHMENT_SHUFFLE_SOUNDS: [&str; 2] = [
+    "audio/ambience/parchment_shuffle_0.ogg",
+    "audio/ambience/parchment_shuffle_1.ogg",
+];
+const INFIRMARY_COUGH_SOUNDS: [&str; 3] = [
+    "audio/ambience/infirmary_cough_0.ogg",
+    "audio/ambience/infirmary_cough_1.ogg",
+    "audio/ambience/infirmary_cough_2.ogg",
+];
 const DUNGEON_AIR_VOLUME: f32 = 0.38;
 const TORCH_VOLUME: f32 = 0.09;
-const REFUGE_WIND_VOLUME: f32 = 0.25;
-const BONFIRE_VOLUME: f32 = 0.32;
-const CAULDRON_VOLUME: f32 = 0.14;
-const FORGE_HEARTH_VOLUME: f32 = 0.28;
-const ALEMBIC_VOLUME: f32 = 0.16;
-const BONFIRE_HEARING_SCALE: f32 = 0.45;
-const CAULDRON_HEARING_SCALE: f32 = 1.15;
-const FORGE_HEARING_SCALE: f32 = 0.75;
-const ALEMBIC_HEARING_SCALE: f32 = 0.85;
-const WORKSHOP_DETAIL_HEARING_SCALE: f32 = 0.7;
+const REFUGE_WIND_VOLUME: f32 = 0.10;
+const BONFIRE_VOLUME: f32 = 0.36;
+const FORGE_HEARTH_VOLUME: f32 = 0.55;
+const BONFIRE_HEARING_SCALE: f32 = 0.55;
+const FORGE_HEARING_SCALE: f32 = 0.50;
+const ALEMBIC_HEARING_SCALE: f32 = 0.55;
+const WORKSHOP_DETAIL_HEARING_SCALE: f32 = 0.50;
+const CROW_HEARING_SCALE: f32 = 0.18;
 const DRIP_VOLUME: f32 = 0.33;
 const PEBBLE_VOLUME: f32 = 0.38;
-const CROW_VOLUME: f32 = 0.30;
-const WIND_GUST_VOLUME: f32 = 0.28;
-const WOOD_CREAK_VOLUME: f32 = 0.26;
-const CANVAS_FLAP_VOLUME: f32 = 0.20;
-const EMBER_POP_VOLUME: f32 = 0.42;
-const BELLOWS_PUFF_VOLUME: f32 = 0.28;
-const GLASS_CLINK_VOLUME: f32 = 0.26;
-const PARCHMENT_RUSTLE_VOLUME: f32 = 0.28;
+const CROW_VOLUME: f32 = 0.95;
+const WIND_GUST_VOLUME: f32 = 0.22;
+const WOOD_CREAK_VOLUME: f32 = 0.45;
+const CANVAS_FLAP_VOLUME: f32 = 0.38;
+const BONFIRE_CRACKLE_VOLUME: f32 = 0.90;
+const EMBER_POP_VOLUME: f32 = 0.75;
+const BELLOWS_PUFF_VOLUME: f32 = 0.45;
+const ALEMBIC_BUBBLE_VOLUME: f32 = 0.50;
+const GLASS_CLINK_VOLUME: f32 = 0.45;
+const PARCHMENT_RUSTLE_VOLUME: f32 = 0.35;
+const PARCHMENT_SHUFFLE_VOLUME: f32 = 0.38;
+const INFIRMARY_COUGH_VOLUME: f32 = 0.52;
 const PEBBLE_CHANCE: f32 = 0.3;
 const CROW_THRESHOLD: f32 = 0.35;
 const WIND_GUST_THRESHOLD: f32 = 0.60;
@@ -90,12 +105,13 @@ const FIRST_DETAIL_SECONDS: f32 = 5.0;
 const FIRST_PROP_DETAIL_SECONDS: f32 = 4.0;
 const DETAIL_GAP_SECONDS: (f32, f32) = (8.0, 25.0);
 const OUTDOOR_DETAIL_GAP_SECONDS: (f32, f32) = (15.0, 35.0);
-const PROP_DETAIL_GAP_SECONDS: (f32, f32) = (6.0, 14.0);
+const PROP_DETAIL_GAP_SECONDS: (f32, f32) = (6.0, 12.0);
+const INFIRMARY_COUGH_GAP_SECONDS: (f32, f32) = (18.0, 25.0);
 const PROP_DETAIL_REACH: f32 = 5.5;
 const DETAIL_DISTANCE: (f32, f32) = (4.0, 10.0);
 const DETAIL_HEIGHT: (f32, f32) = (0.5, 2.5);
-const CROW_DISTANCE: (f32, f32) = (12.0, 18.0);
-const CROW_HEIGHT: (f32, f32) = (3.5, 6.0);
+const CROW_DISTANCE: (f32, f32) = (9.0, 13.0);
+const CROW_HEIGHT: (f32, f32) = (3.5, 5.5);
 const CROW_ANGLE_RANGE: (f32, f32) = (PI + 0.35, TAU - 0.35);
 const GUST_DISTANCE: (f32, f32) = (8.0, 16.0);
 const CREAK_DISTANCE: (f32, f32) = (6.0, 12.0);
@@ -109,10 +125,12 @@ pub struct AmbiencePlugin;
 impl Plugin for AmbiencePlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(DetailClock::new(FIRST_DETAIL_SECONDS, 1))
-            .insert_resource(PropDetailClock(DetailClock::new(
-                FIRST_PROP_DETAIL_SECONDS,
-                0x9E37_79B9,
-            )))
+            .insert_resource(PropDetailClock {
+                clock: DetailClock::new(FIRST_PROP_DETAIL_SECONDS, 0x9E37_79B9),
+                next_apothecary_bubble: true,
+                next_scribe_shuffle: false,
+                infirmary_cough_cooldown: 0.0,
+            })
             .add_systems(Startup, (load_detail_sounds, start_ambient_loops))
             .add_systems(
                 Update,
@@ -134,8 +152,11 @@ struct DetailSounds {
     canvas_flaps: Vec<Handle<AudioSource>>,
     ember_pops: Vec<Handle<AudioSource>>,
     bellows_puffs: Vec<Handle<AudioSource>>,
+    alembic_bubbles: Vec<Handle<AudioSource>>,
     glass_clinks: Vec<Handle<AudioSource>>,
     parchment_rustles: Vec<Handle<AudioSource>>,
+    parchment_shuffles: Vec<Handle<AudioSource>>,
+    infirmary_coughs: Vec<Handle<AudioSource>>,
 }
 
 #[derive(Resource)]
@@ -145,7 +166,12 @@ struct DetailClock {
 }
 
 #[derive(Resource)]
-struct PropDetailClock(DetailClock);
+struct PropDetailClock {
+    clock: DetailClock,
+    next_apothecary_bubble: bool,
+    next_scribe_shuffle: bool,
+    infirmary_cough_cooldown: f32,
+}
 
 impl DetailClock {
     fn new(first_seconds: f32, salt: u64) -> Self {
@@ -188,8 +214,11 @@ fn load_detail_sounds(mut commands: Commands, asset_server: Res<AssetServer>) {
         canvas_flaps: load(&CANVAS_FLAP_SOUNDS),
         ember_pops: load(&EMBER_POP_SOUNDS),
         bellows_puffs: load(&BELLOWS_PUFF_SOUNDS),
+        alembic_bubbles: load(&ALEMBIC_BUBBLE_SOUNDS),
         glass_clinks: load(&GLASS_CLINK_SOUNDS),
         parchment_rustles: load(&PARCHMENT_RUSTLE_SOUNDS),
+        parchment_shuffles: load(&PARCHMENT_SHUFFLE_SOUNDS),
+        infirmary_coughs: load(&INFIRMARY_COUGH_SOUNDS),
     });
 }
 
@@ -198,7 +227,10 @@ fn reset_detail_clocks(
     mut prop_clock: ResMut<PropDetailClock>,
 ) {
     detail_clock.seconds_left = FIRST_DETAIL_SECONDS;
-    prop_clock.0.seconds_left = FIRST_PROP_DETAIL_SECONDS;
+    prop_clock.clock.seconds_left = FIRST_PROP_DETAIL_SECONDS;
+    prop_clock.next_apothecary_bubble = true;
+    prop_clock.next_scribe_shuffle = false;
+    prop_clock.infirmary_cough_cooldown = 0.0;
 }
 
 struct PropLoop {
@@ -209,22 +241,13 @@ struct PropLoop {
     height: f32,
 }
 
-const BONFIRE_LOOPS: &[PropLoop] = &[
-    PropLoop {
-        name: "BonfireAmbience",
-        path: BONFIRE_LOOP,
-        volume: BONFIRE_VOLUME,
-        hearing_scale: BONFIRE_HEARING_SCALE,
-        height: 0.8,
-    },
-    PropLoop {
-        name: "CauldronAmbience",
-        path: CAULDRON_LOOP,
-        volume: CAULDRON_VOLUME,
-        hearing_scale: CAULDRON_HEARING_SCALE,
-        height: 0.9,
-    },
-];
+const BONFIRE_LOOPS: &[PropLoop] = &[PropLoop {
+    name: "BonfireAmbience",
+    path: BONFIRE_LOOP,
+    volume: BONFIRE_VOLUME,
+    hearing_scale: BONFIRE_HEARING_SCALE,
+    height: 0.8,
+}];
 const FORGE_LOOPS: &[PropLoop] = &[PropLoop {
     name: "ForgeHearthAmbience",
     path: FORGE_HEARTH_LOOP,
@@ -232,19 +255,11 @@ const FORGE_LOOPS: &[PropLoop] = &[PropLoop {
     hearing_scale: FORGE_HEARING_SCALE,
     height: 0.9,
 }];
-const APOTHECARY_LOOPS: &[PropLoop] = &[PropLoop {
-    name: "AlembicAmbience",
-    path: ALEMBIC_LOOP,
-    volume: ALEMBIC_VOLUME,
-    hearing_scale: ALEMBIC_HEARING_SCALE,
-    height: 1.2,
-}];
 
 fn prop_ambient_loops(kind: PropKind) -> &'static [PropLoop] {
     match kind {
         PropKind::Bonfire => BONFIRE_LOOPS,
         PropKind::Forge => FORGE_LOOPS,
-        PropKind::ApothecaryTent => APOTHECARY_LOOPS,
         _ => &[],
     }
 }
@@ -314,15 +329,41 @@ fn play_prop_details(
     if !is_outdoor(&simulation.0) {
         return;
     }
-    clock.0.seconds_left -= time.delta_secs();
-    if clock.0.seconds_left > 0.0 {
-        return;
-    }
-    clock.0.seconds_left = clock.0.between(PROP_DETAIL_GAP_SECONDS);
+    let delta = time.delta_secs();
+    clock.infirmary_cough_cooldown = (clock.infirmary_cough_cooldown - delta).max(0.0);
     let Ok(player) = players.single() else {
         return;
     };
     let hero = Vec2::new(player.translation.x, player.translation.z);
+    if clock.infirmary_cough_cooldown <= 0.0
+        && let Some(infirmary) = simulation.0.props().iter().find(|prop| {
+            prop.kind == PropKind::Infirmary
+                && hero.distance(Vec2::new(prop.position.x, prop.position.z)) <= PROP_DETAIL_REACH
+        })
+    {
+        clock.infirmary_cough_cooldown = clock.clock.between(INFIRMARY_COUGH_GAP_SECONDS);
+        let sound = clock.clock.pick(&sounds.infirmary_coughs).clone();
+        let settings = PlaybackSettings::DESPAWN
+            .with_spatial(true)
+            .with_spatial_scale(SpatialScale::new(WORKSHOP_DETAIL_HEARING_SCALE))
+            .with_speed(clock.clock.between(DETAIL_PLAYBACK_SPEED));
+        commands.spawn((
+            Name::new("InfirmaryCough"),
+            SessionEntity,
+            mixer.mixed_sound(
+                sound,
+                SoundCategory::Ambience,
+                INFIRMARY_COUGH_VOLUME,
+                settings,
+            ),
+            Transform::from_xyz(infirmary.position.x, 1.1, infirmary.position.z),
+        ));
+    }
+    clock.clock.seconds_left -= delta;
+    if clock.clock.seconds_left > 0.0 {
+        return;
+    }
+    clock.clock.seconds_left = clock.clock.between(PROP_DETAIL_GAP_SECONDS);
     let nearest = simulation
         .0
         .props()
@@ -330,7 +371,8 @@ fn play_prop_details(
         .filter(|prop| {
             matches!(
                 prop.kind,
-                PropKind::Forge
+                PropKind::Bonfire
+                    | PropKind::Forge
                     | PropKind::ApothecaryTent
                     | PropKind::ScribeDesk
                     | PropKind::Infirmary
@@ -346,37 +388,69 @@ fn play_prop_details(
         return;
     };
     let (sound, volume, hearing_scale, height) = match prop.kind {
+        PropKind::Bonfire => (
+            clock.clock.pick(&sounds.ember_pops).clone(),
+            BONFIRE_CRACKLE_VOLUME,
+            BONFIRE_HEARING_SCALE,
+            0.8,
+        ),
         PropKind::Forge => {
-            if clock.0.unit() < 0.5 {
+            if clock.clock.unit() < 0.5 {
                 (
-                    clock.0.pick(&sounds.bellows_puffs).clone(),
+                    clock.clock.pick(&sounds.bellows_puffs).clone(),
                     BELLOWS_PUFF_VOLUME,
                     FORGE_HEARING_SCALE,
                     0.9,
                 )
             } else {
                 (
-                    clock.0.pick(&sounds.ember_pops).clone(),
+                    clock.clock.pick(&sounds.ember_pops).clone(),
                     EMBER_POP_VOLUME,
                     FORGE_HEARING_SCALE,
                     0.9,
                 )
             }
         }
-        PropKind::ApothecaryTent => (
-            clock.0.pick(&sounds.glass_clinks).clone(),
-            GLASS_CLINK_VOLUME,
-            ALEMBIC_HEARING_SCALE,
-            1.2,
-        ),
-        PropKind::ScribeDesk => (
-            clock.0.pick(&sounds.parchment_rustles).clone(),
-            PARCHMENT_RUSTLE_VOLUME,
-            WORKSHOP_DETAIL_HEARING_SCALE,
-            1.1,
-        ),
+        PropKind::ApothecaryTent => {
+            let play_bubble = clock.next_apothecary_bubble;
+            clock.next_apothecary_bubble = !play_bubble;
+            if play_bubble {
+                (
+                    clock.clock.pick(&sounds.alembic_bubbles).clone(),
+                    ALEMBIC_BUBBLE_VOLUME,
+                    ALEMBIC_HEARING_SCALE,
+                    1.2,
+                )
+            } else {
+                (
+                    clock.clock.pick(&sounds.glass_clinks).clone(),
+                    GLASS_CLINK_VOLUME,
+                    ALEMBIC_HEARING_SCALE,
+                    1.2,
+                )
+            }
+        }
+        PropKind::ScribeDesk => {
+            let play_shuffle = clock.next_scribe_shuffle;
+            clock.next_scribe_shuffle = !play_shuffle;
+            if play_shuffle {
+                (
+                    clock.clock.pick(&sounds.parchment_shuffles).clone(),
+                    PARCHMENT_SHUFFLE_VOLUME,
+                    WORKSHOP_DETAIL_HEARING_SCALE,
+                    1.1,
+                )
+            } else {
+                (
+                    clock.clock.pick(&sounds.parchment_rustles).clone(),
+                    PARCHMENT_RUSTLE_VOLUME,
+                    WORKSHOP_DETAIL_HEARING_SCALE,
+                    1.1,
+                )
+            }
+        }
         PropKind::Infirmary => (
-            clock.0.pick(&sounds.canvas_flaps).clone(),
+            clock.clock.pick(&sounds.canvas_flaps).clone(),
             CANVAS_FLAP_VOLUME,
             WORKSHOP_DETAIL_HEARING_SCALE,
             2.1,
@@ -386,7 +460,7 @@ fn play_prop_details(
     let settings = PlaybackSettings::DESPAWN
         .with_spatial(true)
         .with_spatial_scale(SpatialScale::new(hearing_scale))
-        .with_speed(clock.0.between(DETAIL_PLAYBACK_SPEED));
+        .with_speed(clock.clock.between(DETAIL_PLAYBACK_SPEED));
     commands.spawn((
         Name::new("WorkshopAmbientDetail"),
         SessionEntity,
@@ -417,12 +491,13 @@ fn play_ambient_details(
     let Ok(player) = players.single() else {
         return;
     };
-    let (sound, volume, angle, distance, height) = if outdoor {
+    let (sound, volume, hearing_scale, angle, distance, height) = if outdoor {
         let roll = clock.unit();
         if roll < CROW_THRESHOLD {
             (
                 clock.pick(&sounds.crows).clone(),
                 CROW_VOLUME,
+                CROW_HEARING_SCALE,
                 clock.between(CROW_ANGLE_RANGE),
                 clock.between(CROW_DISTANCE),
                 clock.between(CROW_HEIGHT),
@@ -431,6 +506,7 @@ fn play_ambient_details(
             (
                 clock.pick(&sounds.wind_gusts).clone(),
                 WIND_GUST_VOLUME,
+                HEARING_SCALE,
                 clock.unit() * TAU,
                 clock.between(GUST_DISTANCE),
                 clock.between(CREAK_HEIGHT),
@@ -439,6 +515,7 @@ fn play_ambient_details(
             (
                 clock.pick(&sounds.wood_creaks).clone(),
                 WOOD_CREAK_VOLUME,
+                HEARING_SCALE,
                 clock.unit() * TAU,
                 clock.between(CREAK_DISTANCE),
                 clock.between(CREAK_HEIGHT),
@@ -447,6 +524,7 @@ fn play_ambient_details(
             (
                 clock.pick(&sounds.canvas_flaps).clone(),
                 CANVAS_FLAP_VOLUME,
+                HEARING_SCALE,
                 clock.unit() * TAU,
                 clock.between(CANVAS_DISTANCE),
                 clock.between(CREAK_HEIGHT),
@@ -456,6 +534,7 @@ fn play_ambient_details(
         (
             clock.pick(&sounds.pebbles).clone(),
             PEBBLE_VOLUME,
+            HEARING_SCALE,
             clock.unit() * TAU,
             clock.between(DETAIL_DISTANCE),
             clock.between(DETAIL_HEIGHT),
@@ -464,6 +543,7 @@ fn play_ambient_details(
         (
             clock.pick(&sounds.drips).clone(),
             DRIP_VOLUME,
+            HEARING_SCALE,
             clock.unit() * TAU,
             clock.between(DETAIL_DISTANCE),
             clock.between(DETAIL_HEIGHT),
@@ -473,7 +553,7 @@ fn play_ambient_details(
         player.translation + Vec3::new(angle.cos() * distance, height, angle.sin() * distance);
     let settings = PlaybackSettings::DESPAWN
         .with_spatial(true)
-        .with_spatial_scale(SpatialScale::new(HEARING_SCALE))
+        .with_spatial_scale(SpatialScale::new(hearing_scale))
         .with_speed(clock.between(DETAIL_PLAYBACK_SPEED));
     commands.spawn((
         Name::new("AmbientDetail"),
