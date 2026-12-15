@@ -54,6 +54,7 @@ Outdoor areas (`refuge_art::is_outdoor`, detected from `AreaKind::Ground`) switc
 - **Moonlight and ambient:** `DirectionalLight` with shadows (`650` lux, cool blue from back-left, matching `refuge_layout.png`) and `GlobalAmbientLight` at brightness `160` (restored to `3` in the dungeon).
 - **Warm camp lights:** the bonfire (`TorchFlame`, `1.8 M` lumens, `16 m`, `radius 0.35`, casting shadows; its own meshes carry `NotShadowCaster` on `WorldInstanceReady` so the cauldron, flames and tripod do not block the firelight), forge (`550 k`, `7 m`), apothecary (`160 k`, `5.5 m`), scribe (`200 k`, `6 m`) and infirmary (`180 k`, `6.5 m`). All are `SessionEntity` and leave on the next travel.
 - **Fog and post-processing:** `follow_camera.rs` switches to light night mist (`density 0.016`, dark blue-slate) and `post_processing.rs` uses lighter vignette/shadow grading (`OUTDOOR_GRADING`) while keeping the PS1 dithering and 32 color levels.
+- **Ambience (`ambience.rs`):** switches on `SessionSet::Respawn` to a quiet open-field night wind (`refuge_wind_loop.ogg`), tight spatial loops on `Bonfire` (fire + close-range cauldron), `Forge` and `ApothecaryTent`, proximity workshop details every 6–14 s within 5.5 m (bellows/ember pop at `Forge`, glass clink at `ApothecaryTent`, parchment at `ScribeDesk`, canvas flap at `Infirmary`), and sparse distant crows (toward Montenegro `-z`), wind gusts, wood creaks and canvas flaps every 15–35 s (all `SessionEntity` in `SoundCategory::Ambience`).
 
 ## Traps
 

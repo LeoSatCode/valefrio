@@ -28,6 +28,17 @@ GRAVEL_DEBRIS = "569746__sheyvan__gravel-stone-dirt-debris-falling-small-1-13.wa
 STONE_CRUMBLE = "521956__kastenfrosch__stone-crumble-2.ogg"
 STONES_FALLING = "567251__iwanplays__stones-falling.wav"
 MAPLE_FIRE = "519520__nivatius__maple-fire.mp3"
+OPEN_PLAIN_WIND = "697217__dhallcomposer__open-plain-wind.mp3"
+ALEMBIC_BUBBLING = "533147__mattfinarelli__bubbling.mp3"
+CROW_RAVEN = "512780__iwanplays__crow-or-raven-2.mp3"
+CROW_CAW = "813115__qubodup__crow-caw.mp3"
+WOOD_CREAK_SHORT = "506665__rudmer-rotteveel__wood-creak-single-v10.mp3"
+WOOD_CREAK_LONG = "618085__sit-walk__wood-creak-1.mp3"
+BELLOWS_PUFF = "368498__lensson__bellows.mp3"
+GLASS_CLINK = "852571__attakat__glass-bottles-tapping.mp3"
+PARCHMENT = "753281__vrymaa__parchment.mp3"
+CANVAS_FLAP = "330638__leonelmail__cloth-flapping-thickly.mp3"
+POLAR_WIND = "521820__fission9__polar-wind.mp3"
 PANTING = "395563__soundsforhim__panting.mp3"
 PAIN_GRUNTS = "610998__unfa__medium-male-pain-grunts.mp3"
 MALE_DEATH = "173126__replix__death-sound-male.mp3"
@@ -58,6 +69,13 @@ SOURCE_FILTERS = {
     GRAVEL_DEBRIS: "lowpass=f=3000",
     STONE_CRUMBLE: "lowpass=f=3000",
     STONES_FALLING: "lowpass=f=2200",
+    CROW_RAVEN: "lowpass=f=2400",
+    CROW_CAW: "lowpass=f=2400",
+    WOOD_CREAK_SHORT: "lowpass=f=2200",
+    WOOD_CREAK_LONG: "lowpass=f=2200",
+    BELLOWS_PUFF: "lowpass=f=2400",
+    CANVAS_FLAP: "lowpass=f=2200",
+    POLAR_WIND: "lowpass=f=1800",
 }
 STONE_ROOM_REFLECTIONS = ((0.007, 0.35), (0.013, 0.27), (0.021, 0.2), (0.031, 0.15), (0.043, 0.1))
 STONE_ROOM_TAIL_SECONDS = 0.4
@@ -274,6 +292,14 @@ LOUDNESS_MATCHED_SOUNDS = {
     "footsteps/boot_dirt_step": -19.0,
     "footsteps/barefoot_dirt_step": -29.5,
     "ambience/pebbles": -30.0,
+    "ambience/crow": -28.0,
+    "ambience/wood_creak": -30.0,
+    "ambience/ember_pop": -28.0,
+    "ambience/bellows_puff": -28.0,
+    "ambience/glass_clink": -30.0,
+    "ambience/parchment_rustle": -32.0,
+    "ambience/canvas_flap": -30.0,
+    "ambience/wind_gust": -28.0,
     "hero/hurt": -20.0,
     "creatures/deserter_hurt": -20.0,
     "weapons/short_sword_body_hit": -17.0,
@@ -298,6 +324,38 @@ SOUNDS = {
         [layer(GRAVEL_DEBRIS, 0.04, 4.4)],
         [layer(STONE_CRUMBLE, 0.19, 3.7)],
         [layer(STONES_FALLING, 0.32, 3.8, pitch=0.8)],
+    ],
+    "ambience/crow": [
+        [layer(CROW_RAVEN, 0.02, 1.25, pitch=0.95)],
+        [layer(CROW_CAW, 0.02, 0.58, pitch=0.92)],
+    ],
+    "ambience/wood_creak": [
+        [layer(WOOD_CREAK_SHORT, 0.02, 0.95, pitch=0.88)],
+        [layer(WOOD_CREAK_LONG, 0.95, 0.85, pitch=0.90)],
+    ],
+    "ambience/ember_pop": [
+        [layer(MAPLE_FIRE, 5.4, 0.55, pitch=0.95)],
+        [layer(MAPLE_FIRE, 15.2, 0.55, pitch=0.90)],
+    ],
+    "ambience/bellows_puff": [
+        [layer(BELLOWS_PUFF, 0.25, 1.6, pitch=0.92, fade_in=0.08)],
+        [layer(BELLOWS_PUFF, 3.25, 1.6, pitch=0.88, fade_in=0.08)],
+    ],
+    "ambience/glass_clink": [
+        [layer(GLASS_CLINK, 1.1, 0.9, pitch=1.15)],
+        [layer(GLASS_CLINK, 14.0, 0.9, pitch=1.08)],
+    ],
+    "ambience/parchment_rustle": [
+        [layer(PARCHMENT, 2.0, 1.2, fade_in=0.15)],
+        [layer(PARCHMENT, 24.0, 1.2, fade_in=0.15)],
+    ],
+    "ambience/canvas_flap": [
+        [layer(CANVAS_FLAP, 4.2, 1.8, pitch=0.92, fade_in=0.15)],
+        [layer(CANVAS_FLAP, 13.0, 1.8, pitch=0.88, fade_in=0.15)],
+    ],
+    "ambience/wind_gust": [
+        [layer(POLAR_WIND, 3.0, 3.8, fade_in=0.6)],
+        [layer(POLAR_WIND, 38.0, 4.0, fade_in=0.7)],
     ],
     "hero/panting": [[layer(PANTING, 0.15, 5.0)]],
     "hero/hurt": single_hits([(PAIN_GRUNTS, start) for start in [4.9, 7.1, 19.25, 21.8]], 0.4),
@@ -338,6 +396,33 @@ LOOPS = {
         "layers": [loop_layer(MAPLE_FIRE, 24.0)],
         "length": 30.0,
         "crossfade": 3.0,
+    },
+    "ambience/refuge_wind_loop": {
+        "layers": [loop_layer(OPEN_PLAIN_WIND, 1.0)],
+        "length": 34.0,
+        "crossfade": 4.0,
+    },
+    "ambience/bonfire_loop": {
+        "layers": [loop_layer(MAPLE_FIRE, 2.0)],
+        "length": 24.0,
+        "crossfade": 3.0,
+    },
+    "ambience/forge_hearth_loop": {
+        "layers": [loop_layer(MAPLE_FIRE, 10.0)],
+        "length": 20.0,
+        "crossfade": 3.0,
+        "lowpass_hz": 850.0,
+    },
+    "ambience/alembic_loop": {
+        "layers": [loop_layer(ALEMBIC_BUBBLING, 0.1)],
+        "length": 2.5,
+        "crossfade": 0.5,
+    },
+    "ambience/cauldron_loop": {
+        "layers": [loop_layer(ALEMBIC_BUBBLING, 0.1)],
+        "length": 2.5,
+        "crossfade": 0.5,
+        "lowpass_hz": 700.0,
     },
 }
 
@@ -400,6 +485,16 @@ def in_stone_room(signal):
     return np.clip(wet, -peak_limit, peak_limit)
 
 
+def low_pass(signal, cutoff_hz):
+    coefficient = np.exp(-2.0 * np.pi * cutoff_hz / SAMPLE_RATE)
+    filtered = np.zeros_like(signal)
+    previous = 0.0
+    for index, sample in enumerate(signal):
+        previous = (1.0 - coefficient) * sample + coefficient * previous
+        filtered[index] = previous
+    return filtered
+
+
 def render_loop(loop, sources):
     length = int(loop["length"] * SAMPLE_RATE)
     crossfade = int(loop["crossfade"] * SAMPLE_RATE)
@@ -411,6 +506,8 @@ def render_loop(loop, sources):
     ramp = np.linspace(0.0, np.pi / 2.0, crossfade)
     looped = mix[:length].copy()
     looped[:crossfade] = mix[:crossfade] * np.sin(ramp) + mix[length:] * np.cos(ramp)
+    if "lowpass_hz" in loop:
+        looped = low_pass(looped, loop["lowpass_hz"])
     looped *= 10.0 ** (LOOP_LOUDNESS_DBFS / 20.0) / np.sqrt(np.mean(looped * looped))
     peak_limit = 10.0 ** (PEAK_DBFS / 20.0)
     return np.clip(looped, -peak_limit, peak_limit)

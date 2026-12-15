@@ -13,7 +13,16 @@
   - ar do salão, base do ambiente: "Dungeon Air", de Flamiffer (freesound.org/s/530161; guardamos só o trecho de 60 s a 115 s), com "wind drone howl tunnel stairwell5 eerie", de kyles (freesound.org/s/454356), por baixo;
   - gotas: "Water Dripping in Cave", de Sclolex (freesound.org/s/177958);
   - pedrinhas caindo: "Gravel Stone Dirt Debris Falling Small 1 13", de Sheyvan (freesound.org/s/569746), "Stone Crumble 2", de Kastenfrosch (freesound.org/s/521956), e "Stones Falling", de iwanPlays (freesound.org/s/567251), abafados como se viessem de longe;
-  - tocha: "maple fire", de Nivatius (freesound.org/s/519520);
+  - tocha, fogueira do refúgio e braseiro da forja: "maple fire", de Nivatius (freesound.org/s/519520);
+  - vento noturno do refúgio da Última Luz: "Looping Gentle Wind Ambience on an Open Desert Plain.wav", de dhallcomposer (freesound.org/s/697217);
+  - alambique do Boticário e caldeirão da fogueira: "Bubbling", de mattfinarelli (freesound.org/s/533147);
+  - sopro do fole na forja: "bellows.wav", de lensson (freesound.org/s/368498);
+  - frascos de vidro na tenda do Boticário: "Full Glass Wine Bottles Tapping Against Each Other", de AttaKat (freesound.org/s/852571);
+  - pergaminho na mesa do Escriba: "Parchment - Draw & paint", de Vrymaa (freesound.org/s/753281);
+  - lona das tendas no vento: "Cloth Flapping On A Clothesline Thickly", de leonelmail (freesound.org/s/330638);
+  - rajadas de vento frio no refúgio: "Polar Wind", de Fission9 (freesound.org/s/521820);
+  - corvos à distância no refúgio: "CrowOrRaven2.wav", de iwanPlays (freesound.org/s/512780), e "Crow Caw", de qubodup (freesound.org/s/813115);
+  - madeira/paliçada rangendo no vento: "Wood Creak Single V10", de Rudmer_Rotteveel (freesound.org/s/506665), e "2022-02-06 wood creak 1.wav", de sit_walk (freesound.org/s/618085);
   - ofego do herói exausto e do desertor cansado: "Panting", de SoundsForHim (freesound.org/s/395563);
   - grito do desertor ao largar as armas: "Zombie Demon Scream", de Wakerone (freesound.org/s/435651), com o tom mais grave;
   - espada e escudo do desertor caindo na pedra: "Metal blade drop", de DraftCraft (freesound.org/s/434332), com "Planks Clattering", de Fission9 (freesound.org/s/478238), por baixo; as mesmas gravações, separadas, fazem as espadas e o escudo largados pelo herói batendo no chão;

@@ -1,14 +1,23 @@
-use std::f32::consts::TAU;
+use std::f32::consts::{PI, TAU};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use bevy::audio::SpatialScale;
 use bevy::prelude::*;
+use valefrio_sim::PropKind;
 
 use crate::arena::PlayerAvatar;
 use crate::audio_mixer::{AudioMixer, SoundCategory};
+use crate::refuge_art::is_outdoor;
+use crate::session::{SessionEntity, SessionSet, session_started};
+use crate::simulation_bridge::SimulationWorld;
 
 const DUNGEON_AIR_LOOP: &str = "audio/ambience/dungeon_air_loop.ogg";
 const TORCH_LOOP: &str = "audio/ambience/torch_loop.ogg";
+const REFUGE_WIND_LOOP: &str = "audio/ambience/refuge_wind_loop.ogg";
+const BONFIRE_LOOP: &str = "audio/ambience/bonfire_loop.ogg";
+const CAULDRON_LOOP: &str = "audio/ambience/cauldron_loop.ogg";
+const FORGE_HEARTH_LOOP: &str = "audio/ambience/forge_hearth_loop.ogg";
+const ALEMBIC_LOOP: &str = "audio/ambience/alembic_loop.ogg";
 const DRIP_SOUNDS: [&str; 6] = [
     "audio/ambience/drip_0.ogg",
     "audio/ambience/drip_1.ogg",
@@ -22,15 +31,76 @@ const PEBBLE_SOUNDS: [&str; 3] = [
     "audio/ambience/pebbles_1.ogg",
     "audio/ambience/pebbles_2.ogg",
 ];
+const CROW_SOUNDS: [&str; 2] = ["audio/ambience/crow_0.ogg", "audio/ambience/crow_1.ogg"];
+const WOOD_CREAK_SOUNDS: [&str; 2] = [
+    "audio/ambience/wood_creak_0.ogg",
+    "audio/ambience/wood_creak_1.ogg",
+];
+const WIND_GUST_SOUNDS: [&str; 2] = [
+    "audio/ambience/wind_gust_0.ogg",
+    "audio/ambience/wind_gust_1.ogg",
+];
+const CANVAS_FLAP_SOUNDS: [&str; 2] = [
+    "audio/ambience/canvas_flap_0.ogg",
+    "audio/ambience/canvas_flap_1.ogg",
+];
+const EMBER_POP_SOUNDS: [&str; 2] = [
+    "audio/ambience/ember_pop_0.ogg",
+    "audio/ambience/ember_pop_1.ogg",
+];
+const BELLOWS_PUFF_SOUNDS: [&str; 2] = [
+    "audio/ambience/bellows_puff_0.ogg",
+    "audio/ambience/bellows_puff_1.ogg",
+];
+const GLASS_CLINK_SOUNDS: [&str; 2] = [
+    "audio/ambience/glass_clink_0.ogg",
+    "audio/ambience/glass_clink_1.ogg",
+];
+const PARCHMENT_RUSTLE_SOUNDS: [&str; 2] = [
+    "audio/ambience/parchment_rustle_0.ogg",
+    "audio/ambience/parchment_rustle_1.ogg",
+];
 const DUNGEON_AIR_VOLUME: f32 = 0.38;
 const TORCH_VOLUME: f32 = 0.09;
+const REFUGE_WIND_VOLUME: f32 = 0.25;
+const BONFIRE_VOLUME: f32 = 0.32;
+const CAULDRON_VOLUME: f32 = 0.14;
+const FORGE_HEARTH_VOLUME: f32 = 0.28;
+const ALEMBIC_VOLUME: f32 = 0.16;
+const BONFIRE_HEARING_SCALE: f32 = 0.45;
+const CAULDRON_HEARING_SCALE: f32 = 1.15;
+const FORGE_HEARING_SCALE: f32 = 0.75;
+const ALEMBIC_HEARING_SCALE: f32 = 0.85;
+const WORKSHOP_DETAIL_HEARING_SCALE: f32 = 0.7;
 const DRIP_VOLUME: f32 = 0.33;
 const PEBBLE_VOLUME: f32 = 0.38;
+const CROW_VOLUME: f32 = 0.30;
+const WIND_GUST_VOLUME: f32 = 0.28;
+const WOOD_CREAK_VOLUME: f32 = 0.26;
+const CANVAS_FLAP_VOLUME: f32 = 0.20;
+const EMBER_POP_VOLUME: f32 = 0.42;
+const BELLOWS_PUFF_VOLUME: f32 = 0.28;
+const GLASS_CLINK_VOLUME: f32 = 0.26;
+const PARCHMENT_RUSTLE_VOLUME: f32 = 0.28;
 const PEBBLE_CHANCE: f32 = 0.3;
+const CROW_THRESHOLD: f32 = 0.35;
+const WIND_GUST_THRESHOLD: f32 = 0.60;
+const WOOD_CREAK_THRESHOLD: f32 = 0.80;
 const FIRST_DETAIL_SECONDS: f32 = 5.0;
+const FIRST_PROP_DETAIL_SECONDS: f32 = 4.0;
 const DETAIL_GAP_SECONDS: (f32, f32) = (8.0, 25.0);
+const OUTDOOR_DETAIL_GAP_SECONDS: (f32, f32) = (15.0, 35.0);
+const PROP_DETAIL_GAP_SECONDS: (f32, f32) = (6.0, 14.0);
+const PROP_DETAIL_REACH: f32 = 5.5;
 const DETAIL_DISTANCE: (f32, f32) = (4.0, 10.0);
 const DETAIL_HEIGHT: (f32, f32) = (0.5, 2.5);
+const CROW_DISTANCE: (f32, f32) = (12.0, 18.0);
+const CROW_HEIGHT: (f32, f32) = (3.5, 6.0);
+const CROW_ANGLE_RANGE: (f32, f32) = (PI + 0.35, TAU - 0.35);
+const GUST_DISTANCE: (f32, f32) = (8.0, 16.0);
+const CREAK_DISTANCE: (f32, f32) = (6.0, 12.0);
+const CREAK_HEIGHT: (f32, f32) = (1.0, 2.5);
+const CANVAS_DISTANCE: (f32, f32) = (7.0, 14.0);
 const DETAIL_PLAYBACK_SPEED: (f32, f32) = (0.9, 1.1);
 const HEARING_SCALE: f32 = 0.25;
 
@@ -38,9 +108,19 @@ pub struct AmbiencePlugin;
 
 impl Plugin for AmbiencePlugin {
     fn build(&self, app: &mut App) {
-        app.insert_resource(DetailClock::new())
+        app.insert_resource(DetailClock::new(FIRST_DETAIL_SECONDS, 1))
+            .insert_resource(PropDetailClock(DetailClock::new(
+                FIRST_PROP_DETAIL_SECONDS,
+                0x9E37_79B9,
+            )))
             .add_systems(Startup, (load_detail_sounds, start_ambient_loops))
-            .add_systems(Update, play_ambient_details);
+            .add_systems(
+                Update,
+                (start_ambient_loops, reset_detail_clocks)
+                    .in_set(SessionSet::Respawn)
+                    .run_if(session_started),
+            )
+            .add_systems(Update, (play_ambient_details, play_prop_details));
     }
 }
 
@@ -48,6 +128,14 @@ impl Plugin for AmbiencePlugin {
 struct DetailSounds {
     drips: Vec<Handle<AudioSource>>,
     pebbles: Vec<Handle<AudioSource>>,
+    crows: Vec<Handle<AudioSource>>,
+    wood_creaks: Vec<Handle<AudioSource>>,
+    wind_gusts: Vec<Handle<AudioSource>>,
+    canvas_flaps: Vec<Handle<AudioSource>>,
+    ember_pops: Vec<Handle<AudioSource>>,
+    bellows_puffs: Vec<Handle<AudioSource>>,
+    glass_clinks: Vec<Handle<AudioSource>>,
+    parchment_rustles: Vec<Handle<AudioSource>>,
 }
 
 #[derive(Resource)]
@@ -56,14 +144,17 @@ struct DetailClock {
     random_state: u64,
 }
 
+#[derive(Resource)]
+struct PropDetailClock(DetailClock);
+
 impl DetailClock {
-    fn new() -> Self {
+    fn new(first_seconds: f32, salt: u64) -> Self {
         let seed = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(1, |elapsed| elapsed.as_nanos() as u64);
         Self {
-            seconds_left: FIRST_DETAIL_SECONDS,
-            random_state: seed | 1,
+            seconds_left: first_seconds,
+            random_state: (seed ^ salt) | 1,
         }
     }
 
@@ -91,20 +182,116 @@ fn load_detail_sounds(mut commands: Commands, asset_server: Res<AssetServer>) {
     commands.insert_resource(DetailSounds {
         drips: load(&DRIP_SOUNDS),
         pebbles: load(&PEBBLE_SOUNDS),
+        crows: load(&CROW_SOUNDS),
+        wood_creaks: load(&WOOD_CREAK_SOUNDS),
+        wind_gusts: load(&WIND_GUST_SOUNDS),
+        canvas_flaps: load(&CANVAS_FLAP_SOUNDS),
+        ember_pops: load(&EMBER_POP_SOUNDS),
+        bellows_puffs: load(&BELLOWS_PUFF_SOUNDS),
+        glass_clinks: load(&GLASS_CLINK_SOUNDS),
+        parchment_rustles: load(&PARCHMENT_RUSTLE_SOUNDS),
     });
+}
+
+fn reset_detail_clocks(
+    mut detail_clock: ResMut<DetailClock>,
+    mut prop_clock: ResMut<PropDetailClock>,
+) {
+    detail_clock.seconds_left = FIRST_DETAIL_SECONDS;
+    prop_clock.0.seconds_left = FIRST_PROP_DETAIL_SECONDS;
+}
+
+struct PropLoop {
+    name: &'static str,
+    path: &'static str,
+    volume: f32,
+    hearing_scale: f32,
+    height: f32,
+}
+
+const BONFIRE_LOOPS: &[PropLoop] = &[
+    PropLoop {
+        name: "BonfireAmbience",
+        path: BONFIRE_LOOP,
+        volume: BONFIRE_VOLUME,
+        hearing_scale: BONFIRE_HEARING_SCALE,
+        height: 0.8,
+    },
+    PropLoop {
+        name: "CauldronAmbience",
+        path: CAULDRON_LOOP,
+        volume: CAULDRON_VOLUME,
+        hearing_scale: CAULDRON_HEARING_SCALE,
+        height: 0.9,
+    },
+];
+const FORGE_LOOPS: &[PropLoop] = &[PropLoop {
+    name: "ForgeHearthAmbience",
+    path: FORGE_HEARTH_LOOP,
+    volume: FORGE_HEARTH_VOLUME,
+    hearing_scale: FORGE_HEARING_SCALE,
+    height: 0.9,
+}];
+const APOTHECARY_LOOPS: &[PropLoop] = &[PropLoop {
+    name: "AlembicAmbience",
+    path: ALEMBIC_LOOP,
+    volume: ALEMBIC_VOLUME,
+    hearing_scale: ALEMBIC_HEARING_SCALE,
+    height: 1.2,
+}];
+
+fn prop_ambient_loops(kind: PropKind) -> &'static [PropLoop] {
+    match kind {
+        PropKind::Bonfire => BONFIRE_LOOPS,
+        PropKind::Forge => FORGE_LOOPS,
+        PropKind::ApothecaryTent => APOTHECARY_LOOPS,
+        _ => &[],
+    }
 }
 
 fn start_ambient_loops(
     mut commands: Commands,
     asset_server: Res<AssetServer>,
     mixer: Res<AudioMixer>,
+    simulation: Res<SimulationWorld>,
 ) {
+    if is_outdoor(&simulation.0) {
+        commands.spawn((
+            Name::new("RefugeWind"),
+            SessionEntity,
+            mixer.mixed_sound(
+                asset_server.load(REFUGE_WIND_LOOP),
+                SoundCategory::Ambience,
+                REFUGE_WIND_VOLUME,
+                PlaybackSettings::LOOP,
+            ),
+        ));
+        for prop in simulation.0.props() {
+            for sound in prop_ambient_loops(prop.kind) {
+                commands.spawn((
+                    Name::new(sound.name),
+                    SessionEntity,
+                    mixer.mixed_sound(
+                        asset_server.load(sound.path),
+                        SoundCategory::Ambience,
+                        sound.volume,
+                        PlaybackSettings::LOOP
+                            .with_spatial(true)
+                            .with_spatial_scale(SpatialScale::new(sound.hearing_scale)),
+                    ),
+                    Transform::from_xyz(prop.position.x, sound.height, prop.position.z),
+                ));
+            }
+        }
+        return;
+    }
     for (name, path, volume) in [
         ("DungeonAir", DUNGEON_AIR_LOOP, DUNGEON_AIR_VOLUME),
         ("TorchCrackle", TORCH_LOOP, TORCH_VOLUME),
     ] {
         commands.spawn((
             Name::new(name),
+            SessionEntity,
             mixer.mixed_sound(
                 asset_server.load(path),
                 SoundCategory::Ambience,
@@ -115,41 +302,182 @@ fn start_ambient_loops(
     }
 }
 
+fn play_prop_details(
+    time: Res<Time>,
+    mut clock: ResMut<PropDetailClock>,
+    mut commands: Commands,
+    mixer: Res<AudioMixer>,
+    sounds: Res<DetailSounds>,
+    simulation: Res<SimulationWorld>,
+    players: Query<&Transform, With<PlayerAvatar>>,
+) {
+    if !is_outdoor(&simulation.0) {
+        return;
+    }
+    clock.0.seconds_left -= time.delta_secs();
+    if clock.0.seconds_left > 0.0 {
+        return;
+    }
+    clock.0.seconds_left = clock.0.between(PROP_DETAIL_GAP_SECONDS);
+    let Ok(player) = players.single() else {
+        return;
+    };
+    let hero = Vec2::new(player.translation.x, player.translation.z);
+    let nearest = simulation
+        .0
+        .props()
+        .iter()
+        .filter(|prop| {
+            matches!(
+                prop.kind,
+                PropKind::Forge
+                    | PropKind::ApothecaryTent
+                    | PropKind::ScribeDesk
+                    | PropKind::Infirmary
+            )
+        })
+        .map(|prop| {
+            let distance = hero.distance(Vec2::new(prop.position.x, prop.position.z));
+            (prop, distance)
+        })
+        .filter(|&(_, distance)| distance <= PROP_DETAIL_REACH)
+        .min_by(|a, b| a.1.total_cmp(&b.1));
+    let Some((prop, _)) = nearest else {
+        return;
+    };
+    let (sound, volume, hearing_scale, height) = match prop.kind {
+        PropKind::Forge => {
+            if clock.0.unit() < 0.5 {
+                (
+                    clock.0.pick(&sounds.bellows_puffs).clone(),
+                    BELLOWS_PUFF_VOLUME,
+                    FORGE_HEARING_SCALE,
+                    0.9,
+                )
+            } else {
+                (
+                    clock.0.pick(&sounds.ember_pops).clone(),
+                    EMBER_POP_VOLUME,
+                    FORGE_HEARING_SCALE,
+                    0.9,
+                )
+            }
+        }
+        PropKind::ApothecaryTent => (
+            clock.0.pick(&sounds.glass_clinks).clone(),
+            GLASS_CLINK_VOLUME,
+            ALEMBIC_HEARING_SCALE,
+            1.2,
+        ),
+        PropKind::ScribeDesk => (
+            clock.0.pick(&sounds.parchment_rustles).clone(),
+            PARCHMENT_RUSTLE_VOLUME,
+            WORKSHOP_DETAIL_HEARING_SCALE,
+            1.1,
+        ),
+        PropKind::Infirmary => (
+            clock.0.pick(&sounds.canvas_flaps).clone(),
+            CANVAS_FLAP_VOLUME,
+            WORKSHOP_DETAIL_HEARING_SCALE,
+            2.1,
+        ),
+        _ => return,
+    };
+    let settings = PlaybackSettings::DESPAWN
+        .with_spatial(true)
+        .with_spatial_scale(SpatialScale::new(hearing_scale))
+        .with_speed(clock.0.between(DETAIL_PLAYBACK_SPEED));
+    commands.spawn((
+        Name::new("WorkshopAmbientDetail"),
+        SessionEntity,
+        mixer.mixed_sound(sound, SoundCategory::Ambience, volume, settings),
+        Transform::from_xyz(prop.position.x, height, prop.position.z),
+    ));
+}
+
 fn play_ambient_details(
     time: Res<Time>,
     mut clock: ResMut<DetailClock>,
     mut commands: Commands,
     mixer: Res<AudioMixer>,
     sounds: Res<DetailSounds>,
+    simulation: Res<SimulationWorld>,
     players: Query<&Transform, With<PlayerAvatar>>,
 ) {
     clock.seconds_left -= time.delta_secs();
     if clock.seconds_left > 0.0 {
         return;
     }
-    clock.seconds_left = clock.between(DETAIL_GAP_SECONDS);
+    let outdoor = is_outdoor(&simulation.0);
+    clock.seconds_left = clock.between(if outdoor {
+        OUTDOOR_DETAIL_GAP_SECONDS
+    } else {
+        DETAIL_GAP_SECONDS
+    });
     let Ok(player) = players.single() else {
         return;
     };
-    let (sound, volume) = if clock.unit() < PEBBLE_CHANCE {
-        (clock.pick(&sounds.pebbles).clone(), PEBBLE_VOLUME)
-    } else {
-        (clock.pick(&sounds.drips).clone(), DRIP_VOLUME)
-    };
-    let angle = clock.unit() * TAU;
-    let distance = clock.between(DETAIL_DISTANCE);
-    let point = player.translation
-        + Vec3::new(
-            angle.cos() * distance,
+    let (sound, volume, angle, distance, height) = if outdoor {
+        let roll = clock.unit();
+        if roll < CROW_THRESHOLD {
+            (
+                clock.pick(&sounds.crows).clone(),
+                CROW_VOLUME,
+                clock.between(CROW_ANGLE_RANGE),
+                clock.between(CROW_DISTANCE),
+                clock.between(CROW_HEIGHT),
+            )
+        } else if roll < WIND_GUST_THRESHOLD {
+            (
+                clock.pick(&sounds.wind_gusts).clone(),
+                WIND_GUST_VOLUME,
+                clock.unit() * TAU,
+                clock.between(GUST_DISTANCE),
+                clock.between(CREAK_HEIGHT),
+            )
+        } else if roll < WOOD_CREAK_THRESHOLD {
+            (
+                clock.pick(&sounds.wood_creaks).clone(),
+                WOOD_CREAK_VOLUME,
+                clock.unit() * TAU,
+                clock.between(CREAK_DISTANCE),
+                clock.between(CREAK_HEIGHT),
+            )
+        } else {
+            (
+                clock.pick(&sounds.canvas_flaps).clone(),
+                CANVAS_FLAP_VOLUME,
+                clock.unit() * TAU,
+                clock.between(CANVAS_DISTANCE),
+                clock.between(CREAK_HEIGHT),
+            )
+        }
+    } else if clock.unit() < PEBBLE_CHANCE {
+        (
+            clock.pick(&sounds.pebbles).clone(),
+            PEBBLE_VOLUME,
+            clock.unit() * TAU,
+            clock.between(DETAIL_DISTANCE),
             clock.between(DETAIL_HEIGHT),
-            angle.sin() * distance,
-        );
+        )
+    } else {
+        (
+            clock.pick(&sounds.drips).clone(),
+            DRIP_VOLUME,
+            clock.unit() * TAU,
+            clock.between(DETAIL_DISTANCE),
+            clock.between(DETAIL_HEIGHT),
+        )
+    };
+    let point =
+        player.translation + Vec3::new(angle.cos() * distance, height, angle.sin() * distance);
     let settings = PlaybackSettings::DESPAWN
         .with_spatial(true)
         .with_spatial_scale(SpatialScale::new(HEARING_SCALE))
         .with_speed(clock.between(DETAIL_PLAYBACK_SPEED));
     commands.spawn((
         Name::new("AmbientDetail"),
+        SessionEntity,
         mixer.mixed_sound(sound, SoundCategory::Ambience, volume, settings),
         Transform::from_translation(point),
     ));
