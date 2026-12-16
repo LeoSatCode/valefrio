@@ -23,6 +23,7 @@ NPCS = {
         "atlas_material": "nurse_atlas",
         "mixamo_idle": ROOT / "Models" / "nurse" / "mixamo" / "Idle.fbx",
         "output": ROOT / "assets" / "models" / "refuge" / "nurse.glb",
+        "stance_x_scale": 0.58,
         "hand_relax": {"finger_curl": 0.0, "wrist_bend": 0.65},
     },
     "plague_apothecary": {

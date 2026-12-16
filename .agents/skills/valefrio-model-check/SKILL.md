@@ -44,7 +44,7 @@ Thresholds are constants at the top of `tools/check_rigged_model.py`.
 | `plague_apothecary.glb` before the fix | fingers WARN 76° / 73° | hands folded into hooks into the coat |
 | `plague_apothecary.glb` now | 0 fail, 0 warn | fingers 13–14° |
 | `nurse.glb` with the first Mixamo rig | ankles WARN 12.2%, ground FAIL −0.154 m, stretch 9.36x between the two toe bones | ankle markers too high, shoes under the floor, hem box |
-| `nurse.glb` now | ankles 6.1%, ground +0.008 m; stretch WARN 6.99x | the leftover stretch is the inner hem between the legs, hidden by the dress (checked in the feet previews) |
+| `nurse.glb` now (stance narrowed) | ankles 6.1%, ground +0.009 m; stretch WARN 4.38x (6.99x before the narrowing) | the leftover stretch is the inner hem between the legs, hidden by the dress (checked in the feet previews) |
 | `blacksmith.glb` | stretch WARN 4.2x in `hammer`, armpit while swinging | accepted, not visible at game distance |
 | `scribe_corvus.glb` | stretch WARN 18x (seated robe and armpit), fingers WARN 110° | seated clip and a hand holding the pen; accepted |
 | `deserter.glb` | ground PASS in `death` (+5 mm, shield included) after `rest_on_the_ground`; before it the helmet was 8.5 cm under the floor; arms FAIL in `run` | `run` is not played by the client (only `walk` and the combat clips are) |
