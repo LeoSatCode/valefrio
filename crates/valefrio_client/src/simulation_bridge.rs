@@ -1,6 +1,7 @@
 use bevy::prelude::*;
 use valefrio_sim::{PlayerCommand, Simulation, SimulationEvent, TICK_SECONDS};
 
+use crate::capture::is_capturing;
 use crate::session::session_dice;
 
 pub struct SimulationBridgePlugin;
@@ -26,7 +27,11 @@ pub enum SimulationSet {
 }
 
 fn new_simulation() -> Simulation {
-    let mut simulation = Simulation::new();
+    let mut simulation = if is_capturing() {
+        Simulation::new()
+    } else {
+        Simulation::at_refuge()
+    };
     simulation.set_dice(session_dice());
     simulation
 }

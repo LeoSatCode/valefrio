@@ -1,5 +1,6 @@
 mod aim_input;
 mod ambience;
+mod anvil_sparks;
 mod arena;
 mod audio_mixer;
 mod capture;
@@ -13,6 +14,7 @@ mod dropped_weapons;
 mod dungeon_art;
 mod equipment_icons;
 mod equipment_sounds;
+mod fire;
 mod follow_camera;
 mod ground_items;
 mod hero;
@@ -25,9 +27,11 @@ mod pause_menu;
 mod player_input;
 mod post_processing;
 mod refuge_art;
+mod refuge_mist;
 mod session;
 mod simulation_bridge;
 mod stamina_bar;
+mod streaks;
 mod torch_flicker;
 mod ui_theme;
 mod villagers;
@@ -38,6 +42,7 @@ use bevy::window::WindowResolution;
 
 use aim_input::AimInputPlugin;
 use ambience::AmbiencePlugin;
+use anvil_sparks::AnvilSparksPlugin;
 use arena::ArenaPlugin;
 use audio_mixer::AudioMixerPlugin;
 use capture::CapturePlugin;
@@ -50,6 +55,7 @@ use deserter_sounds::DeserterSoundsPlugin;
 use dropped_weapons::DroppedWeaponsPlugin;
 use dungeon_art::DungeonArtPlugin;
 use equipment_sounds::EquipmentSoundsPlugin;
+use fire::FirePlugin;
 use follow_camera::FollowCameraPlugin;
 use ground_items::GroundItemsPlugin;
 use hero::HeroPlugin;
@@ -62,9 +68,11 @@ use pause_menu::PauseMenuPlugin;
 use player_input::PlayerInputPlugin;
 use post_processing::PostProcessingPlugin;
 use refuge_art::RefugeArtPlugin;
+use refuge_mist::RefugeMistPlugin;
 use session::SessionPlugin;
 use simulation_bridge::SimulationBridgePlugin;
 use stamina_bar::StaminaBarPlugin;
+use streaks::StreaksPlugin;
 use torch_flicker::TorchFlickerPlugin;
 use villagers::VillagersPlugin;
 use weapon_hit_sounds::WeaponHitSoundsPlugin;
@@ -87,7 +95,11 @@ fn main() -> AppExit {
                 ArenaPlugin,
                 DungeonArtPlugin,
                 RefugeArtPlugin,
+                RefugeMistPlugin,
                 VillagersPlugin,
+                AnvilSparksPlugin,
+                StreaksPlugin,
+                FirePlugin,
                 TorchFlickerPlugin,
             ),
             HeroPlugin,

@@ -30,7 +30,7 @@ The map is world data, so it lives in the simulation and the client only draws i
 - Main hall: x -10..10, z -10..7. The chest (locked, holding the starter kit, at (7, 1) facing +x, right in front of the corridor), the loot bag and the wooden floor patch live here. The user wants it kept at this size. The chest blocks the straight line from the corridor: capture waypoints and corridor tests start beside it, not behind it.
 - Two cramped rooms (about 7 m, "claustrophobic, suffocating", the user's words): middle room x 18..25, z -3..4 and far room x 18..25, z 12..18.
 - Corridors, 2 m wide: x 10..18, z 0..2 (hall to middle room) and x 21..23, z 4..12 (middle room to far room).
-- **The player starts in the far room** (22, 15.5), facing -z, and crosses the middle room to the hall.
+- **The dungeon opening starts in the far room** (22, 15.5), facing -z, and crosses the middle room to the hall. That is `Simulation::new()`: the capture script and `Início da Jornada` in the `VIAGEM` window. The game itself opens in the Last Light refuge (`simulation_bridge::new_simulation`, December 2026; see `valefrio-refuge`).
 - Nine pillars (`TEST_LEVEL_PILLARS`): six in the hall, two in the middle room, one in the far room.
 
 Changing the start breaks every test that assumes the hero is in the hall next to the chest. Those tests build their world with `common::in_main_hall()` (`tests/common/mod.rs`, declared with `mod common;` at the top of each test file), which puts the hero at the origin facing +z. Use it for new tests about things in the hall.

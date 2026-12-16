@@ -16,6 +16,8 @@ Toolchain: Rust 1.100, Bevy 0.20.1 (`default-features = false`; features are lis
 | `AmbientLight` resource | `GlobalAmbientLight` |
 | `Event` / `EventReader` / `EventWriter` / `add_event` | `Message` / `MessageReader` / `MessageWriter` / `add_message` |
 | WGSL `#import bevy_ui::...` | WESL `import bevy_ui_render::ui_vertex_output::UiVertexOutput;` (files `.wesl`) |
+| WGSL `#import bevy_pbr::forward_io::VertexOutput` and `@group(2)` / `#{MATERIAL_BIND_GROUP}` in a 3D `Material` | WESL `import bevy_pbr::render::forward_io::VertexOutput;` and `@group(constants::MATERIAL_BIND_GROUP)` (no import needed; the material group is 3); view and time from `bevy_pbr::render::mesh_view_bindings::{view, globals}`, depth from `bevy_pbr::prepass::utils::prepass_depth` (skill `valefrio-vfx-shaders`) |
+| `Mesh::compute_aabb()` | private; read `Mesh::final_aabb` (or `try_attribute(Mesh::ATTRIBUTE_POSITION)`) |
 | `Button` + `Interaction` polling | `bevy::ui_widgets::{Button, Activate}` with an observer on `Activate`; hover via `bevy::picking::hover::Hovered` |
 | `TextFont { font_size: f32 }` | `FontSize::Px(..)`, `FontSource::Handle(..)` |
 | `Camera { target }` | `RenderTarget` component |
@@ -48,6 +50,13 @@ Toolchain: Rust 1.100, Bevy 0.20.1 (`default-features = false`; features are lis
 - **Changing one entity's material changes every entity that shares the handle.** Anything faded or tinted per entity (walls behind the hero, `occlusion_fade.rs`) needs its own `materials.add(..)`. Switch `alpha_mode` to `AlphaMode::Blend` only while alpha < 1 and back to `Opaque`, so untouched walls stay in the opaque pass.
 - **Reading final positions:** a system that needs this frame's `GlobalTransform` of the camera and the hero runs in `PostUpdate` `.after(TransformSystems::Propagate)`.
 - **Skinned glTF from Blender:** export with deform bones only and forced sampling so IK constraints are baked into the clips; the game has no IK. Blender -Y forward becomes glTF +Z (skill `valefrio-creatures`).
+- **Loaded glTF meshes are already extracted:** by `WorldInstanceReady`, `Mesh::attribute` panics (the vertex data went to the render world). Use `Mesh::final_aabb` or `Mesh::try_attribute` (`fire.rs::mesh_bounds`).
+- **A mesh with zero vertices logs a warning** (`contains no vertices`). Start a dynamic mesh with one degenerate triangle (`streaks::empty_streak_mesh`) and hide the entity while it has nothing to draw.
+- **A dynamic mesh needs `NoFrustumCulling`:** the bounds Bevy computed at spawn do not follow the vertices you rewrite later.
+- **`Visibility::Hidden` hides the children too.** To replace a glTF piece with something new, hide the piece and spawn the replacement under its parent (`fire.rs`).
+- **Reading the depth prepass in a material** needs `DepthPrepass` on the camera (shader guard `@if(DEPTH_PREPASS)`); transparent materials should return `false` from `enable_prepass()` or they end up in the depth they read.
+- **`AlphaMode::Add` outputs alpha 0** (`vec4(color, 0.0)`); it is premultiplied blending underneath, so a non-zero alpha darkens what is behind.
+- **No asset hot reload:** the client is built with Bevy's `default` features, which do not include `file_watcher`. A changed `.wesl` or asset needs the client closed and reopened.
 - **Tooling:** the bash heredoc breaks on Rust lifetimes such as `'w`. Write edit scripts to the scratchpad first, then run them.
 
 ## Facts the code no longer explains
