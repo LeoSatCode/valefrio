@@ -13,12 +13,18 @@ pub const REFUGE_PALISADE_FRONT: f32 = 10.0;
 
 const GROUND_MIN: GroundVector = GroundVector::new(-30.0, -26.0);
 const GROUND_MAX: GroundVector = GroundVector::new(30.0, 22.0);
-const BACK_WALL_SEGMENTS: [f32; 5] = [-10.0, -6.0, -2.0, 2.0, 5.6];
-const GATE_X: f32 = 9.6;
-const FRONT_WALL_SEGMENTS: [f32; 5] = [-10.0, -6.0, 2.0, 6.0, 10.0];
-const DAMAGED_FRONT_X: f32 = -2.0;
+const BACK_WALL_SEGMENTS: [f32; 5] = [-10.0, -6.0, -2.0, 2.0, 6.0];
+const DAMAGED_BACK_X: f32 = 10.0;
+const FRONT_WALL_SEGMENTS: [f32; 6] = [-10.0, -6.9, -4.1, 4.1, 6.9, 10.0];
+const GATE_X: f32 = 0.0;
 const SIDE_WALL_SEGMENTS: [f32; 5] = [-8.0, -4.0, 0.0, 4.0, 8.0];
+const INFIRMARY_POSITION: GroundVector = GroundVector::new(7.0, 5.0);
 const INFIRMARY_YAW: f32 = -2.19;
+const NURSE_BESIDE_THE_COT: GroundVector = GroundVector::new(-0.20, 0.0);
+const NURSE_YAW_OFFSET: f32 = 1.25;
+const APOTHECARY_TENT_POSITION: GroundVector = GroundVector::new(-0.5, -7.0);
+const APOTHECARY_TENT_YAW: f32 = 0.0;
+const APOTHECARY_IN_FRONT_OF_THE_TENT: GroundVector = GroundVector::new(0.45, 1.75);
 const STOREHOUSE_POSITION: GroundVector = GroundVector::new(9.7, -2.0);
 const STOREHOUSE_YAW: f32 = -FRAC_PI_2;
 const WELL_POSITION: GroundVector = GroundVector::new(-8.5, 1.5);
@@ -135,7 +141,9 @@ fn rotated(offset: GroundVector, yaw: f32) -> GroundVector {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum VillagerKind {
+    Apothecary,
     Blacksmith,
+    Nurse,
     Scribe,
 }
 
@@ -170,6 +178,17 @@ pub fn refuge_villagers() -> Vec<Villager> {
             position: SCRIBE_DESK_POSITION + rotated(SCRIBE_ON_THE_DESK_STOOL, SCRIBE_DESK_YAW),
             yaw: SCRIBE_DESK_YAW + PI,
         },
+        Villager {
+            kind: VillagerKind::Apothecary,
+            position: APOTHECARY_TENT_POSITION
+                + rotated(APOTHECARY_IN_FRONT_OF_THE_TENT, APOTHECARY_TENT_YAW),
+            yaw: APOTHECARY_TENT_YAW,
+        },
+        Villager {
+            kind: VillagerKind::Nurse,
+            position: INFIRMARY_POSITION + rotated(NURSE_BESIDE_THE_COT, INFIRMARY_YAW),
+            yaw: INFIRMARY_YAW + NURSE_YAW_OFFSET,
+        },
     ]
 }
 
@@ -194,25 +213,25 @@ pub fn refuge_props() -> Vec<Prop> {
             FORGE_POSITION + rotated(ANVIL_IN_FRONT_OF_THE_FORGE, FORGE_YAW),
             FORGE_YAW + ANVIL_YAW_OFFSET,
         ),
-        Prop::new(PropKind::ApothecaryTent, GroundVector::new(-0.5, -7.0), 0.0),
-        Prop::new(PropKind::ScribeDesk, SCRIBE_DESK_POSITION, SCRIBE_DESK_YAW),
         Prop::new(
-            PropKind::Infirmary,
-            GroundVector::new(7.0, 5.0),
-            INFIRMARY_YAW,
+            PropKind::ApothecaryTent,
+            APOTHECARY_TENT_POSITION,
+            APOTHECARY_TENT_YAW,
         ),
+        Prop::new(PropKind::ScribeDesk, SCRIBE_DESK_POSITION, SCRIBE_DESK_YAW),
+        Prop::new(PropKind::Infirmary, INFIRMARY_POSITION, INFIRMARY_YAW),
         Prop::new(PropKind::Storehouse, STOREHOUSE_POSITION, STOREHOUSE_YAW),
         Prop::new(PropKind::Well, WELL_POSITION, WELL_YAW),
         Prop::new(PropKind::Watchtower, GroundVector::new(-10.0, -8.0), 0.0),
         Prop::new(PropKind::Barricade, GroundVector::new(-7.5, 6.0), 0.5),
         Prop::new(
             PropKind::PalisadeGate,
-            GroundVector::new(GATE_X, REFUGE_PALISADE_BACK),
+            GroundVector::new(GATE_X, REFUGE_PALISADE_FRONT),
             0.0,
         ),
         Prop::new(
             PropKind::DamagedPalisade,
-            GroundVector::new(DAMAGED_FRONT_X, REFUGE_PALISADE_FRONT),
+            GroundVector::new(DAMAGED_BACK_X, REFUGE_PALISADE_BACK),
             0.0,
         ),
     ];

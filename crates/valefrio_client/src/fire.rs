@@ -20,6 +20,7 @@ const EMBERS_SHADER: &str = "shaders/embers.wesl";
 const BONFIRE_FLAME_MATERIALS: [&str; 2] = ["bonfire_flame_outer", "bonfire_flame_inner"];
 const BONFIRE_FLAME_SOURCE: &str = "bonfire_flame_outer";
 const HEARTH_MOUTH_MATERIAL: &str = "forge_soot";
+const TORCH_FLAME_MATERIAL: &str = "torch_flame";
 const FIRE_COLOR_LEVELS: f32 = 5.0;
 const EMBER_CRAWL_SPEED: f32 = 1.0;
 const RISING_EMBER_RATE: f32 = 7.0;
@@ -105,6 +106,25 @@ const HEARTH_SHEETS: [FlameSheetSpec; 2] = [
     },
 ];
 
+const TORCH_SHEETS: [FlameSheetSpec; 2] = [
+    FlameSheetSpec {
+        offset: Vec3::new(0.0, -0.02, 0.0),
+        width: 0.28,
+        height: 0.44,
+        speed: 1.25,
+        glow: 3.1,
+        redness: 0.1,
+    },
+    FlameSheetSpec {
+        offset: Vec3::new(0.0, -0.03, 0.02),
+        width: 0.18,
+        height: 0.28,
+        speed: 1.5,
+        glow: 3.6,
+        redness: -0.2,
+    },
+];
+
 struct EmberLook {
     material: &'static str,
     base: Vec3,
@@ -113,7 +133,7 @@ struct EmberLook {
     scale: f32,
 }
 
-const EMBER_LOOKS: [EmberLook; 4] = [
+const EMBER_LOOKS: [EmberLook; 5] = [
     EmberLook {
         material: "bonfire_embers",
         base: Vec3::new(0.08, 0.02, 0.01),
@@ -141,6 +161,13 @@ const EMBER_LOOKS: [EmberLook; 4] = [
         glow: Vec3::new(1.0, 0.32, 0.05),
         strength: 0.9,
         scale: 3.0,
+    },
+    EmberLook {
+        material: "torch_embers",
+        base: Vec3::new(0.08, 0.02, 0.01),
+        glow: Vec3::new(0.98, 0.30, 0.04),
+        strength: 4.2,
+        scale: 16.0,
     },
 ];
 
@@ -313,12 +340,13 @@ fn dress_fire_meshes(
                     pattern: Vec4::new(look.scale, EMBER_CRAWL_SPEED, seed as f32 * 3.7, 1.0),
                 })));
         }
-        if BONFIRE_FLAME_MATERIALS.contains(&name) {
+        if BONFIRE_FLAME_MATERIALS.contains(&name) || name == TORCH_FLAME_MATERIAL {
             commands.entity(descendant).insert(Visibility::Hidden);
         }
         let sheets: &[FlameSheetSpec] = match name {
             BONFIRE_FLAME_SOURCE => &BONFIRE_SHEETS,
             HEARTH_MOUTH_MATERIAL => &HEARTH_SHEETS,
+            TORCH_FLAME_MATERIAL => &TORCH_SHEETS,
             _ => continue,
         };
         let Some((low, high)) = assets.meshes.get(&mesh.0).and_then(mesh_bounds) else {

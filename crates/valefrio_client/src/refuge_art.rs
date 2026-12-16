@@ -96,6 +96,14 @@ const PATIENT_IDLE_CLIP: usize = 0;
 const PATIENT_COUGH_CLIP: usize = 1;
 const PATIENT_COUGH_BLEND: Duration = Duration::from_millis(220);
 const PATIENT_IDLE_BLEND: Duration = Duration::from_millis(400);
+const GATE_TORCH_MODEL_PATH: &str = "models/refuge/gate_torch.glb";
+const GATE_TORCHES: [(Vec3, f32); 2] = [
+    (Vec3::new(-1.40, 0.0, 0.55), 0.14),
+    (Vec3::new(1.40, 0.0, 0.55), 0.0),
+];
+const GATE_TORCH_LIGHT_OFFSET: Vec3 = Vec3::new(0.0, 1.66, 0.0);
+const GATE_TORCH_LIGHT_INTENSITY: f32 = 140_000.0;
+const GATE_TORCH_LIGHT_RANGE: f32 = 5.0;
 
 #[derive(Component)]
 struct InfirmaryPatient {
@@ -292,6 +300,38 @@ fn spawn_refuge(
                             Visibility::default(),
                         ))
                         .observe(start_patient_breathing);
+                });
+            }
+            PropKind::PalisadeGate => {
+                let torch_scene =
+                    asset_server.load(GltfAssetLabel::Scene(0).from_asset(GATE_TORCH_MODEL_PATH));
+                entity.with_children(|gate| {
+                    for (offset, tilt_z) in GATE_TORCHES {
+                        gate.spawn((
+                            Name::new("GateTorch"),
+                            WorldAssetRoot(torch_scene.clone()),
+                            Transform::from_translation(offset)
+                                .with_rotation(Quat::from_rotation_z(tilt_z)),
+                            Visibility::default(),
+                        ))
+                        .with_children(|torch| {
+                            torch.spawn((
+                                Name::new("GateTorchLight"),
+                                TorchFlame {
+                                    base_intensity: GATE_TORCH_LIGHT_INTENSITY,
+                                    base_offset: GATE_TORCH_LIGHT_OFFSET,
+                                },
+                                PointLight {
+                                    color: FIRE_COLOR,
+                                    intensity: GATE_TORCH_LIGHT_INTENSITY,
+                                    range: GATE_TORCH_LIGHT_RANGE,
+                                    shadow_maps_enabled: false,
+                                    ..default()
+                                },
+                                Transform::from_translation(GATE_TORCH_LIGHT_OFFSET),
+                            ));
+                        });
+                    }
                 });
             }
             _ => {}

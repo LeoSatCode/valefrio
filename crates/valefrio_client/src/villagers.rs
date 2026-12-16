@@ -71,7 +71,9 @@ fn load_villager_sounds(mut commands: Commands, asset_server: Res<AssetServer>) 
 
 fn model_path(kind: VillagerKind) -> &'static str {
     match kind {
+        VillagerKind::Apothecary => "models/refuge/plague_apothecary.glb",
         VillagerKind::Blacksmith => "models/refuge/blacksmith.glb",
+        VillagerKind::Nurse => "models/refuge/nurse.glb",
         VillagerKind::Scribe => "models/refuge/scribe_corvus.glb",
     }
 }
@@ -100,7 +102,7 @@ fn spawn_villagers(
                     .load(GltfAssetLabel::Animation(HAMMER_CLIP_INDEX).from_asset(path));
                 Some(graph.add_clip(hammer_clip, 1.0, graph.root))
             }
-            VillagerKind::Scribe => None,
+            VillagerKind::Apothecary | VillagerKind::Nurse | VillagerKind::Scribe => None,
         };
         let works_at_the_anvil = villager.kind == VillagerKind::Blacksmith;
         let work_yaw = anvil

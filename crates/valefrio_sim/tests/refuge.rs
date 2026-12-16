@@ -1,8 +1,8 @@
 use valefrio_sim::{
-    Collider, Gait, GroundVector, Loadout, PLAYER_MAX_HEALTH, PLAYER_RADIUS, PlayerCommand, Prop,
-    PropKind, REFUGE_BONFIRE_POSITION, REFUGE_PALISADE_BACK, REFUGE_PALISADE_FRONT,
-    REFUGE_PALISADE_HALF_WIDTH, REFUGE_PLAYER_FACING, REFUGE_PLAYER_START, Simulation,
-    VILLAGER_RADIUS, Villager, VillagerKind,
+    Collider, EquipmentSlot, Gait, GroundVector, ItemKind, Loadout, PLAYER_MAX_HEALTH,
+    PLAYER_RADIUS, PlayerCommand, Prop, PropKind, REFUGE_BONFIRE_POSITION, REFUGE_PALISADE_BACK,
+    REFUGE_PALISADE_FRONT, REFUGE_PALISADE_HALF_WIDTH, REFUGE_PLAYER_FACING, REFUGE_PLAYER_START,
+    Simulation, VILLAGER_RADIUS, Villager, VillagerKind,
 };
 
 const WALK_TICKS: usize = 1200;
@@ -40,10 +40,32 @@ fn the_hero_arrives_at_the_spawn_point_facing_the_bonfire() {
 }
 
 #[test]
-fn the_hero_arrives_equipped_and_may_run() {
+fn the_hero_arrives_in_armor_with_weapon_and_shield_in_the_bag_and_may_run() {
     let simulation = Simulation::at_refuge();
+    let mut expected_loadout = Loadout::starter();
+    expected_loadout.unequip(EquipmentSlot::Weapon);
+    expected_loadout.unequip(EquipmentSlot::OffHand);
 
-    assert_eq!(simulation.player().loadout, Loadout::starter());
+    assert_eq!(simulation.player().loadout, expected_loadout);
+    assert_eq!(
+        simulation.player().loadout.equipped(EquipmentSlot::Weapon),
+        None
+    );
+    assert_eq!(
+        simulation.player().loadout.equipped(EquipmentSlot::OffHand),
+        None
+    );
+    let bag_kinds: Vec<ItemKind> = simulation
+        .player()
+        .inventory
+        .items()
+        .into_iter()
+        .map(|item| item.kind)
+        .collect();
+    assert_eq!(
+        bag_kinds,
+        vec![ItemKind::ShortSword, ItemKind::CrackedShield]
+    );
     assert!(simulation.player().running_unlocked);
 }
 
@@ -223,7 +245,7 @@ fn the_blacksmith_stands_in_front_of_the_forge_where_the_hero_can_reach_him() {
 }
 
 #[test]
-fn the_refuge_has_the_blacksmith_and_the_scribe() {
+fn the_refuge_has_all_four_villagers() {
     let simulation = Simulation::at_refuge();
     let mut kinds: Vec<VillagerKind> = simulation
         .villagers()
@@ -232,7 +254,63 @@ fn the_refuge_has_the_blacksmith_and_the_scribe() {
         .collect();
     kinds.sort_by_key(|kind| format!("{kind:?}"));
 
-    assert_eq!(kinds, vec![VillagerKind::Blacksmith, VillagerKind::Scribe]);
+    assert_eq!(
+        kinds,
+        vec![
+            VillagerKind::Apothecary,
+            VillagerKind::Blacksmith,
+            VillagerKind::Nurse,
+            VillagerKind::Scribe,
+        ]
+    );
+}
+
+#[test]
+fn the_apothecary_stands_in_front_of_the_tent_facing_the_bonfire() {
+    let simulation = Simulation::at_refuge();
+    let tent = *simulation
+        .props()
+        .iter()
+        .find(|prop| prop.kind == PropKind::ApothecaryTent)
+        .expect("the refuge has an apothecary tent");
+    let apothecary = villager(&simulation, VillagerKind::Apothecary);
+    let offset = apothecary.position - tent.position;
+    let (sin, cos) = tent.yaw.sin_cos();
+    let along_front = offset.x * sin + offset.z * cos;
+    let Collider::Box { half_extents } = tent.kind.collider() else {
+        panic!("the apothecary tent has a box collider");
+    };
+    assert!(along_front > half_extents.z + VILLAGER_RADIUS);
+
+    let facing = GroundVector::new(apothecary.yaw.sin(), apothecary.yaw.cos());
+    let toward_fire = REFUGE_BONFIRE_POSITION - apothecary.position;
+    assert!(facing.x * toward_fire.x + facing.z * toward_fire.z > 0.0);
+}
+
+#[test]
+fn the_nurse_stands_inside_the_infirmary_beside_the_cot_without_touching_walls() {
+    let simulation = Simulation::at_refuge();
+    let infirmary = *simulation
+        .props()
+        .iter()
+        .find(|prop| prop.kind == PropKind::Infirmary)
+        .expect("the refuge has an infirmary");
+    let nurse = villager(&simulation, VillagerKind::Nurse);
+    let offset = nurse.position - infirmary.position;
+    let (sin, cos) = infirmary.yaw.sin_cos();
+    let local_x = offset.x * cos - offset.z * sin;
+    let local_z = offset.x * sin + offset.z * cos;
+    assert!(
+        (-2.0..=1.6).contains(&local_x) && (-1.2..=1.3).contains(&local_z),
+        "expected nurse inside infirmary, got local ({local_x:.2}, {local_z:.2})"
+    );
+    for obstacle in infirmary.obstacles() {
+        let correction = obstacle.push_out(nurse.position, VILLAGER_RADIUS);
+        assert!(
+            correction.length() < 1e-4,
+            "nurse overlaps an infirmary obstacle: {correction:?}"
+        );
+    }
 }
 
 #[test]
@@ -414,7 +492,8 @@ fn the_trail_from_the_gate_to_the_bonfire_stays_open() {
         .find(|prop| prop.kind == PropKind::PalisadeGate)
         .expect("the refuge has a gate")
         .position;
-    let start = gate + GroundVector::new(0.0, 0.8);
+    let inward = (REFUGE_BONFIRE_POSITION - gate).normalized();
+    let start = gate + inward * 0.8;
     let toward_start = start - simulation.player().position;
     for _ in 0..WALK_TICKS {
         let toward = start - simulation.player().position;

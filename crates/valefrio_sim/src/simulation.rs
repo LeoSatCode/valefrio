@@ -298,11 +298,19 @@ impl Simulation {
     }
 
     pub fn at_refuge() -> Self {
+        let mut loadout = Loadout::starter();
+        let mut inventory = Inventory::default();
+        for slot in [EquipmentSlot::Weapon, EquipmentSlot::OffHand] {
+            if let Some(item) = loadout.unequip(slot) {
+                let _ = inventory.add(item);
+            }
+        }
         Self {
             player: PlayerState {
                 position: REFUGE_PLAYER_START,
                 facing: REFUGE_PLAYER_FACING,
-                loadout: Loadout::starter(),
+                loadout,
+                inventory,
                 running_unlocked: true,
                 ..PlayerState::default()
             },
