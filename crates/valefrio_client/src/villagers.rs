@@ -9,7 +9,7 @@ use crate::audio_mixer::{AudioMixer, SoundCategory};
 use crate::session::{SessionEntity, SessionSet, session_started};
 use crate::simulation_bridge::SimulationWorld;
 
-const IDLE_CLIP_INDEX: usize = 0;
+const LOOP_CLIP_INDEX: usize = 0;
 const HAMMER_CLIP_INDEX: usize = 1;
 const FIRST_HAMMER_DELAY_SECONDS: f32 = 3.0;
 const HAMMER_IDLE_INTERVALS: [f32; 2] = [8.0, 18.0];
@@ -71,6 +71,7 @@ fn load_villager_sounds(mut commands: Commands, asset_server: Res<AssetServer>) 
 fn model_path(kind: VillagerKind) -> &'static str {
     match kind {
         VillagerKind::Blacksmith => "models/refuge/blacksmith.glb",
+        VillagerKind::Scribe => "models/refuge/scribe_corvus.glb",
     }
 }
 
@@ -89,7 +90,7 @@ fn spawn_villagers(
     for villager in simulation.0.villagers() {
         let path = model_path(villager.kind);
         let idle_clip =
-            asset_server.load(GltfAssetLabel::Animation(IDLE_CLIP_INDEX).from_asset(path));
+            asset_server.load(GltfAssetLabel::Animation(LOOP_CLIP_INDEX).from_asset(path));
         let mut graph = AnimationGraph::new();
         let idle = graph.add_clip(idle_clip, 1.0, graph.root);
         let hammer = match villager.kind {
@@ -98,15 +99,19 @@ fn spawn_villagers(
                     .load(GltfAssetLabel::Animation(HAMMER_CLIP_INDEX).from_asset(path));
                 Some(graph.add_clip(hammer_clip, 1.0, graph.root))
             }
+            VillagerKind::Scribe => None,
         };
+        let works_at_the_anvil = villager.kind == VillagerKind::Blacksmith;
         let work_yaw = anvil
+            .filter(|_| works_at_the_anvil)
             .map(|target| {
                 let delta = target - villager.position;
                 delta.x.atan2(delta.z)
             })
             .unwrap_or(villager.yaw);
-        let anvil_position =
-            anvil.map(|position| Vec3::new(position.x, ANVIL_STRIKE_HEIGHT, position.z));
+        let anvil_position = anvil
+            .filter(|_| works_at_the_anvil)
+            .map(|position| Vec3::new(position.x, ANVIL_STRIKE_HEIGHT, position.z));
         commands
             .spawn((
                 Name::new(format!("{:?}", villager.kind)),

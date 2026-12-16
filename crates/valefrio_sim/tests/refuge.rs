@@ -2,7 +2,7 @@ use valefrio_sim::{
     Collider, Gait, GroundVector, Loadout, PLAYER_MAX_HEALTH, PLAYER_RADIUS, PlayerCommand, Prop,
     PropKind, REFUGE_BONFIRE_POSITION, REFUGE_PALISADE_BACK, REFUGE_PALISADE_FRONT,
     REFUGE_PALISADE_HALF_WIDTH, REFUGE_PLAYER_FACING, REFUGE_PLAYER_START, Simulation,
-    VILLAGER_RADIUS, VillagerKind,
+    VILLAGER_RADIUS, Villager, VillagerKind,
 };
 
 const WALK_TICKS: usize = 1200;
@@ -14,6 +14,14 @@ fn walk(simulation: &mut Simulation, direction: GroundVector, ticks: usize) {
             gait: Gait::Run,
         }]);
     }
+}
+
+fn villager(simulation: &Simulation, kind: VillagerKind) -> Villager {
+    *simulation
+        .villagers()
+        .iter()
+        .find(|villager| villager.kind == kind)
+        .expect("the refuge has this villager")
 }
 
 fn has_prop(simulation: &Simulation, kind: PropKind) -> bool {
@@ -175,11 +183,7 @@ fn the_blacksmith_stands_at_the_forge_facing_the_bonfire() {
         .iter()
         .find(|prop| prop.kind == PropKind::Forge)
         .expect("the refuge has a forge");
-    let villagers = simulation.villagers();
-
-    assert_eq!(villagers.len(), 1);
-    let blacksmith = villagers[0];
-    assert_eq!(blacksmith.kind, VillagerKind::Blacksmith);
+    let blacksmith = villager(&simulation, VillagerKind::Blacksmith);
     assert!((blacksmith.position - forge.position).length() < 2.5);
     assert_eq!(blacksmith.yaw, forge.yaw);
     let facing = GroundVector::new(blacksmith.yaw.sin(), blacksmith.yaw.cos());
@@ -195,7 +199,7 @@ fn the_blacksmith_stands_in_front_of_the_forge_where_the_hero_can_reach_him() {
         .iter()
         .find(|prop| prop.kind == PropKind::Forge)
         .expect("the refuge has a forge");
-    let blacksmith = simulation.villagers()[0];
+    let blacksmith = villager(&simulation, VillagerKind::Blacksmith);
     let offset = blacksmith.position - forge.position;
     let (sin, cos) = forge.yaw.sin_cos();
     let along_front = offset.x * sin + offset.z * cos;
@@ -219,6 +223,46 @@ fn the_blacksmith_stands_in_front_of_the_forge_where_the_hero_can_reach_him() {
 }
 
 #[test]
+fn the_refuge_has_the_blacksmith_and_the_scribe() {
+    let simulation = Simulation::at_refuge();
+    let mut kinds: Vec<VillagerKind> = simulation
+        .villagers()
+        .iter()
+        .map(|villager| villager.kind)
+        .collect();
+    kinds.sort_by_key(|kind| format!("{kind:?}"));
+
+    assert_eq!(kinds, vec![VillagerKind::Blacksmith, VillagerKind::Scribe]);
+}
+
+#[test]
+fn the_scribe_sits_at_the_desk_facing_its_book() {
+    let simulation = Simulation::at_refuge();
+    let desk = *simulation
+        .props()
+        .iter()
+        .find(|prop| prop.kind == PropKind::ScribeDesk)
+        .expect("the refuge has the scribe desk");
+    let scribe = villager(&simulation, VillagerKind::Scribe);
+
+    let Collider::Box { half_extents } = desk.kind.collider() else {
+        panic!("the desk has a box collider");
+    };
+    let offset = scribe.position - desk.position;
+    let (sin, cos) = desk.yaw.sin_cos();
+    let across = offset.x * cos - offset.z * sin;
+    let along_front = offset.x * sin + offset.z * cos;
+    assert!(across.abs() < half_extents.x);
+    assert!(along_front > 0.0 && along_front < half_extents.z);
+
+    let facing = GroundVector::new(scribe.yaw.sin(), scribe.yaw.cos());
+    let toward_desk = desk.position - scribe.position;
+    assert!(facing.x * toward_desk.x + facing.z * toward_desk.z > 0.0);
+    let desk_front = GroundVector::new(sin, cos);
+    assert!(facing.x * desk_front.x + facing.z * desk_front.z < -0.99);
+}
+
+#[test]
 fn the_dungeon_has_no_villagers() {
     assert!(Simulation::new().villagers().is_empty());
     assert!(Simulation::at_checkpoint().villagers().is_empty());
@@ -227,7 +271,7 @@ fn the_dungeon_has_no_villagers() {
 #[test]
 fn the_hero_cannot_walk_through_the_blacksmith() {
     let mut simulation = Simulation::at_refuge();
-    let blacksmith = simulation.villagers()[0].position;
+    let blacksmith = villager(&simulation, VillagerKind::Blacksmith).position;
     let toward = blacksmith - simulation.player().position;
     walk(&mut simulation, toward.normalized(), WALK_TICKS);
 
@@ -243,7 +287,7 @@ fn the_anvil_stands_next_to_the_blacksmith() {
         .iter()
         .find(|prop| prop.kind == PropKind::Anvil)
         .expect("the refuge has an anvil");
-    let blacksmith = simulation.villagers()[0];
+    let blacksmith = villager(&simulation, VillagerKind::Blacksmith);
     let Collider::Circle { radius } = PropKind::Anvil.collider() else {
         panic!("the anvil should have a circle collider");
     };

@@ -1,4 +1,4 @@
-use std::f32::consts::FRAC_PI_2;
+use std::f32::consts::{FRAC_PI_2, PI};
 
 use serde::{Deserialize, Serialize};
 
@@ -28,6 +28,9 @@ const FORGE_YAW: f32 = 0.3;
 const BLACKSMITH_IN_FRONT_OF_THE_FORGE: GroundVector = GroundVector::new(-1.35, 1.85);
 const ANVIL_IN_FRONT_OF_THE_FORGE: GroundVector = GroundVector::new(-1.01, 2.40);
 const ANVIL_YAW_OFFSET: f32 = 0.55;
+const SCRIBE_DESK_POSITION: GroundVector = GroundVector::new(4.9, -6.5);
+const SCRIBE_DESK_YAW: f32 = -0.3;
+const SCRIBE_ON_THE_DESK_STOOL: GroundVector = GroundVector::new(-0.32, 0.53);
 pub const VILLAGER_RADIUS: f32 = 0.3;
 const INFIRMARY_PARTS: [(GroundVector, f32, f32); 6] = [
     (GroundVector::new(-0.20, -1.50), 2.05, 0.15),
@@ -133,6 +136,7 @@ fn rotated(offset: GroundVector, yaw: f32) -> GroundVector {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum VillagerKind {
     Blacksmith,
+    Scribe,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -155,11 +159,18 @@ impl Villager {
 }
 
 pub fn refuge_villagers() -> Vec<Villager> {
-    vec![Villager {
-        kind: VillagerKind::Blacksmith,
-        position: FORGE_POSITION + rotated(BLACKSMITH_IN_FRONT_OF_THE_FORGE, FORGE_YAW),
-        yaw: FORGE_YAW,
-    }]
+    vec![
+        Villager {
+            kind: VillagerKind::Blacksmith,
+            position: FORGE_POSITION + rotated(BLACKSMITH_IN_FRONT_OF_THE_FORGE, FORGE_YAW),
+            yaw: FORGE_YAW,
+        },
+        Villager {
+            kind: VillagerKind::Scribe,
+            position: SCRIBE_DESK_POSITION + rotated(SCRIBE_ON_THE_DESK_STOOL, SCRIBE_DESK_YAW),
+            yaw: SCRIBE_DESK_YAW + PI,
+        },
+    ]
 }
 
 pub fn refuge_layout() -> DungeonLayout {
@@ -184,7 +195,7 @@ pub fn refuge_props() -> Vec<Prop> {
             FORGE_YAW + ANVIL_YAW_OFFSET,
         ),
         Prop::new(PropKind::ApothecaryTent, GroundVector::new(-0.5, -7.0), 0.0),
-        Prop::new(PropKind::ScribeDesk, GroundVector::new(4.9, -6.5), -0.3),
+        Prop::new(PropKind::ScribeDesk, SCRIBE_DESK_POSITION, SCRIBE_DESK_YAW),
         Prop::new(
             PropKind::Infirmary,
             GroundVector::new(7.0, 5.0),
