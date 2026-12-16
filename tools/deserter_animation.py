@@ -514,3 +514,79 @@ def cut_action(armature, action, first, last, name):
     armature.animation_data.action = None
     print(f"CUT {name} from {action.name} frames {first}-{last}")
     return cut
+
+
+def lowest_point(meshes):
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    lowest = math.inf
+    for obj in meshes:
+        evaluated = obj.evaluated_get(depsgraph)
+        mesh = evaluated.to_mesh()
+        for vertex in mesh.vertices:
+            lowest = min(lowest, (evaluated.matrix_world @ vertex.co).z)
+        evaluated.to_mesh_clear()
+    return lowest
+
+
+def smoothed_cover(values, radius):
+    frames = sorted(values)
+    covered = {
+        frame: max(values[other] for other in frames if abs(other - frame) <= radius)
+        for frame in frames
+    }
+    return {
+        frame: max(
+            values[frame],
+            sum(covered[other] for other in frames if abs(other - frame) <= radius)
+            / sum(1 for other in frames if abs(other - frame) <= radius),
+        )
+        for frame in frames
+    }
+
+
+def nod_needed(armature, head, rigid_meshes, clearance, max_degrees, step_degrees):
+    axis = world_matrix(armature, head).to_3x3().col[0]
+    original = armature.pose.bones[head].matrix.copy()
+    best = 0.0
+    if lowest_point(rigid_meshes) >= clearance:
+        return best
+    degrees = step_degrees
+    while degrees <= max_degrees:
+        for sign in (1.0, -1.0):
+            rotate_about(armature, head, axis, sign * degrees)
+            clear = lowest_point(rigid_meshes) >= clearance
+            armature.pose.bones[head].matrix = original
+            bpy.context.view_layer.update()
+            if clear:
+                return sign * degrees
+        degrees += step_degrees
+    return max_degrees
+
+
+def rest_on_the_ground(armature, action, body_meshes, rigid_meshes, head,
+                       clearance=0.005, smoothing_frames=4, max_nod_degrees=30.0, nod_step_degrees=1.0):
+    armature.animation_data.action = action
+    first, last = (int(frame) for frame in action.frame_range)
+    needed = {}
+    for frame in range(first, last + 1):
+        bpy.context.scene.frame_set(frame)
+        needed[frame] = max(0.0, clearance - lowest_point(body_meshes))
+    lifts = smoothed_cover(needed, smoothing_frames)
+    nods = {}
+    for frame in range(first, last + 1):
+        bpy.context.scene.frame_set(frame)
+        hips = world_matrix(armature, HIPS)
+        set_world_matrix(armature, HIPS, Matrix.Translation(Vector((0.0, 0.0, lifts[frame]))) @ hips)
+        key_bone(armature.pose.bones[HIPS], frame)
+        nods[frame] = nod_needed(armature, head, rigid_meshes, clearance, max_nod_degrees, nod_step_degrees)
+    signs = [math.copysign(1.0, nod) for nod in nods.values() if nod]
+    direction = 1.0 if sum(signs) >= 0 else -1.0
+    turns = smoothed_cover({frame: abs(nod) for frame, nod in nods.items()}, smoothing_frames)
+    for frame in range(first, last + 1):
+        bpy.context.scene.frame_set(frame)
+        axis = world_matrix(armature, head).to_3x3().col[0]
+        rotate_about(armature, head, axis, direction * turns[frame])
+        key_bone(armature.pose.bones[head], frame)
+    armature.animation_data.action = None
+    print(f"GROUND {action.name}: hips lifted up to {max(lifts.values()):.3f} m, "
+          f"head nodded up to {max(turns.values()):.0f} degrees")

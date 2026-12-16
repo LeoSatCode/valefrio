@@ -3,7 +3,7 @@ import sys
 from pathlib import Path
 
 import bpy
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from measure_arm_spread import check_arm_spread
@@ -15,6 +15,7 @@ SQUASH_WARNING = 0.3
 FINGER_CURL_WARNING_DEGREES = 60.0
 ANKLE_HEIGHT_WARNING_SHARE = 0.09
 LOOP_JUMP_DEGREES = 5.0
+LOOP_STEP_FACTOR = 2.0
 SAMPLES_PER_CLIP = 24
 WORST_EDGES_SHOWN = 4
 SIDES = ("Left", "Right")
@@ -58,9 +59,13 @@ def load_model(path):
         obj for obj in bpy.data.objects
         if obj.type == "MESH" and any(mod.type == "ARMATURE" for mod in obj.modifiers)
     ]
+    attached = [
+        obj for obj in bpy.data.objects
+        if obj.type == "MESH" and obj.parent == armature and obj.parent_type == "BONE"
+    ]
     if armature.animation_data is None:
         armature.animation_data_create()
-    return armature, skinned
+    return armature, skinned, attached
 
 
 def clip_actions(armature, wanted):
@@ -93,6 +98,17 @@ def evaluated_points(obj):
 
 def all_points(skinned):
     return {obj.name: evaluated_points(obj) for obj in skinned}
+
+
+def held_points(armature, attached):
+    points = {}
+    importer_offset = armature.matrix_world.to_scale().y
+    for obj in attached:
+        bone = armature.pose.bones[obj.parent_bone]
+        along = Matrix.Translation(Vector((0.0, bone.bone.length * importer_offset, 0.0)))
+        placement = armature.matrix_world @ bone.matrix @ along @ obj.matrix_basis
+        points[obj.name] = [placement @ vertex.co for vertex in obj.data.vertices]
+    return points
 
 
 def set_rest(armature, rest):
@@ -224,7 +240,7 @@ def pose_rotations(armature):
     return {bone.name: bone.matrix.to_quaternion() for bone in armature.pose.bones}
 
 
-def check_clip(name, action, armature, skinned, rest_points, tips, height, report):
+def check_clip(name, action, armature, skinned, attached, rest_points, tips, height, report):
     armature.animation_data.action = action
     frames = sampled_frames(action)
     lowest = (math.inf, None, None, None)
@@ -235,7 +251,7 @@ def check_clip(name, action, armature, skinned, rest_points, tips, height, repor
     for frame in frames:
         bpy.context.scene.frame_set(frame)
         pose_points = all_points(skinned)
-        for obj_name, points in pose_points.items():
+        for obj_name, points in {**pose_points, **held_points(armature, attached)}.items():
             for index, point in enumerate(points):
                 if point.z < lowest[0]:
                     lowest = (point.z, frame, (obj_name, index), point.copy())
@@ -253,12 +269,14 @@ def check_clip(name, action, armature, skinned, rest_points, tips, height, repor
                 curls[key] = (curl, frame)
         if frame in (frames[0], frames[-1]):
             poses[frame] = pose_rotations(armature)
+    bpy.context.scene.frame_set(frames[-1] - 1)
+    before_last = pose_rotations(armature)
 
     ground_z, ground_frame, (obj_name, index), ground_point = lowest
-    obj = next(obj for obj in skinned if obj.name == obj_name)
+    obj = next(obj for obj in skinned + attached if obj.name == obj_name)
+    where = f"{obj.name} held by {short(obj.parent_bone)}" if obj in attached else dominant_groups(obj, index)
     level = "FAIL" if ground_z < -GROUND_TOLERANCE_SHARE * height else "PASS"
-    report.line(level, f"ground {name}",
-                f"lowest vertex {ground_z:+.3f} m at frame {ground_frame} ({dominant_groups(obj, index)})")
+    report.line(level, f"ground {name}", f"lowest vertex {ground_z:+.3f} m at frame {ground_frame} ({where})")
 
     if stretched:
         worst = sorted(stretched.values(), key=lambda entry: -entry[0])
@@ -278,9 +296,11 @@ def check_clip(name, action, armature, skinned, rest_points, tips, height, repor
         report.line(level, f"fingers {name}", f"{key} bends {curl:.0f} degrees past the rest pose at frame {frame}")
 
     gap, bone = rotation_gap(armature, poses[frames[0]], poses[frames[-1]])
-    print(f"CHECK INFO loop {name}: first and last frames differ by {gap:.1f} degrees"
-          f"{f' ({short(bone)})' if gap > LOOP_JUMP_DEGREES else ''}"
-          f"{'; a looping clip would jump' if gap > LOOP_JUMP_DEGREES else ''}")
+    step, _ = rotation_gap(armature, before_last, poses[frames[-1]])
+    jumps = gap > max(LOOP_JUMP_DEGREES, step * LOOP_STEP_FACTOR)
+    print(f"CHECK INFO loop {name}: first and last frames differ by {gap:.1f} degrees, "
+          f"one frame of motion is {step:.1f}"
+          f"{f'; a looping clip would jump ({short(bone)})' if jumps else ''}")
     armature.animation_data.action = None
     curl_frame = max(curls.values(), key=lambda entry: entry[0])[1] if curls else frames[0]
     return ground_frame, ground_point, curl_frame
@@ -355,10 +375,10 @@ def render_previews(directory, stem, name, action, armature, height, ground, cur
 def main():
     options = parse_arguments()
     report = Report()
-    armature, skinned = load_model(options["model"])
+    armature, skinned, attached = load_model(options["model"])
     actions = clip_actions(armature, options["clips"])
     print(f"CHECK INFO model {options['model'].name}: {len(skinned)} skinned meshes, "
-          f"{len(armature.pose.bones)} bones, clips {list(actions)}")
+          f"{len(armature.pose.bones)} bones, held meshes {[obj.name for obj in attached]}, clips {list(actions)}")
     if not skinned or not actions:
         raise SystemExit("no skinned mesh or no clip to check")
 
@@ -376,7 +396,7 @@ def main():
         print("CHECK INFO fingers: no deforming finger bones, skipped")
     for name, action in actions.items():
         ground_frame, ground_point, curl_frame = check_clip(
-            name, action, armature, skinned, rest_points, tips, height, report
+            name, action, armature, skinned, attached, rest_points, tips, height, report
         )
         if options["previews"]:
             render_previews(options["previews"], options["model"].stem, name, action, armature,

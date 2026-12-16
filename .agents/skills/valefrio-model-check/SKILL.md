@@ -29,10 +29,10 @@ All measurements compare the posed, skinned mesh (`evaluated_get` of every mesh 
 | --- | --- | --- |
 | `weights` | vertices whose weights sum under 0.01 | FAIL if any |
 | `ankles` | rest height of each `*Foot` bone above the lowest vertex bound mainly to that foot or toe | WARN over 9% of the model height |
-| `ground <clip>` | lowest posed vertex of the clip, with its frame and bones | FAIL below −1.2% of the height |
+| `ground <clip>` | lowest posed vertex of the clip, skinned meshes and meshes held by a bone (sword, shield, hammer), with its frame and bones | FAIL below −1.2% of the height |
 | `stretch <clip>` | edges longer than 3× their rest length **and** grown by over 1% of the height (tiny seam edges alone don't count) | WARN, with the 4 worst edges, mesh, position and bones |
 | `fingers <clip>` | angle between the hand bone and the last deforming bone of each finger (thumb skipped), minus that angle at rest | WARN over 60° |
-| `loop <clip>` | largest bone rotation difference between the first and last frames | INFO; matters only for looping clips (over 5° jumps) |
+| `loop <clip>` | largest bone rotation difference between the first and last frames, against one frame of motion at the end of the clip | INFO; says it would jump when the gap is over 5° and over twice one frame of motion; matters only for clips the game loops |
 | `arms` | `measure_arm_spread.check_arm_spread` on every clip (elbows inside the torso) | FAIL as in the builds |
 | `squash <clip>` | edge samples shrinking under 30% | INFO only |
 
@@ -47,8 +47,8 @@ Thresholds are constants at the top of `tools/check_rigged_model.py`.
 | `nurse.glb` now | ankles 6.1%, ground +0.008 m; stretch WARN 6.99x | the leftover stretch is the inner hem between the legs, hidden by the dress (checked in the feet previews) |
 | `blacksmith.glb` | stretch WARN 4.2x in `hammer`, armpit while swinging | accepted, not visible at game distance |
 | `scribe_corvus.glb` | stretch WARN 18x (seated robe and armpit), fingers WARN 110° | seated clip and a hand holding the pen; accepted |
-| `deserter.glb` | ground FAIL in `death` (head 8.5 cm under the floor at frame 56); arms FAIL in `run` | real, not fixed yet |
-| `hero.glb` | ground FAIL in `sword_death` (right hand) and `sword_heavy_attack` (toe); stretch WARN on the `Legs` crotch edges; fingers WARN in many clips | the hero is modelled at 1/0.46 scale (3.96 m), so the ground misses are about 3–7 cm in the game; the crotch edges are inside the trousers; the gloves have real fingers and close into fists, which is fine |
+| `deserter.glb` | ground PASS in `death` (+5 mm, shield included) after `rest_on_the_ground`; before it the helmet was 8.5 cm under the floor; arms FAIL in `run` | `run` is not played by the client (only `walk` and the combat clips are) |
+| `hero.glb` | ground FAIL in `grabbed`, `shove` and `sword_death` (the `GreatSword` held in the right hand goes up to 1.2 m, about 55 cm in the game, under the floor: those clips bring the arms to the sword-and-shield guard, which points the long blade down) and in `sword_heavy_attack` (toe); stretch WARN on the `Legs` crotch edges; fingers WARN in many clips | the hero is modelled at 1/0.46 scale (3.96 m), so the ground misses are about 3–7 cm in the game; the crotch edges are inside the trousers; the gloves have real fingers and close into fists, which is fine; every looping locomotion clip closes within one frame of motion (the loop jumps flagged are in one-shot clips: `grabbed`, `shove`, `sword_death`, `sword_block_impact`) |
 | `the_thing.glb`, `infirmary_patient.glb` | 0 fail, 0 warn | |
 
 Rules of thumb:
@@ -59,6 +59,7 @@ Rules of thumb:
 - **Stretch between a spine bone and an arm bone** is the armpit; normal in big swings and seated poses up to a few times.
 
 ## 4. Pitfalls
+- **Held meshes and the glTF importer:** a mesh that is a child of a joint in the glTF (weapons, the blacksmith's hammer) is imported parented to the bone, and Blender places a bone child at the bone's **tail**. The importer subtracts the bone length from the object's position to compensate, but on an armature scaled 0.01 (Mixamo FBX exports: hero, blacksmith) it subtracts the length times that scale, so the object lands tens of metres away in Blender (Bevy is right). The script places held meshes itself: armature world × pose bone × the bone length times the armature scale along the bone × the object's basis, which reproduces the glTF parenting on both scaled and unscaled rigs. Renders of such a GLB in Blender show the weapon in the wrong place for the same reason; judge it in the game.
 - The glTF importer adds an `Icosphere` mesh for the bone display shape; it has no Armature modifier and is ignored. Don't mistake it for a stray object in the GLB.
 - Workbench previews show double-sided single-shell cloth with lighter, see-through-looking patches. The source `.blend` renders the same way; it is not a GLB defect (the materials are `OPAQUE`).
 - Measure the GLB, not the `.blend`: the export (IK baking, NLA push, weight transfer) is where several of these defects appear.

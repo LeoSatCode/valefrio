@@ -15,6 +15,7 @@ from deserter_animation import (
     let_the_sword_hang,
     move_from_the_guard_arms,
     raise_the_shield,
+    rest_on_the_ground,
 )
 from measure_arm_spread import check_arm_spread
 from held_weapons import (
@@ -54,6 +55,8 @@ BITE_HAND_GOALS = (("Left", Vector((0.17, -0.74, 1.37))), ("Right", Vector((-0.1
 BITE_HANDS_WEIGHT = [(24, 0.0), (34, 1.0), (76, 1.0), (84, 0.0)]
 BITE_HANDS_FOLLOW = [(24, 0.06), (36, -0.015), (46, 0.0)]
 DESPERATE_CLIPS = ("scream", "lunge", "bite", "shoved")
+RIGID_ON_THE_HEAD = ("deserter_helmet",)
+HEAD = "mixamorig:Head"
 
 PREVIEW_FRACTIONS = {
     "attack": (0.0, 0.17, 0.3, 0.36, 0.41, 0.43, 0.5, 0.7, 0.9),
@@ -190,6 +193,14 @@ def main():
     raise_the_shield(armature, actions["block"])
     actions["block_impact"] = build_block_impact(armature, actions["block"])
     move_from_the_guard_arms(armature, actions["death"], actions[BASE_CLIP], DEATH_ARMS_RELEASE_FRAMES)
+    skinned = [obj for obj in armature.children if obj.type == "MESH"]
+    rest_on_the_ground(
+        armature,
+        actions["death"],
+        [obj for obj in skinned if obj.name not in RIGID_ON_THE_HEAD],
+        [obj for obj in skinned if obj.name in RIGID_ON_THE_HEAD],
+        HEAD,
+    )
     for clip_name in DESPERATE_CLIPS:
         move_from_the_guard_arms(armature, actions[clip_name], actions["winded"])
     let_the_sword_hang(armature, actions["winded"], actions[BASE_CLIP])
