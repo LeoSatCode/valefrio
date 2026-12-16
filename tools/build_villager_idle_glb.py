@@ -23,6 +23,7 @@ NPCS = {
         "atlas_material": "nurse_atlas",
         "mixamo_idle": ROOT / "Models" / "nurse" / "mixamo" / "Idle.fbx",
         "output": ROOT / "assets" / "models" / "refuge" / "nurse.glb",
+        "hand_relax": {"finger_curl": 0.0, "wrist_bend": 0.65},
     },
     "plague_apothecary": {
         "fbx": ROOT / "Models" / "plague_apothecary" / "plague_apothecary.fbx",
@@ -31,8 +32,14 @@ NPCS = {
         "mixamo_idle": ROOT / "Models" / "plague_apothecary" / "mixamo" / "Idle.fbx",
         "output": ROOT / "assets" / "models" / "refuge" / "plague_apothecary.glb",
         "stance_x_scale": 0.58,
+        "hand_relax": {"finger_curl": 0.2, "wrist_bend": 0.65},
     },
 }
+
+FINGER_BONES = [
+    f"mixamorig:{side}HandIndex{joint}" for side in ("Left", "Right") for joint in (1, 2, 3)
+]
+WRIST_BONES = ["mixamorig:LeftHand", "mixamorig:RightHand"]
 
 
 def import_fbx(path):
@@ -178,6 +185,27 @@ def narrow_stance(armature, source_action, x_scale):
     return action
 
 
+def relax_hands(armature, action, finger_curl, wrist_bend):
+    first, last = (int(frame) for frame in action.frame_range)
+    armature.animation_data.action = action
+    kept_share = {name: finger_curl for name in FINGER_BONES}
+    kept_share.update({name: wrist_bend for name in WRIST_BONES})
+    relaxed = {}
+    for frame in range(first, last + 1):
+        bpy.context.scene.frame_set(frame)
+        relaxed[frame] = {
+            name: Quaternion().slerp(armature.pose.bones[name].rotation_quaternion, share)
+            for name, share in kept_share.items()
+            if name in armature.pose.bones
+        }
+    for frame, rotations in relaxed.items():
+        for name, rotation in rotations.items():
+            bone = armature.pose.bones[name]
+            bone.rotation_quaternion = rotation
+            bone.keyframe_insert("rotation_quaternion", frame=frame)
+    print(f"HANDS relaxed finger_curl={finger_curl:.2f} wrist_bend={wrist_bend:.2f}")
+
+
 def push_clip(armature, action):
     action.use_fake_user = True
     first, last = (int(frame) for frame in action.frame_range)
@@ -236,6 +264,9 @@ def build_npc(name, preview_dir):
 
     if "stance_x_scale" in config:
         action = narrow_stance(armature, action, config["stance_x_scale"])
+
+    if "hand_relax" in config:
+        relax_hands(armature, action, **config["hand_relax"])
 
     failed = check_arm_spread(armature, {CLIP_NAME: action})
     if failed:
