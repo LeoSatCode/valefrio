@@ -13,7 +13,7 @@ use crate::follow_camera::FollowCamera;
 use crate::session::{SessionEntity, SessionSet, session_started};
 use crate::simulation_bridge::SimulationWorld;
 use crate::streaks::{Streak, StreakDice, StreakMaterial, empty_streak_mesh, write_streaks};
-use crate::torch_flicker::FlameFlicker;
+use crate::torch_flicker::{FlickerPhase, flicker_scale};
 
 const FIRE_SHADER: &str = "shaders/fire.wesl";
 const EMBERS_SHADER: &str = "shaders/embers.wesl";
@@ -21,6 +21,13 @@ const BONFIRE_FLAME_MATERIALS: [&str; 2] = ["bonfire_flame_outer", "bonfire_flam
 const BONFIRE_FLAME_SOURCE: &str = "bonfire_flame_outer";
 const HEARTH_MOUTH_MATERIAL: &str = "forge_soot";
 const TORCH_FLAME_MATERIAL: &str = "torch_flame";
+const LANTERN_FLAMES: [(&str, f32); 5] = [
+    ("scribe_flame", 1.0),
+    ("storehouse_flame", 1.0),
+    ("infirmary_flame", 1.0),
+    ("apothecary_flame", 0.6),
+    ("apothecary_candle_flame", 0.4),
+];
 const FIRE_COLOR_LEVELS: f32 = 5.0;
 const EMBER_CRAWL_SPEED: f32 = 1.0;
 const RISING_EMBER_RATE: f32 = 7.0;
@@ -125,6 +132,25 @@ const TORCH_SHEETS: [FlameSheetSpec; 2] = [
     },
 ];
 
+const LANTERN_SHEETS: [FlameSheetSpec; 2] = [
+    FlameSheetSpec {
+        offset: Vec3::new(0.0, -0.01, 0.0),
+        width: 0.12,
+        height: 0.18,
+        speed: 1.4,
+        glow: 2.8,
+        redness: 0.15,
+    },
+    FlameSheetSpec {
+        offset: Vec3::new(0.0, -0.01, 0.01),
+        width: 0.07,
+        height: 0.11,
+        speed: 1.7,
+        glow: 3.4,
+        redness: -0.15,
+    },
+];
+
 struct EmberLook {
     material: &'static str,
     base: Vec3,
@@ -133,7 +159,7 @@ struct EmberLook {
     scale: f32,
 }
 
-const EMBER_LOOKS: [EmberLook; 5] = [
+const EMBER_LOOKS: [EmberLook; 8] = [
     EmberLook {
         material: "bonfire_embers",
         base: Vec3::new(0.08, 0.02, 0.01),
@@ -168,6 +194,27 @@ const EMBER_LOOKS: [EmberLook; 5] = [
         glow: Vec3::new(0.98, 0.30, 0.04),
         strength: 4.2,
         scale: 16.0,
+    },
+    EmberLook {
+        material: "infirmary_embers",
+        base: Vec3::new(0.08, 0.02, 0.01),
+        glow: Vec3::new(1.0, 0.32, 0.05),
+        strength: 3.6,
+        scale: 14.0,
+    },
+    EmberLook {
+        material: "apothecary_cauldron_embers",
+        base: Vec3::new(0.08, 0.02, 0.01),
+        glow: Vec3::new(1.0, 0.32, 0.05),
+        strength: 3.4,
+        scale: 12.0,
+    },
+    EmberLook {
+        material: "apothecary_tincture",
+        base: Vec3::new(0.02, 0.06, 0.01),
+        glow: Vec3::new(0.45, 1.0, 0.25),
+        strength: 2.2,
+        scale: 18.0,
     },
 ];
 
@@ -219,6 +266,16 @@ impl Material for EmberMaterial {
 
 #[derive(Component)]
 struct FlameSheet;
+
+#[derive(Component)]
+struct FireDressed;
+
+fn lantern_scale(material: &str) -> Option<f32> {
+    LANTERN_FLAMES
+        .iter()
+        .find(|(name, _)| *name == material)
+        .map(|(_, scale)| *scale)
+}
 
 struct RisingEmber {
     position: Vec3,
@@ -287,7 +344,7 @@ impl Plugin for FirePlugin {
     }
 }
 
-fn mesh_bounds(mesh: &Mesh) -> Option<(Vec3, Vec3)> {
+pub fn mesh_bounds(mesh: &Mesh) -> Option<(Vec3, Vec3)> {
     if let Some(bounds) = mesh.final_aabb {
         return Some((bounds.min.into(), bounds.max.into()));
     }
@@ -314,11 +371,28 @@ struct FireAssets<'w> {
     ember_materials: ResMut<'w, Assets<EmberMaterial>>,
 }
 
+#[derive(SystemParam)]
+struct FlameOwners<'w, 's> {
+    ancestors: Query<'w, 's, &'static ChildOf>,
+    phases: Query<'w, 's, &'static FlickerPhase>,
+}
+
+impl FlameOwners<'_, '_> {
+    fn phase_of(&self, entity: Entity) -> FlickerPhase {
+        self.ancestors
+            .iter_ancestors(entity)
+            .find_map(|ancestor| self.phases.get(ancestor).ok())
+            .copied()
+            .unwrap_or_default()
+    }
+}
+
 fn dress_fire_meshes(
     ready: On<WorldInstanceReady>,
     mut commands: Commands,
     children: Query<&Children>,
-    named: Query<(&GltfMaterialName, &Mesh3d, &ChildOf)>,
+    owners: FlameOwners,
+    named: Query<(&GltfMaterialName, &Mesh3d, &ChildOf), Without<FireDressed>>,
     mut quad: Local<Option<Handle<Mesh>>>,
     mut assets: FireAssets,
 ) {
@@ -330,23 +404,41 @@ fn dress_fire_meshes(
             continue;
         };
         let name = material_name.0.as_str();
-        if let Some(look) = EMBER_LOOKS.iter().find(|look| look.material == name) {
+        let lantern = lantern_scale(name);
+        let ember_look = EMBER_LOOKS.iter().find(|look| look.material == name);
+        let flame_source = BONFIRE_FLAME_MATERIALS.contains(&name)
+            || name == TORCH_FLAME_MATERIAL
+            || name == HEARTH_MOUTH_MATERIAL
+            || lantern.is_some();
+        if ember_look.is_none() && !flame_source {
+            continue;
+        }
+        let phase = owners.phase_of(descendant);
+        commands.entity(descendant).insert(FireDressed);
+        if let Some(look) = ember_look {
             commands
                 .entity(descendant)
                 .remove::<MeshMaterial3d<StandardMaterial>>()
-                .insert(MeshMaterial3d(assets.ember_materials.add(EmberMaterial {
-                    base: look.base.extend(1.0),
-                    glow: look.glow.extend(look.strength),
-                    pattern: Vec4::new(look.scale, EMBER_CRAWL_SPEED, seed as f32 * 3.7, 1.0),
-                })));
+                .insert((
+                    MeshMaterial3d(assets.ember_materials.add(EmberMaterial {
+                        base: look.base.extend(1.0),
+                        glow: look.glow.extend(look.strength),
+                        pattern: Vec4::new(look.scale, EMBER_CRAWL_SPEED, seed as f32 * 3.7, 1.0),
+                    })),
+                    phase,
+                ));
         }
-        if BONFIRE_FLAME_MATERIALS.contains(&name) || name == TORCH_FLAME_MATERIAL {
+        if BONFIRE_FLAME_MATERIALS.contains(&name)
+            || name == TORCH_FLAME_MATERIAL
+            || lantern.is_some()
+        {
             commands.entity(descendant).insert(Visibility::Hidden);
         }
-        let sheets: &[FlameSheetSpec] = match name {
-            BONFIRE_FLAME_SOURCE => &BONFIRE_SHEETS,
-            HEARTH_MOUTH_MATERIAL => &HEARTH_SHEETS,
-            TORCH_FLAME_MATERIAL => &TORCH_SHEETS,
+        let (sheets, scale): (&[FlameSheetSpec], f32) = match (name, lantern) {
+            (_, Some(scale)) => (&LANTERN_SHEETS, scale),
+            (BONFIRE_FLAME_SOURCE, _) => (&BONFIRE_SHEETS, 1.0),
+            (HEARTH_MOUTH_MATERIAL, _) => (&HEARTH_SHEETS, 1.0),
+            (TORCH_FLAME_MATERIAL, _) => (&TORCH_SHEETS, 1.0),
             _ => continue,
         };
         let Some((low, high)) = assets.meshes.get(&mesh.0).and_then(mesh_bounds) else {
@@ -355,16 +447,19 @@ fn dress_fire_meshes(
         let anchor = Vec3::new((low.x + high.x) * 0.5, low.y, (low.z + high.z) * 0.5);
         for (index, sheet) in sheets.iter().enumerate() {
             let seed = (seed * 7 + index) as f32 * 1.618;
+            let width = sheet.width * scale;
+            let height = sheet.height * scale;
             commands.entity(child_of.parent()).with_child((
                 Name::new("FlameSheet"),
                 FlameSheet,
+                phase,
                 Mesh3d(quad.clone()),
                 MeshMaterial3d(assets.fire_materials.add(FireMaterial {
                     flame: Vec4::new(seed, sheet.speed, sheet.glow, 1.0),
                     palette: Vec4::new(sheet.redness, FIRE_COLOR_LEVELS, 0.0, 0.0),
                 })),
-                Transform::from_translation(anchor + sheet.offset + Vec3::Y * sheet.height * 0.5)
-                    .with_scale(Vec3::new(sheet.width, sheet.height, 1.0)),
+                Transform::from_translation(anchor + sheet.offset * scale + Vec3::Y * height * 0.5)
+                    .with_scale(Vec3::new(width, height, 1.0)),
                 NotShadowCaster,
             ));
         }
@@ -372,20 +467,21 @@ fn dress_fire_meshes(
 }
 
 fn follow_flame_flicker(
-    flicker: Res<FlameFlicker>,
-    sheets: Query<&MeshMaterial3d<FireMaterial>>,
-    embers: Query<&MeshMaterial3d<EmberMaterial>>,
+    time: Res<Time>,
+    sheets: Query<(&MeshMaterial3d<FireMaterial>, &FlickerPhase)>,
+    embers: Query<(&MeshMaterial3d<EmberMaterial>, &FlickerPhase)>,
     mut fire_materials: ResMut<Assets<FireMaterial>>,
     mut ember_materials: ResMut<Assets<EmberMaterial>>,
 ) {
-    for sheet in &sheets {
+    let seconds = time.elapsed_secs();
+    for (sheet, phase) in &sheets {
         if let Some(mut material) = fire_materials.get_mut(&sheet.0) {
-            material.flame.w = flicker.0;
+            material.flame.w = flicker_scale(seconds, *phase);
         }
     }
-    for ember in &embers {
+    for (ember, phase) in &embers {
         if let Some(mut material) = ember_materials.get_mut(&ember.0) {
-            material.pattern.w = flicker.0;
+            material.pattern.w = flicker_scale(seconds, *phase);
         }
     }
 }

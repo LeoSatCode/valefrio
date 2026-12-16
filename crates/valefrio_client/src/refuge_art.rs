@@ -10,10 +10,11 @@ use crate::ambience::InfirmaryCoughed;
 use crate::occlusion_fade::{ModelOccluder, own_occluder_materials};
 use crate::session::{SessionEntity, SessionSet, session_started};
 use crate::simulation_bridge::SimulationWorld;
-use crate::torch_flicker::TorchFlame;
+use crate::torch_flicker::{FlickerPhase, TorchFlame};
 
 const FIRE_COLOR: Color = Color::srgb(1.0, 0.52, 0.18);
 const LANTERN_COLOR: Color = Color::srgb(1.0, 0.68, 0.34);
+const TINCTURE_COLOR: Color = Color::srgb(0.5, 1.0, 0.35);
 const MOON_COLOR: Color = Color::srgb(0.58, 0.70, 1.0);
 const MOON_ILLUMINANCE: f32 = 650.0;
 const MOON_DIRECTION: Vec3 = Vec3::new(0.45, -0.85, 0.45);
@@ -48,27 +49,66 @@ const BONFIRE_LIGHTS: &[PropLight] = &[
         shadows: false,
     },
 ];
-const FORGE_LIGHTS: &[PropLight] = &[PropLight {
-    offset: Vec3::new(0.5, 0.9, 0.3),
-    intensity: 340_000.0,
-    range: 4.5,
-    color: FIRE_COLOR,
-    shadows: false,
-}];
+const FORGE_LIGHTS: &[PropLight] = &[
+    PropLight {
+        offset: Vec3::new(0.5, 0.9, 0.3),
+        intensity: 150_000.0,
+        range: 4.5,
+        color: FIRE_COLOR,
+        shadows: false,
+    },
+    PropLight {
+        offset: Vec3::new(-0.64, 0.6, 0.4),
+        intensity: 90_000.0,
+        range: 2.8,
+        color: FIRE_COLOR,
+        shadows: false,
+    },
+];
 const ANVIL_LIGHTS: &[PropLight] = &[PropLight {
     offset: Vec3::new(0.0, 1.35, 0.0),
-    intensity: 85_000.0,
+    intensity: 35_000.0,
     range: 2.3,
     color: FIRE_COLOR,
     shadows: false,
 }];
-const APOTHECARY_LIGHTS: &[PropLight] = &[PropLight {
-    offset: Vec3::new(0.6, 1.2, 0.2),
-    intensity: 160_000.0,
-    range: 5.5,
-    color: LANTERN_COLOR,
-    shadows: false,
-}];
+const APOTHECARY_LIGHTS: &[PropLight] = &[
+    PropLight {
+        offset: Vec3::new(0.75, 0.9, -1.02),
+        intensity: 40_000.0,
+        range: 2.6,
+        color: LANTERN_COLOR,
+        shadows: false,
+    },
+    PropLight {
+        offset: Vec3::new(-1.12, 1.0, -1.36),
+        intensity: 15_000.0,
+        range: 1.6,
+        color: LANTERN_COLOR,
+        shadows: false,
+    },
+    PropLight {
+        offset: Vec3::new(0.97, 1.05, -1.2),
+        intensity: 90_000.0,
+        range: 4.5,
+        color: TINCTURE_COLOR,
+        shadows: false,
+    },
+    PropLight {
+        offset: Vec3::new(-1.15, 0.95, 0.6),
+        intensity: 35_000.0,
+        range: 2.6,
+        color: TINCTURE_COLOR,
+        shadows: false,
+    },
+    PropLight {
+        offset: Vec3::new(-1.15, 0.12, 0.6),
+        intensity: 18_000.0,
+        range: 1.6,
+        color: FIRE_COLOR,
+        shadows: false,
+    },
+];
 const SCRIBE_LIGHTS: &[PropLight] = &[PropLight {
     offset: Vec3::new(-1.0, 1.15, -0.25),
     intensity: 200_000.0,
@@ -85,6 +125,15 @@ const STOREHOUSE_LIGHTS: &[PropLight] = &[PropLight {
 }];
 const INFIRMARY_INTERIOR_MIN: Vec2 = Vec2::new(-2.35, -1.65);
 const INFIRMARY_INTERIOR_MAX: Vec2 = Vec2::new(1.95, 1.85);
+const APOTHECARY_INTERIOR_MIN: Vec2 = Vec2::new(-2.15, -1.55);
+const APOTHECARY_INTERIOR_MAX: Vec2 = Vec2::new(2.15, 1.6);
+const APOTHECARY_ROOF_PARTS: &[&str] = &[
+    "apothecary_roof",
+    "apothecary_upper_frame",
+    "apothecary_ropes",
+    "apothecary_herbs_green",
+    "apothecary_herbs_purple",
+];
 const INFIRMARY_ROOF_PARTS: &[&str] = &[
     "infirmary_roof",
     "infirmary_front_gable",
@@ -114,13 +163,29 @@ struct InfirmaryPatient {
     coughing: bool,
 }
 
-const INFIRMARY_LIGHTS: &[PropLight] = &[PropLight {
-    offset: Vec3::new(0.0, 2.0, 0.0),
-    intensity: 180_000.0,
-    range: 6.5,
-    color: LANTERN_COLOR,
-    shadows: false,
-}];
+const INFIRMARY_LIGHTS: &[PropLight] = &[
+    PropLight {
+        offset: Vec3::new(-1.63, 1.82, 1.10),
+        intensity: 110_000.0,
+        range: 5.0,
+        color: LANTERN_COLOR,
+        shadows: false,
+    },
+    PropLight {
+        offset: Vec3::new(-0.55, 1.88, 0.52),
+        intensity: 110_000.0,
+        range: 5.0,
+        color: LANTERN_COLOR,
+        shadows: false,
+    },
+    PropLight {
+        offset: Vec3::new(-1.76, 0.85, -1.08),
+        intensity: 40_000.0,
+        range: 2.5,
+        color: FIRE_COLOR,
+        shadows: false,
+    },
+];
 
 pub fn is_outdoor(simulation: &Simulation) -> bool {
     simulation
@@ -128,6 +193,14 @@ pub fn is_outdoor(simulation: &Simulation) -> bool {
         .areas()
         .iter()
         .any(|area| area.kind == AreaKind::Ground)
+}
+
+pub fn gate_torch_flames(gate: &Prop) -> impl Iterator<Item = Vec3> + '_ {
+    let rotation = Quat::from_rotation_y(gate.yaw);
+    GATE_TORCHES.iter().map(move |(offset, _)| {
+        Vec3::new(gate.position.x, 0.0, gate.position.z)
+            + rotation * (*offset + GATE_TORCH_LIGHT_OFFSET)
+    })
 }
 
 pub struct RefugeArtPlugin;
@@ -182,7 +255,7 @@ fn model_height(kind: PropKind) -> f32 {
         PropKind::Bonfire => 2.2,
         PropKind::Forge => 3.4,
         PropKind::Anvil => 0.9,
-        PropKind::ApothecaryTent => 3.0,
+        PropKind::ApothecaryTent => 3.12,
         PropKind::ScribeDesk => 2.7,
         PropKind::Infirmary => 3.3,
         PropKind::PalisadeWall => 2.7,
@@ -249,6 +322,7 @@ fn spawn_refuge(
         return;
     }
     for prop in props {
+        let phase = FlickerPhase::at(Vec3::new(prop.position.x, 0.0, prop.position.z));
         let scene = asset_server.load(GltfAssetLabel::Scene(0).from_asset(model_path(prop.kind)));
         let mut entity = commands.spawn((
             Name::new(format!("{:?}", prop.kind)),
@@ -257,10 +331,21 @@ fn spawn_refuge(
             Transform::from_xyz(prop.position.x, 0.0, prop.position.z)
                 .with_rotation(Quat::from_rotation_y(prop.yaw)),
             Visibility::default(),
+            phase,
         ));
         match prop.kind {
             PropKind::Bonfire => {
                 entity.observe(disable_bonfire_shadows);
+            }
+            PropKind::ApothecaryTent => {
+                entity
+                    .insert(ModelOccluder::roof_cutaway(
+                        occluder_half_extents(prop),
+                        APOTHECARY_INTERIOR_MIN,
+                        APOTHECARY_INTERIOR_MAX,
+                        APOTHECARY_ROOF_PARTS,
+                    ))
+                    .observe(own_occluder_materials);
             }
             PropKind::Infirmary => {
                 entity
@@ -305,14 +390,17 @@ fn spawn_refuge(
             PropKind::PalisadeGate => {
                 let torch_scene =
                     asset_server.load(GltfAssetLabel::Scene(0).from_asset(GATE_TORCH_MODEL_PATH));
+                let flames = gate_torch_flames(prop);
                 entity.with_children(|gate| {
-                    for (offset, tilt_z) in GATE_TORCHES {
+                    for ((offset, tilt_z), flame) in GATE_TORCHES.into_iter().zip(flames) {
+                        let torch_phase = FlickerPhase::at(flame);
                         gate.spawn((
                             Name::new("GateTorch"),
                             WorldAssetRoot(torch_scene.clone()),
                             Transform::from_translation(offset)
                                 .with_rotation(Quat::from_rotation_z(tilt_z)),
                             Visibility::default(),
+                            torch_phase,
                         ))
                         .with_children(|torch| {
                             torch.spawn((
@@ -320,6 +408,7 @@ fn spawn_refuge(
                                 TorchFlame {
                                     base_intensity: GATE_TORCH_LIGHT_INTENSITY,
                                     base_offset: GATE_TORCH_LIGHT_OFFSET,
+                                    phase: torch_phase,
                                 },
                                 PointLight {
                                     color: FIRE_COLOR,
@@ -348,6 +437,7 @@ fn spawn_refuge(
                     TorchFlame {
                         base_intensity: light.intensity,
                         base_offset: light.offset,
+                        phase,
                     },
                     PointLight {
                         color: light.color,

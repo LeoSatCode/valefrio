@@ -3,7 +3,7 @@ import bevy_pbr::render::mesh_view_bindings::{view, globals};
 import bevy_pbr::render::view_transformations::{frag_coord_to_ndc, position_ndc_to_world};
 import bevy_pbr::prepass::utils::prepass_depth;
 
-const MAX_WARM_LIGHTS: u32 = 6u;
+const MAX_WARM_LIGHTS: u32 = 8u;
 const MAX_FOOTPRINTS: u32 = 16u;
 const MAX_STEPS: i32 = 24;
 
@@ -13,8 +13,8 @@ struct MistSettings {
     shape: vec4<f32>,
     center: vec4<f32>,
     half_extents: vec4<f32>,
-    warm_positions: array<vec4<f32>, 6>,
-    warm_colors: array<vec4<f32>, 6>,
+    warm_positions: array<vec4<f32>, 8>,
+    warm_colors: array<vec4<f32>, 8>,
     footprint_placements: array<vec4<f32>, 16>,
     footprint_sizes: array<vec4<f32>, 16>,
 }

@@ -4,13 +4,14 @@ import random
 import sys
 from pathlib import Path
 
+import bmesh
 import bpy
 from mathutils import Matrix, Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import prop_builder
 from deserter_animation import rotate_about
-from held_weapons import bounds, flat_shade, matte
+from held_weapons import SWORD_MATERIAL, append_weapons, bounds, flat_shade, matte
 from hero_heavy_attacks import aim_bone
 
 importlib.reload(prop_builder)
@@ -18,6 +19,8 @@ from prop_builder import (
     add_bar,
     add_box,
     add_cylinder,
+    add_prism,
+    add_rotated_box,
     add_sheet,
     add_sphere,
     color_material,
@@ -89,13 +92,58 @@ TILE_METERS = {
 ROPE_COLOR = (0.28, 0.20, 0.12, 1.0)
 IRON_COLOR = (0.11, 0.11, 0.12, 1.0)
 FLAME_COLOR = (1.0, 0.48, 0.12, 1.0)
-CORK_COLOR = (0.42, 0.30, 0.18, 1.0)
-GLASS_COLORS = {
-    "glass_green": (0.22, 0.32, 0.22, 1.0),
-    "glass_blue": (0.28, 0.36, 0.42, 1.0),
-    "glass_amber": (0.46, 0.28, 0.10, 1.0),
-    "glass_red": (0.58, 0.09, 0.08, 1.0),
-}
+STEEL_COLOR = (0.22, 0.20, 0.18, 1.0)
+LEATHER_COLOR = (0.17, 0.09, 0.05, 1.0)
+CHARCOAL_COLOR = (0.035, 0.03, 0.028, 1.0)
+CHARCOAL_LUMPS = 44
+EMBER_BED_RADIUS = 0.21
+EMBER_BED_SQUASH = 0.25
+PEWTER_COLOR = (0.26, 0.26, 0.28, 1.0)
+CLAY_COLOR = (0.44, 0.26, 0.15, 1.0)
+BLOOD_WATER_COLOR = (0.13, 0.015, 0.012, 1.0)
+BLOOD_SHEEN_COLOR = (0.27, 0.06, 0.05, 1.0)
+BASIN_SEGMENTS = 12
+BASIN_OUTER_BOTTOM = 0.13
+BASIN_OUTER_TOP = 0.18
+BASIN_INNER_TOP = 0.165
+BASIN_INNER_BOTTOM = 0.115
+BASIN_DEPTH = 0.08
+BASIN_FLOOR = 0.015
+BASIN_LIQUID = 0.052
+BASIN_TOWEL_YAW_DEG = -75.0
+BASIN_TOWEL_WIDTH = 0.12
+BASIN_TOWEL_THICKNESS = 0.006
+EMBER_COLOR = (0.9, 0.3, 0.05, 1.0)
+EMBER_GLOW = 3.0
+
+BRAZIER_CENTER = Vector((-1.55, 1.08, FLOOR_Z))
+BRAZIER_BOWL_Z = 0.45
+BRAZIER_BOWL_HEIGHT = 0.14
+CAUTERY_TIPS = (
+    (Vector((-0.06, 0.02, 0.0)), Vector((0.40, -0.25, 0.32))),
+    (Vector((0.04, -0.05, 0.0)), Vector((0.30, -0.42, 0.36))),
+    (Vector((0.02, 0.06, 0.0)), Vector((0.46, -0.05, 0.28))),
+)
+STOOL_CENTER = Vector((0.30, 0.75, FLOOR_Z))
+STOOL_HEIGHT = 0.42
+BANDAGE_ROLL_YS = (-0.34, -0.22, -0.10)
+BANDAGE_ROLL_RADIUS = 0.045
+SALVE_POT_YS = (0.50, 0.64)
+JUG_CENTER = Vector((-1.75, -1.22, COUNTER_HIGH.z))
+BLADE_CUT_MARGIN = 0.02
+BLADE_THICKNESS_SCALE = 2.0
+KNIFE_BASE = Vector((-1.47, -1.22))
+KNIFE_YAW_DEG = 34.0
+SAW_BASE = Vector((-1.33, -1.09))
+SAW_YAW_DEG = -17.0
+PINCER_BASE = Vector((-1.19, -0.995))
+PINCER_YAW_DEG = 8.0
+PINCER_SPREAD_DEG = 13.0
+ROLL_YAW_DEG = 6.0
+GRIP_UV_BOX = (0.475, 0.78, 0.535, 0.92)
+BLOOD_COLOR = (0.09, 0.012, 0.01, 1.0)
+BLOODY_RAG_CENTER = Vector((-1.04, -0.93))
+SURGERY_ROLL = (Vector((-1.62, -1.26, COUNTER_HIGH.z)), Vector((-1.16, -0.96, COUNTER_HIGH.z + 0.006)))
 PATIENT_FBX = ROOT / "assets/characters/Character_Base.fbx"
 
 
@@ -336,11 +384,12 @@ def lantern_iron(bm):
         add_cylinder(bm, (x, y, z + 0.24), 0.035, 0.018, 0.03, 6)
 
 
-def lantern_flames(bm):
-    for pos, _ in LANTERNS:
-        x, y, z = pos
+def lantern_flame(index):
+    def build(bm):
+        x, y, z = LANTERNS[index][0]
         add_cylinder(bm, (x, y, z + 0.03), 0.044, 0.038, 0.13, 6)
         add_sphere(bm, (x, y, z + 0.10), 0.034, 6, 4, 1.3)
+    return build
 
 
 def shelf_buckets_wood(bm):
@@ -553,41 +602,366 @@ def patient_blood_seepage(bm):
     add_cylinder(bm, (0.0, 0.0, -0.045), 0.075, 0.075, 0.090, 10, leg_rot)
 
 
-def bottle_spots():
-    spots = [
-        (Vector((-1.64, -1.10, COUNTER_HIGH.z)), "glass_green", True),
-        (Vector((-1.42, -1.06, COUNTER_HIGH.z)), "glass_blue", False),
-        (Vector((-1.18, -1.12, COUNTER_HIGH.z)), "glass_amber", True),
-        (Vector((-1.64, -0.30, SHELF_BOARDS[2] + 0.04)), "glass_red", False),
-        (Vector((-1.68, -0.02, SHELF_BOARDS[2] + 0.04)), "glass_blue", True),
-        (Vector((-1.64, 0.26, SHELF_BOARDS[2] + 0.04)), "glass_green", False),
-        (Vector((-1.68, 0.56, SHELF_BOARDS[2] + 0.04)), "glass_amber", True),
-        (Vector((-1.64, 0.52, SHELF_BOARDS[1] + 0.04)), "glass_red", True),
-        (Vector((-1.68, 0.66, SHELF_BOARDS[1] + 0.04)), "glass_amber", False),
-    ]
-    return spots
-
-
-def bottles(color):
+def lying_along_x(start_x, y, z, radius, length, segments):
     def build(bm):
-        for base, bottle_color, round_flask in bottle_spots():
-            if bottle_color != color:
-                continue
-            if round_flask:
-                add_sphere(bm, base + Vector((0, 0, 0.075)), 0.075, 8, 5)
-                add_cylinder(bm, base + Vector((0, 0, 0.13)), 0.022, 0.018, 0.09, 6)
-            else:
-                add_cylinder(bm, base, 0.048, 0.048, 0.16, 7)
-                add_cylinder(bm, base + Vector((0, 0, 0.16)), 0.048, 0.02, 0.05, 7)
-                add_cylinder(bm, base + Vector((0, 0, 0.21)), 0.02, 0.02, 0.05, 6)
+        add_cylinder(bm, (start_x, y, z), radius, radius, length, segments, Matrix.Rotation(math.pi / 2, 4, "Y"))
 
     return build
 
 
-def corks(bm):
-    for base, _, round_flask in bottle_spots():
-        top = base + Vector((0, 0, 0.22 if round_flask else 0.26))
-        add_cylinder(bm, top, 0.022, 0.026, 0.035, 6)
+def bandage_rolls(bm):
+    top = SHELF_BOARDS[2] + 0.04
+    for y in BANDAGE_ROLL_YS:
+        lying_along_x(-1.74, y, top + BANDAGE_ROLL_RADIUS, BANDAGE_ROLL_RADIUS, 0.13, 8)(bm)
+    lying_along_x(-1.72, -0.28, top + 3 * BANDAGE_ROLL_RADIUS - 0.01, BANDAGE_ROLL_RADIUS, 0.13, 8)(bm)
+
+
+def splints(bm):
+    top = SHELF_BOARDS[2] + 0.04
+    for index, x in enumerate((-1.76, -1.68, -1.60)):
+        add_box(bm, (x, 0.12, top + index * 0.004), (x + 0.05, 0.62, top + 0.018 + index * 0.004))
+
+
+def salve_pots(bm):
+    z = SHELF_BOARDS[1] + 0.04
+    for y in SALVE_POT_YS:
+        add_cylinder(bm, (-1.66, y, z), 0.055, 0.065, 0.06, 8)
+        add_cylinder(bm, (-1.66, y, z + 0.06), 0.065, 0.05, 0.06, 8)
+    add_cylinder(bm, JUG_CENTER, 0.065, 0.075, 0.08, 8)
+    add_cylinder(bm, JUG_CENTER + Vector((0, 0, 0.08)), 0.075, 0.035, 0.07, 8)
+    add_cylinder(bm, JUG_CENTER + Vector((0, 0, 0.15)), 0.035, 0.04, 0.04, 8)
+
+
+def salve_pot_caps(bm):
+    z = SHELF_BOARDS[1] + 0.04
+    for y in SALVE_POT_YS:
+        add_cylinder(bm, (-1.66, y, z + 0.115), 0.058, 0.052, 0.025, 8)
+
+
+def turned_about(bm, base, yaw_deg, build):
+    before = set(bm.verts)
+    build(bm)
+    added = [vertex for vertex in bm.verts if vertex not in before]
+    bmesh.ops.rotate(bm, verts=added, cent=(base.x, base.y, 0.0), matrix=Matrix.Rotation(math.radians(yaw_deg), 3, "Z"))
+
+
+def roll_center():
+    low, high = SURGERY_ROLL
+    return (low + high) / 2
+
+
+def surgery_roll(bm):
+    low, high = SURGERY_ROLL
+
+    def flat_roll(bm):
+        add_box(bm, low, high)
+        add_cylinder(bm, (high.x, low.y, low.z + 0.03), 0.03, 0.03, high.y - low.y, 8, Matrix.Rotation(-math.pi / 2, 4, "X"))
+
+    turned_about(bm, roll_center(), ROLL_YAW_DEG, flat_roll)
+
+
+def blood_smears(bm):
+    rng = random.Random(SEED + 500)
+    top = SURGERY_ROLL[1].z
+    spots = [(KNIFE_BASE + Vector((0.12, 0.02)), 0.035, 5), (SAW_BASE + Vector((0.06, -0.06)), 0.05, 7)]
+    for center, reach, drops in spots:
+        for index in range(drops):
+            radius = rng.uniform(0.006, 0.018) if index else 0.024
+            offset = Vector((rng.uniform(-reach, reach), rng.uniform(-reach, reach) * 0.6)) if index else Vector((0, 0))
+            squash = Matrix.Diagonal((rng.uniform(1.0, 1.8), 1.0, 1.0, 1.0))
+            add_cylinder(bm, (center.x + offset.x, center.y + offset.y, top), radius, radius, 0.0015, 7, Matrix.Rotation(rng.uniform(0.0, math.pi), 4, "Z") @ squash)
+
+
+def bloody_rag(bm):
+    rng = random.Random(SEED + 600)
+    top = COUNTER_HIGH.z
+    for layer in range(4):
+        size = Vector((rng.uniform(0.07, 0.11), rng.uniform(0.05, 0.08), 0.012))
+        offset = Vector((rng.uniform(-0.02, 0.02), rng.uniform(-0.02, 0.02), 0.006 + layer * 0.009))
+        rotation = Matrix.Rotation(rng.uniform(0.0, math.pi), 4, "Z") @ Matrix.Rotation(rng.uniform(-0.25, 0.25), 4, "X")
+        add_rotated_box(bm, (BLOODY_RAG_CENTER.x + offset.x, BLOODY_RAG_CENTER.y + offset.y, top + offset.z), size, rotation)
+
+
+def bloody_rag_stain(bm):
+    rng = random.Random(SEED + 600)
+    top = COUNTER_HIGH.z
+    for layer in range(4):
+        size = Vector((rng.uniform(0.07, 0.11), rng.uniform(0.05, 0.08), 0.012))
+        offset = Vector((rng.uniform(-0.02, 0.02), rng.uniform(-0.02, 0.02), 0.006 + layer * 0.009))
+        rotation = Matrix.Rotation(rng.uniform(0.0, math.pi), 4, "Z") @ Matrix.Rotation(rng.uniform(-0.25, 0.25), 4, "X")
+        if layer % 2:
+            stain = Vector((size.x * 0.6, size.y * 0.7, size.z + 0.002))
+            add_rotated_box(bm, (BLOODY_RAG_CENTER.x + offset.x, BLOODY_RAG_CENTER.y + offset.y, top + offset.z), stain, rotation)
+
+
+def sword_blade(sword):
+    low, high = bounds(sword)
+    slices = {}
+    for vertex in sword.data.vertices:
+        key = round(vertex.co.z, 2)
+        span = slices.setdefault(key, [vertex.co.x, vertex.co.x])
+        span[0] = min(span[0], vertex.co.x)
+        span[1] = max(span[1], vertex.co.x)
+    guard_z = max(slices, key=lambda key: slices[key][1] - slices[key][0])
+    blade_down = guard_z - low.z > high.z - guard_z
+    margin = (high.z - low.z) * BLADE_CUT_MARGIN
+    bm = bmesh.new()
+    bm.from_mesh(sword.data)
+    beyond_guard = [
+        face
+        for face in bm.faces
+        if any((vertex.co.z > guard_z - margin) if blade_down else (vertex.co.z < guard_z + margin) for vertex in face.verts)
+    ]
+    bmesh.ops.delete(bm, geom=beyond_guard, context="FACES")
+    bm.to_mesh(sword.data)
+    bm.free()
+    flip = Matrix.Identity(4) if blade_down else Matrix.Rotation(math.pi, 4, "X")
+    sword.data.transform(flip)
+    low, high = bounds(sword)
+    sword.data.transform(Matrix.Translation((-(low.x + high.x) / 2, -(low.y + high.y) / 2, -high.z)))
+    return sword
+
+
+def blade_tool(blade, name, collection, length, width_scale, base, yaw_deg):
+    tool = blade.copy()
+    tool.data = blade.data.copy()
+    tool.name = name
+    low, high = bounds(tool)
+    scale = length / (high.z - low.z)
+    thickness = (high.y - low.y) * scale * BLADE_THICKNESS_SCALE
+    lying = Matrix(((0, 0, 1, 0), (1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
+    resize = Matrix.Diagonal((scale * width_scale, scale * BLADE_THICKNESS_SCALE, scale, 1.0))
+    place = Matrix.Translation((base.x, base.y, base.z + thickness / 2)) @ Matrix.Rotation(math.radians(yaw_deg), 4, "Z")
+    tool.data.transform(place @ lying @ resize)
+    tool.matrix_world = Matrix.Identity(4)
+    collection.objects.link(tool)
+    return tool
+
+
+def grip_texture(box):
+    u_low, v_low, u_high, v_high = box
+    long_along_v = v_high - v_low > u_high - u_low
+
+    def project(bm):
+        uv_layer = bm.loops.layers.uv.verify()
+        for face in bm.faces:
+            points = [loop.vert.co for loop in face.loops]
+            spans = sorted(range(3), key=lambda axis: max(p[axis] for p in points) - min(p[axis] for p in points), reverse=True)
+            long_axis, short_axis = spans[0], spans[1]
+            lows = [min(p[axis] for p in points) for axis in range(3)]
+            extents = [max(max(p[axis] for p in points) - lows[axis], 1e-6) for axis in range(3)]
+            for loop in face.loops:
+                along = (loop.vert.co[long_axis] - lows[long_axis]) / extents[long_axis]
+                across = (loop.vert.co[short_axis] - lows[short_axis]) / extents[short_axis]
+                if long_along_v:
+                    loop[uv_layer].uv = (u_low + across * (u_high - u_low), v_low + along * (v_high - v_low))
+                else:
+                    loop[uv_layer].uv = (u_low + along * (u_high - u_low), v_low + across * (v_high - v_low))
+
+    return project
+
+
+def turn_object(obj, base, yaw_deg):
+    obj.data.transform(Matrix.Translation((base.x, base.y, 0.0)) @ Matrix.Rotation(math.radians(yaw_deg), 4, "Z") @ Matrix.Translation((-base.x, -base.y, 0.0)))
+
+
+def surgery_tools(collection, steel):
+    blade = sword_blade(append_weapons((SWORD_MATERIAL,))[SWORD_MATERIAL])
+    top = SURGERY_ROLL[1].z
+    knife = blade_tool(blade, "infirmary_surgery_knife", collection, 0.13, 1.2, Vector((KNIFE_BASE.x, KNIFE_BASE.y, top)), 0.0)
+    saw = blade_tool(blade, "infirmary_surgery_saw", collection, 0.20, 3.6, Vector((SAW_BASE.x, SAW_BASE.y, top)), 0.0)
+    pincers = [
+        blade_tool(blade, f"infirmary_surgery_pincers_{side}", collection, 0.12, 0.35, Vector((PINCER_BASE.x, PINCER_BASE.y, top)), spread)
+        for side, spread in (("left", -PINCER_SPREAD_DEG), ("right", PINCER_SPREAD_DEG))
+    ]
+    grip_material = blade.data.materials[0]
+    bpy.data.objects.remove(blade, do_unlink=True)
+
+    low, high = bounds(saw)
+    length = high.x - low.x
+    blade_edge = [vertex.co for vertex in saw.data.vertices if low.x + length * 0.06 <= vertex.co.x <= high.x - length * 0.04]
+    edge_y = min(point.y for point in blade_edge)
+    blade_z = sum(point.z for point in blade_edge) / len(blade_edge)
+    saw_middle_y = (low.y + high.y) / 2
+    teeth_low, teeth_high = low.x + length * 0.08, high.x - length * 0.04
+    teeth_count = 10
+    tooth = (teeth_high - teeth_low) / teeth_count
+
+    def saw_teeth(bm):
+        for index in range(teeth_count):
+            x = teeth_low + index * tooth
+            triangle = [
+                Vector((x, edge_y + 0.008, blade_z - 0.002)),
+                Vector((x + tooth, edge_y + 0.008, blade_z - 0.002)),
+                Vector((x + tooth * 0.2, edge_y - 0.012, blade_z - 0.002)),
+            ]
+            add_prism(bm, triangle, Vector((0, 0, 0.004)))
+
+    def teeth(bm):
+        turned_about(bm, SAW_BASE, SAW_YAW_DEG, saw_teeth)
+
+    def rivet(bm):
+        def pin(bm):
+            add_cylinder(bm, (PINCER_BASE.x - 0.008, PINCER_BASE.y, top), 0.009, 0.009, 0.012, 8)
+
+        turned_about(bm, PINCER_BASE, PINCER_YAW_DEG, pin)
+
+    def knife_handle(bm):
+        add_cylinder(bm, (KNIFE_BASE.x - 0.004, KNIFE_BASE.y, top + 0.012), 0.012, 0.012, 0.09, 8, Matrix.Rotation(-math.pi / 2, 4, "Y"))
+
+    def saw_handle(bm):
+        add_box(bm, (SAW_BASE.x - 0.004, saw_middle_y - 0.016, top), (SAW_BASE.x + 0.08, saw_middle_y + 0.016, top + 0.018))
+        add_box(bm, (SAW_BASE.x + 0.08, saw_middle_y - 0.024, top), (SAW_BASE.x + 0.092, saw_middle_y + 0.024, top + 0.02))
+
+    def handles(bm):
+        turned_about(bm, KNIFE_BASE, KNIFE_YAW_DEG, knife_handle)
+        turned_about(bm, SAW_BASE, SAW_YAW_DEG, saw_handle)
+
+    turn_object(knife, KNIFE_BASE, KNIFE_YAW_DEG)
+    turn_object(saw, SAW_BASE, SAW_YAW_DEG)
+    for arm in pincers:
+        turn_object(arm, PINCER_BASE, PINCER_YAW_DEG)
+    make_object("infirmary_surgery_saw_teeth", teeth, collection, [steel])
+    make_object("infirmary_surgery_rivet", rivet, collection, [steel])
+    make_object("infirmary_surgery_handles", handles, collection, [grip_material], uvs=grip_texture(GRIP_UV_BOX))
+
+
+def stool(bm):
+    seat = STOOL_CENTER + Vector((0, 0, STOOL_HEIGHT - 0.04))
+    add_cylinder(bm, seat, 0.18, 0.18, 0.04, 8)
+    for angle in (0.3, 2.4, 4.5):
+        foot = STOOL_CENTER + Vector((0.15 * math.cos(angle), 0.15 * math.sin(angle), 0.0))
+        add_bar(bm, foot, seat + Vector((0.09 * math.cos(angle), 0.09 * math.sin(angle), 0.0)), 0.035)
+
+
+def basin_base():
+    return STOOL_CENTER + Vector((0, 0, STOOL_HEIGHT))
+
+
+def basin_inner_radius(height):
+    return BASIN_INNER_BOTTOM + (BASIN_INNER_TOP - BASIN_INNER_BOTTOM) * (height - BASIN_FLOOR) / (BASIN_DEPTH - BASIN_FLOOR)
+
+
+def ring(bm, radius, height):
+    base = basin_base()
+    return [
+        bm.verts.new(base + Vector((radius * math.cos(angle), radius * math.sin(angle), height)))
+        for angle in (2 * math.pi * index / BASIN_SEGMENTS for index in range(BASIN_SEGMENTS))
+    ]
+
+
+def basin(bm):
+    rings = [
+        ring(bm, BASIN_INNER_BOTTOM, BASIN_FLOOR),
+        ring(bm, BASIN_INNER_TOP, BASIN_DEPTH),
+        ring(bm, BASIN_OUTER_TOP, BASIN_DEPTH),
+        ring(bm, BASIN_OUTER_BOTTOM, 0.0),
+    ]
+    for lower, upper in zip(rings[:-1], rings[1:]):
+        for index in range(BASIN_SEGMENTS):
+            following = (index + 1) % BASIN_SEGMENTS
+            bm.faces.new([lower[index], lower[following], upper[following], upper[index]])
+    bm.faces.new(rings[0])
+    bm.faces.new(list(reversed(rings[-1])))
+
+
+def basin_water(bm):
+    radius = basin_inner_radius(BASIN_LIQUID)
+    add_cylinder(bm, basin_base() + Vector((0, 0, BASIN_FLOOR)), BASIN_INNER_BOTTOM - 0.002, radius - 0.002, BASIN_LIQUID - BASIN_FLOOR, BASIN_SEGMENTS)
+
+
+def basin_blood_line(bm):
+    low, high = BASIN_LIQUID, BASIN_LIQUID + 0.014
+    lower = ring(bm, basin_inner_radius(low) - 0.002, low)
+    upper = ring(bm, basin_inner_radius(high) - 0.002, high)
+    for index in range(BASIN_SEGMENTS):
+        following = (index + 1) % BASIN_SEGMENTS
+        bm.faces.new([lower[index], upper[index], upper[following], lower[following]])
+
+
+def basin_sheen(bm):
+    base = basin_base()
+    for offset, radius, stretch, yaw in ((Vector((-0.035, 0.05)), 0.03, 2.4, 0.5), (Vector((-0.075, 0.0)), 0.014, 2.0, 1.1)):
+        shape = Matrix.Rotation(yaw, 4, "Z") @ Matrix.Diagonal((stretch, 1.0, 1.0, 1.0))
+        add_cylinder(bm, base + Vector((offset.x, offset.y, BASIN_LIQUID)), radius, radius, 0.0012, 8, shape)
+
+
+def towel_path():
+    return [
+        (0.07, BASIN_LIQUID - 0.006),
+        (0.12, BASIN_LIQUID + 0.004),
+        (basin_inner_radius(BASIN_DEPTH) - 0.004, BASIN_DEPTH + 0.006),
+        (BASIN_OUTER_TOP + 0.008, BASIN_DEPTH + 0.004),
+        (BASIN_OUTER_TOP + 0.014, BASIN_DEPTH - 0.05),
+        (BASIN_OUTER_TOP + 0.008, BASIN_DEPTH - 0.11),
+        (BASIN_OUTER_TOP + 0.016, BASIN_DEPTH - 0.16),
+    ]
+
+
+def towel_strip(bm, start, stop):
+    base = basin_base()
+    path = towel_path()[start:stop]
+    half = BASIN_TOWEL_WIDTH / 2
+    rows = []
+    for index, (reach, height) in enumerate(path):
+        sag = 0.006 * math.sin(index * 1.7)
+        rows.append([base + Vector((reach + sag * side, side * half * (1.0 - 0.08 * index), height + 0.004 * side * side)) for side in (-1.0, -0.3, 0.3, 1.0)])
+    before = set(bm.verts)
+    add_sheet(bm, rows)
+    faces = [face for face in bm.faces if all(vertex not in before for vertex in face.verts)]
+    bmesh.ops.solidify(bm, geom=faces, thickness=BASIN_TOWEL_THICKNESS)
+    added = [vertex for vertex in bm.verts if vertex not in before]
+    bmesh.ops.rotate(bm, verts=added, cent=base, matrix=Matrix.Rotation(math.radians(BASIN_TOWEL_YAW_DEG), 3, "Z"))
+
+
+def basin_towel(bm):
+    towel_strip(bm, 1, 7)
+
+
+def basin_towel_soaked(bm):
+    towel_strip(bm, 0, 2)
+
+
+def brazier_iron(bm):
+    bowl = BRAZIER_CENTER + Vector((0, 0, BRAZIER_BOWL_Z))
+    for angle in (0.5, 2.6, 4.7):
+        foot = BRAZIER_CENTER + Vector((0.26 * math.cos(angle), 0.26 * math.sin(angle), 0.0))
+        add_bar(bm, foot, bowl + Vector((0.14 * math.cos(angle), 0.14 * math.sin(angle), 0.02)), 0.03)
+    add_cylinder(bm, bowl, 0.15, 0.24, BRAZIER_BOWL_HEIGHT, 10)
+    for start, reach in CAUTERY_TIPS:
+        tip = bowl + Vector((0, 0, BRAZIER_BOWL_HEIGHT)) + start
+        add_bar(bm, tip, tip + reach * 0.75, 0.018)
+
+
+def brazier_handles(bm):
+    bowl = BRAZIER_CENTER + Vector((0, 0, BRAZIER_BOWL_Z + BRAZIER_BOWL_HEIGHT))
+    for start, reach in CAUTERY_TIPS:
+        add_bar(bm, bowl + start + reach * 0.75, bowl + start + reach, 0.035)
+
+
+def ember_bed_center():
+    return BRAZIER_CENTER + Vector((0, 0, BRAZIER_BOWL_Z + BRAZIER_BOWL_HEIGHT - 0.01))
+
+
+def ember_bed_height(reach):
+    rise = EMBER_BED_RADIUS * EMBER_BED_SQUASH * math.sqrt(max(0.0, 1.0 - (reach / EMBER_BED_RADIUS) ** 2))
+    return ember_bed_center().z + rise
+
+
+def charcoal(bm):
+    rng = random.Random(SEED + 400)
+    for _ in range(CHARCOAL_LUMPS):
+        angle = rng.uniform(0.0, 2 * math.pi)
+        reach = math.sqrt(rng.random()) * 0.18
+        center = BRAZIER_CENTER + Vector((reach * math.cos(angle), reach * math.sin(angle), 0.0))
+        center.z = ember_bed_height(reach) + rng.uniform(0.0, 0.008)
+        size = Vector((rng.uniform(0.022, 0.04), rng.uniform(0.018, 0.032), rng.uniform(0.014, 0.024)))
+        rotation = Matrix.Rotation(rng.uniform(0.0, math.pi), 4, "Z") @ Matrix.Rotation(rng.uniform(-0.5, 0.5), 4, "X")
+        add_rotated_box(bm, center, size, rotation)
+
+
+def brazier_embers(bm):
+    add_sphere(bm, ember_bed_center(), EMBER_BED_RADIUS, 10, 5, EMBER_BED_SQUASH)
 
 
 def build_infirmary():
@@ -643,16 +1017,41 @@ def build_infirmary():
         cylinder_uvs(BACK_BARREL, BARREL_HEIGHT, 3.0, TILE_METERS["infirmary_wood"]),
     )
     piece("infirmary_lanterns_iron", lantern_iron, [iron])
-    piece("infirmary_lanterns_flame", lantern_flames, [color_material("infirmary_flame", FLAME_COLOR, FLAME_COLOR, 5.0)])
-    for name, color in GLASS_COLORS.items():
-        piece(f"infirmary_{name}", bottles(name), [color_material(f"infirmary_{name}", color)])
-    piece("infirmary_corks", corks, [color_material("infirmary_cork", CORK_COLOR)])
+    flame = color_material("infirmary_flame", FLAME_COLOR, FLAME_COLOR, 5.0)
+    for index in range(len(LANTERNS)):
+        piece(f"infirmary_lantern_flame_{index}", lantern_flame(index), [flame])
+    clay = color_material("infirmary_clay", CLAY_COLOR)
+    steel = color_material("infirmary_steel", STEEL_COLOR)
+    piece("infirmary_bandage_rolls", bandage_rolls, [bandage_cloth])
+    piece("infirmary_splints", splints, [wood])
+    piece("infirmary_salve_pots", salve_pots, [clay])
+    piece("infirmary_salve_pot_caps", salve_pot_caps, [bandage_cloth])
+    piece("infirmary_surgery_roll", surgery_roll, [color_material("infirmary_leather", LEATHER_COLOR)])
+    blood = color_material("infirmary_blood", BLOOD_COLOR)
+    piece("infirmary_blood_smears", blood_smears, [blood])
+    piece("infirmary_bloody_rag", bloody_rag, [bandage_cloth])
+    piece("infirmary_bloody_rag_stain", bloody_rag_stain, [blood])
+    surgery_tools(collection, steel)
+    piece("infirmary_stool", stool, [wood])
+    piece("infirmary_basin", basin, [color_material("infirmary_pewter", PEWTER_COLOR)])
+    piece("infirmary_basin_water", basin_water, [color_material("infirmary_blood_water", BLOOD_WATER_COLOR)])
+    piece("infirmary_basin_blood_line", basin_blood_line, [blood])
+    piece("infirmary_basin_sheen", basin_sheen, [color_material("infirmary_blood_sheen", BLOOD_SHEEN_COLOR)])
+    piece("infirmary_basin_towel", basin_towel, [bandage_cloth])
+    piece("infirmary_basin_towel_soaked", basin_towel_soaked, [blood])
+    piece("infirmary_brazier_iron", brazier_iron, [iron])
+    piece("infirmary_brazier_handles", brazier_handles, [wood])
+    piece("infirmary_charcoal", charcoal, [color_material("infirmary_charcoal", CHARCOAL_COLOR)])
+    piece("infirmary_brazier_embers", brazier_embers, [color_material("infirmary_embers", EMBER_COLOR, EMBER_COLOR, EMBER_GLOW)])
     return collection
 
 
 INFIRMARY_CLOSE_UPS = {
     "interior": ((0.1, -3.4, 1.55), (0.3, 0.4, 0.9)),
-    "counter": ((-1.3, -2.7, 1.55), (-1.4, -1.05, 1.15)),
+    "counter": ((-1.3, -2.2, 1.45), (-1.4, -1.1, 0.95)),
+    "shelf": ((-0.4, -0.3, 1.6), (-1.66, 0.1, 1.3)),
+    "brazier": ((-0.6, 0.2, 1.2), (-1.55, 1.08, 0.6)),
+    "basin": ((-0.3, -0.2, 1.2), (0.3, 0.75, 0.5)),
     "banner": ((2.6, -3.1, 2.2), (BANNER_X, BANNER_Y, 2.05)),
     "bed": ((0.4, -1.7, 1.35), (0.85, 0.35, 0.6)),
 }

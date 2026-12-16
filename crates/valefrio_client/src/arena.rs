@@ -5,7 +5,7 @@ use crate::hero::{HeroModel, HeroPose, hero_model_bundle, prepare_hero_rig};
 use crate::refuge_art::is_outdoor;
 use crate::session::{SessionEntity, SessionSet, session_started};
 use crate::simulation_bridge::{SimulationOutput, SimulationSet, SimulationWorld};
-use crate::torch_flicker::TorchFlame;
+use crate::torch_flicker::{FlickerPhase, TorchFlame};
 
 const TORCH_OFFSET: Vec3 = Vec3::new(0.0, 2.1, 0.0);
 const TORCH_INTENSITY: f32 = 260_000.0;
@@ -81,6 +81,7 @@ fn spawn_player(
                     TorchFlame {
                         base_intensity: TORCH_INTENSITY,
                         base_offset: TORCH_OFFSET,
+                        phase: FlickerPhase::default(),
                     },
                     PointLight {
                         color: TORCH_COLOR,

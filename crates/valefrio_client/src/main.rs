@@ -4,6 +4,7 @@ mod anvil_sparks;
 mod arena;
 mod audio_mixer;
 mod capture;
+mod cauldron_brew;
 mod combat_feedback;
 mod containers;
 mod creature_sight;
@@ -32,6 +33,7 @@ mod refuge_mist;
 mod session;
 mod simulation_bridge;
 mod stamina_bar;
+mod steam;
 mod streaks;
 mod torch_flicker;
 mod ui_theme;
@@ -47,6 +49,7 @@ use anvil_sparks::AnvilSparksPlugin;
 use arena::ArenaPlugin;
 use audio_mixer::AudioMixerPlugin;
 use capture::CapturePlugin;
+use cauldron_brew::CauldronBrewPlugin;
 use combat_feedback::CombatFeedbackPlugin;
 use containers::ContainersPlugin;
 use creature_sight::CreatureSightPlugin;
@@ -74,6 +77,7 @@ use refuge_mist::RefugeMistPlugin;
 use session::SessionPlugin;
 use simulation_bridge::SimulationBridgePlugin;
 use stamina_bar::StaminaBarPlugin;
+use steam::SteamPlugin;
 use streaks::StreaksPlugin;
 use torch_flicker::TorchFlickerPlugin;
 use villagers::VillagersPlugin;
@@ -102,6 +106,8 @@ fn main() -> AppExit {
                 AnvilSparksPlugin,
                 StreaksPlugin,
                 FirePlugin,
+                CauldronBrewPlugin,
+                SteamPlugin,
                 TorchFlickerPlugin,
             ),
             HeroPlugin,

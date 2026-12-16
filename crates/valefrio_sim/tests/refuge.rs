@@ -265,26 +265,163 @@ fn the_refuge_has_all_four_villagers() {
     );
 }
 
-#[test]
-fn the_apothecary_stands_in_front_of_the_tent_facing_the_bonfire() {
-    let simulation = Simulation::at_refuge();
-    let tent = *simulation
+fn tent(simulation: &Simulation) -> Prop {
+    *simulation
         .props()
         .iter()
         .find(|prop| prop.kind == PropKind::ApothecaryTent)
-        .expect("the refuge has an apothecary tent");
+        .expect("the refuge has an apothecary tent")
+}
+
+fn local_to(prop: &Prop, point: GroundVector) -> GroundVector {
+    let offset = point - prop.position;
+    let (sin, cos) = prop.yaw.sin_cos();
+    GroundVector::new(
+        offset.x * cos - offset.z * sin,
+        offset.x * sin + offset.z * cos,
+    )
+}
+
+fn inside_the_tent(local: GroundVector) -> bool {
+    (-2.1..=2.1).contains(&local.x) && (-1.5..=1.5).contains(&local.z)
+}
+
+#[test]
+fn the_apothecary_stands_inside_the_tent_by_the_right_wall_ahead_of_the_bench_facing_the_entrance()
+{
+    let simulation = Simulation::at_refuge();
+    let tent = tent(&simulation);
     let apothecary = villager(&simulation, VillagerKind::Apothecary);
-    let offset = apothecary.position - tent.position;
-    let (sin, cos) = tent.yaw.sin_cos();
-    let along_front = offset.x * sin + offset.z * cos;
-    let Collider::Box { half_extents } = tent.kind.collider() else {
-        panic!("the apothecary tent has a box collider");
-    };
-    assert!(along_front > half_extents.z + VILLAGER_RADIUS);
+    let local = local_to(&tent, apothecary.position);
+    assert!(inside_the_tent(local), "apothecary at local {local:?}");
+    assert!(
+        local.x > 1.2 && local.z > -0.5,
+        "apothecary should stand by the right wall, ahead of the bench: local {local:?}"
+    );
+    for obstacle in tent.obstacles() {
+        let correction = obstacle.push_out(apothecary.position, VILLAGER_RADIUS);
+        assert!(
+            correction.length() < 1e-4,
+            "apothecary overlaps a tent obstacle: {correction:?}"
+        );
+    }
 
     let facing = GroundVector::new(apothecary.yaw.sin(), apothecary.yaw.cos());
-    let toward_fire = REFUGE_BONFIRE_POSITION - apothecary.position;
-    assert!(facing.x * toward_fire.x + facing.z * toward_fire.z > 0.0);
+    let (sin, cos) = tent.yaw.sin_cos();
+    let outward = GroundVector::new(sin, cos);
+    assert!(facing.x * outward.x + facing.z * outward.z > 0.9);
+}
+
+#[test]
+fn the_hero_can_walk_into_the_apothecary_tent_through_its_entrance() {
+    let mut simulation = Simulation::at_refuge();
+    let tent = tent(&simulation);
+    let (sin, cos) = tent.yaw.sin_cos();
+    let inward = GroundVector::new(-sin, -cos);
+    simulation.player_mut().position = tent.position - inward * 3.5;
+
+    walk(&mut simulation, inward, 150);
+
+    let local = local_to(&tent, simulation.player().position);
+    assert!(
+        inside_the_tent(local) && local.z < 0.5,
+        "expected the hero inside the tent, got local {local:?}"
+    );
+}
+
+#[test]
+fn the_hero_reaches_the_apothecary_inside_the_tent() {
+    let mut simulation = Simulation::at_refuge();
+    let tent = tent(&simulation);
+    let apothecary = villager(&simulation, VillagerKind::Apothecary);
+    let (sin, cos) = tent.yaw.sin_cos();
+    let inward = GroundVector::new(-sin, -cos);
+    simulation.player_mut().position = tent.position - inward * 3.5;
+    walk(&mut simulation, inward, 90);
+    for _ in 0..WALK_TICKS {
+        let toward = apothecary.position - simulation.player().position;
+        if toward.length() < 0.05 {
+            break;
+        }
+        simulation.tick(&[PlayerCommand::Move {
+            direction: toward.normalized(),
+            gait: Gait::Walk,
+        }]);
+    }
+
+    let gap = (apothecary.position - simulation.player().position).length();
+    assert!(
+        gap < PLAYER_RADIUS + VILLAGER_RADIUS + 0.15,
+        "the hero stopped {gap:.2} m from the apothecary"
+    );
+}
+
+#[test]
+fn the_hero_cannot_walk_through_the_cautery_brazier_or_the_basin_stool() {
+    let pieces = [
+        (
+            GroundVector::new(-1.70, -1.02),
+            0.31,
+            GroundVector::new(1.0, 0.0),
+        ),
+        (
+            GroundVector::new(0.09, -0.75),
+            0.19,
+            GroundVector::new(-1.0, 0.0),
+        ),
+    ];
+    for (piece, half_size, approach) in pieces {
+        let mut simulation = Simulation::at_refuge();
+        let infirmary = *simulation
+            .props()
+            .iter()
+            .find(|prop| prop.kind == PropKind::Infirmary)
+            .expect("the refuge has an infirmary");
+        let (sin, cos) = infirmary.yaw.sin_cos();
+        let to_world = |local: GroundVector| {
+            GroundVector::new(
+                local.x * cos + local.z * sin,
+                -local.x * sin + local.z * cos,
+            )
+        };
+        let target = infirmary.position + to_world(piece);
+        let away = to_world(approach);
+        simulation.player_mut().position = target + away * 0.9;
+
+        walk(&mut simulation, away * -1.0, 120);
+
+        let offset = simulation.player().position - target;
+        let distance_on_the_approach_side = offset.x * away.x + offset.z * away.z;
+        assert!(
+            distance_on_the_approach_side > half_size + PLAYER_RADIUS - 0.02,
+            "the hero walked into the piece at local {piece:?}"
+        );
+    }
+}
+
+#[test]
+fn the_hero_cannot_walk_through_the_apothecary_cauldron() {
+    let mut simulation = Simulation::at_refuge();
+    let tent = tent(&simulation);
+    let (sin, cos) = tent.yaw.sin_cos();
+    let to_world = |local: GroundVector| {
+        GroundVector::new(
+            local.x * cos + local.z * sin,
+            -local.x * sin + local.z * cos,
+        )
+    };
+    let cauldron = tent.position + to_world(GroundVector::new(-1.15, 0.6));
+    let away = to_world(GroundVector::new(1.0, 0.0));
+    simulation.player_mut().position = cauldron + away * 1.0;
+
+    walk(&mut simulation, away * -1.0, 120);
+
+    let offset = simulation.player().position - cauldron;
+    let distance_on_the_approach_side = offset.x * away.x + offset.z * away.z;
+    assert!(
+        distance_on_the_approach_side > 0.36 + PLAYER_RADIUS - 0.02,
+        "the hero walked into the cauldron"
+    );
 }
 
 #[test]
@@ -458,11 +595,14 @@ fn the_refuge_holds_the_storehouse_and_the_well() {
 }
 
 #[test]
-fn the_storehouse_and_the_well_touch_no_other_building() {
+fn the_storehouse_the_well_and_the_apothecary_tent_touch_no_other_building() {
     let simulation = Simulation::at_refuge();
 
     for prop in simulation.props() {
-        if !matches!(prop.kind, PropKind::Storehouse | PropKind::Well) {
+        if !matches!(
+            prop.kind,
+            PropKind::Storehouse | PropKind::Well | PropKind::ApothecaryTent
+        ) {
             continue;
         }
         for other in simulation.props() {

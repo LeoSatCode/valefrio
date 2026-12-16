@@ -9,12 +9,12 @@ use valefrio_sim::{
 };
 
 use crate::follow_camera::FollowCamera;
-use crate::refuge_art::is_outdoor;
+use crate::refuge_art::{gate_torch_flames, is_outdoor};
 use crate::session::{SessionEntity, SessionSet, session_started};
 use crate::simulation_bridge::SimulationWorld;
 
 const MIST_SHADER: &str = "shaders/refuge_mist.wesl";
-const MAX_WARM_LIGHTS: usize = 6;
+const MAX_WARM_LIGHTS: usize = 8;
 const MAX_FOOTPRINTS: usize = 16;
 const MIST_MOONLIT_COLOR: Vec3 = Vec3::new(0.07, 0.09, 0.13);
 const MIST_DENSITY: f32 = 0.45;
@@ -28,6 +28,9 @@ const MIST_CLEARANCE: f32 = 0.9;
 const BONFIRE_CLEAR_RADIUS: f32 = 2.2;
 const FIRE_GLOW: Vec3 = Vec3::new(1.0, 0.45, 0.14);
 const LANTERN_GLOW: Vec3 = Vec3::new(1.0, 0.6, 0.3);
+const TINCTURE_GLOW: Vec3 = Vec3::new(0.5, 0.9, 0.35);
+const GATE_TORCH_GLOW_RADIUS: f32 = 1.8;
+const GATE_TORCH_GLOW_STRENGTH: f32 = 0.35;
 
 struct WarmGlow {
     height: f32,
@@ -135,10 +138,10 @@ fn warm_glow(kind: PropKind) -> Option<WarmGlow> {
     match kind {
         PropKind::Bonfire => Some(glow(0.5, 4.0, FIRE_GLOW, 0.9)),
         PropKind::Forge => Some(glow(0.8, 2.6, FIRE_GLOW, 0.7)),
-        PropKind::ApothecaryTent
-        | PropKind::ScribeDesk
-        | PropKind::Infirmary
-        | PropKind::Storehouse => Some(glow(1.4, 2.0, LANTERN_GLOW, 0.25)),
+        PropKind::ApothecaryTent => Some(glow(1.0, 2.0, TINCTURE_GLOW, 0.22)),
+        PropKind::ScribeDesk | PropKind::Infirmary | PropKind::Storehouse => {
+            Some(glow(1.4, 2.0, LANTERN_GLOW, 0.25))
+        }
         _ => None,
     }
 }
@@ -146,13 +149,31 @@ fn warm_glow(kind: PropKind) -> Option<WarmGlow> {
 fn warm_lights(props: &[Prop]) -> ([Vec4; MAX_WARM_LIGHTS], [Vec4; MAX_WARM_LIGHTS]) {
     let mut positions = [Vec4::ZERO; MAX_WARM_LIGHTS];
     let mut colors = [Vec4::ZERO; MAX_WARM_LIGHTS];
-    let glows = props
+    let prop_glows = props.iter().filter_map(|prop| {
+        warm_glow(prop.kind).map(|glow| {
+            (
+                Vec4::new(prop.position.x, glow.height, prop.position.z, glow.radius),
+                glow.color * glow.strength,
+            )
+        })
+    });
+    let torch_glows = props
         .iter()
-        .filter_map(|prop| warm_glow(prop.kind).map(|glow| (prop, glow)))
-        .take(MAX_WARM_LIGHTS);
-    for (index, (prop, glow)) in glows.enumerate() {
-        positions[index] = Vec4::new(prop.position.x, glow.height, prop.position.z, glow.radius);
-        colors[index] = (glow.color * glow.strength).extend(1.0);
+        .filter(|prop| prop.kind == PropKind::PalisadeGate)
+        .flat_map(gate_torch_flames)
+        .map(|flame| {
+            (
+                flame.extend(GATE_TORCH_GLOW_RADIUS),
+                FIRE_GLOW * GATE_TORCH_GLOW_STRENGTH,
+            )
+        });
+    for (index, (position, color)) in prop_glows
+        .chain(torch_glows)
+        .take(MAX_WARM_LIGHTS)
+        .enumerate()
+    {
+        positions[index] = position;
+        colors[index] = color.extend(1.0);
     }
     (positions, colors)
 }

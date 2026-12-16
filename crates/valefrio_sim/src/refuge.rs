@@ -24,7 +24,8 @@ const NURSE_BESIDE_THE_COT: GroundVector = GroundVector::new(-0.20, 0.0);
 const NURSE_YAW_OFFSET: f32 = 1.25;
 const APOTHECARY_TENT_POSITION: GroundVector = GroundVector::new(-0.5, -7.0);
 const APOTHECARY_TENT_YAW: f32 = 0.0;
-const APOTHECARY_IN_FRONT_OF_THE_TENT: GroundVector = GroundVector::new(0.45, 1.75);
+const APOTHECARY_BY_THE_RIGHT_WALL: GroundVector = GroundVector::new(1.6, 0.0);
+const APOTHECARY_YAW_OFFSET: f32 = -0.3;
 const STOREHOUSE_POSITION: GroundVector = GroundVector::new(9.7, -2.0);
 const STOREHOUSE_YAW: f32 = -FRAC_PI_2;
 const WELL_POSITION: GroundVector = GroundVector::new(-8.5, 1.5);
@@ -38,13 +39,28 @@ const SCRIBE_DESK_POSITION: GroundVector = GroundVector::new(4.9, -6.5);
 const SCRIBE_DESK_YAW: f32 = -0.3;
 const SCRIBE_ON_THE_DESK_STOOL: GroundVector = GroundVector::new(-0.32, 0.53);
 pub const VILLAGER_RADIUS: f32 = 0.3;
-const INFIRMARY_PARTS: [(GroundVector, f32, f32); 6] = [
+const INFIRMARY_PARTS: [(GroundVector, f32, f32); 8] = [
     (GroundVector::new(-0.20, -1.50), 2.05, 0.15),
     (GroundVector::new(-2.48, -0.02), 0.33, 1.48),
     (GroundVector::new(2.32, 0.02), 0.52, 1.58),
     (GroundVector::new(-1.62, 1.12), 0.50, 0.33),
     (GroundVector::new(-1.87, -0.15), 0.26, 0.62),
     (GroundVector::new(0.86, -0.03), 0.47, 0.99),
+    (GroundVector::new(-1.70, -1.02), 0.31, 0.31),
+    (GroundVector::new(0.09, -0.75), 0.19, 0.19),
+];
+const APOTHECARY_TENT_PARTS: [(GroundVector, f32, f32); 11] = [
+    (GroundVector::new(0.0, -1.63), 2.25, 0.1),
+    (GroundVector::new(-2.23, -0.19), 0.1, 1.44),
+    (GroundVector::new(2.23, -0.19), 0.1, 1.44),
+    (GroundVector::new(-1.95, 1.6), 0.33, 0.12),
+    (GroundVector::new(1.95, 1.6), 0.33, 0.12),
+    (GroundVector::new(-0.1, -1.2), 1.2, 0.3),
+    (GroundVector::new(-1.78, -1.3), 0.3, 0.17),
+    (GroundVector::new(-1.75, -0.2), 0.3, 0.3),
+    (GroundVector::new(-1.9, -0.75), 0.17, 0.22),
+    (GroundVector::new(1.75, -1.1), 0.32, 0.32),
+    (GroundVector::new(-1.15, 0.6), 0.36, 0.36),
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -74,7 +90,7 @@ impl PropKind {
             Self::Bonfire => Collider::Circle { radius: 1.3 },
             Self::Forge => box_collider(2.2, 1.3),
             Self::Anvil => Collider::Circle { radius: 0.3 },
-            Self::ApothecaryTent => box_collider(1.9, 1.2),
+            Self::ApothecaryTent => box_collider(2.3, 1.7),
             Self::ScribeDesk => box_collider(1.65, 0.7),
             Self::Infirmary => box_collider(2.6, 1.85),
             Self::PalisadeWall => box_collider(2.08, 0.25),
@@ -115,19 +131,21 @@ impl Prop {
     }
 
     pub fn obstacles(&self) -> Vec<Obstacle> {
-        if self.kind == PropKind::Infirmary {
-            return INFIRMARY_PARTS
-                .iter()
-                .map(|&(offset, half_width, half_depth)| {
-                    Obstacle::new(
-                        self.position + rotated(offset, self.yaw),
-                        self.yaw,
-                        box_collider(half_width, half_depth),
-                    )
-                })
-                .collect();
-        }
-        vec![Obstacle::new(self.position, self.yaw, self.kind.collider())]
+        let parts: &[(GroundVector, f32, f32)] = match self.kind {
+            PropKind::Infirmary => &INFIRMARY_PARTS,
+            PropKind::ApothecaryTent => &APOTHECARY_TENT_PARTS,
+            _ => return vec![Obstacle::new(self.position, self.yaw, self.kind.collider())],
+        };
+        parts
+            .iter()
+            .map(|&(offset, half_width, half_depth)| {
+                Obstacle::new(
+                    self.position + rotated(offset, self.yaw),
+                    self.yaw,
+                    box_collider(half_width, half_depth),
+                )
+            })
+            .collect()
     }
 }
 
@@ -181,8 +199,8 @@ pub fn refuge_villagers() -> Vec<Villager> {
         Villager {
             kind: VillagerKind::Apothecary,
             position: APOTHECARY_TENT_POSITION
-                + rotated(APOTHECARY_IN_FRONT_OF_THE_TENT, APOTHECARY_TENT_YAW),
-            yaw: APOTHECARY_TENT_YAW,
+                + rotated(APOTHECARY_BY_THE_RIGHT_WALL, APOTHECARY_TENT_YAW),
+            yaw: APOTHECARY_TENT_YAW + APOTHECARY_YAW_OFFSET,
         },
         Villager {
             kind: VillagerKind::Nurse,
