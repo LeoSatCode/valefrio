@@ -14,6 +14,7 @@ mod dropped_weapons;
 mod dungeon_art;
 mod equipment_icons;
 mod equipment_sounds;
+mod fallen_sword;
 mod fire;
 mod follow_camera;
 mod ground_items;
@@ -55,6 +56,7 @@ use deserter_sounds::DeserterSoundsPlugin;
 use dropped_weapons::DroppedWeaponsPlugin;
 use dungeon_art::DungeonArtPlugin;
 use equipment_sounds::EquipmentSoundsPlugin;
+use fallen_sword::FallenSwordPlugin;
 use fire::FirePlugin;
 use follow_camera::FollowCameraPlugin;
 use ground_items::GroundItemsPlugin;
@@ -108,7 +110,7 @@ fn main() -> AppExit {
             (CreaturesPlugin, DroppedWeaponsPlugin, CreatureSightPlugin),
             CreatureSoundsPlugin,
             (
-                (GroundItemsPlugin, ItemFallPlugin),
+                (GroundItemsPlugin, ItemFallPlugin, FallenSwordPlugin),
                 StaminaBarPlugin,
                 AmbiencePlugin,
                 CombatFeedbackPlugin,

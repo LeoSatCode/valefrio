@@ -3,7 +3,7 @@ use valefrio_sim::{EquipmentItem, GroundVector, ItemKind};
 
 const GRAVITY: f32 = 9.81;
 const HAND_HEIGHT: f32 = 0.95;
-const HAND_REACH: f32 = 0.3;
+pub const HAND_REACH: f32 = 0.3;
 const TOSS_SPEED: f32 = 0.6;
 const FIRST_TUMBLE: f32 = 1.3;
 const TUMBLE_STEP: f32 = 0.45;

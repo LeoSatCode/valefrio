@@ -8,7 +8,7 @@ from mathutils import Matrix, Vector
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from measure_arm_spread import check_arm_spread
 from shield_recoil import steady_shield_arm, upper_body_over_walking_hips
-from deserter_animation import build_pose_sequence, cut_action, hang_arms, keep_hips_in_place, key_bone, lean_back, let_the_sword_hang, move_from_the_guard_arms, pose_of, turn_held_item
+from deserter_animation import build_pose_sequence, cut_action, hang_arms, keep_held_item_off_the_ground, keep_hips_in_place, key_bone, lean_back, let_the_sword_hang, move_from_the_guard_arms, pose_of, turn_held_item
 from hero_heavy_attacks import THRUST_LUNGE_FRAMES, adapt_mixamo_slash, cut_and_return, hips_travel
 from held_weapons import SHIELD_MATERIAL, SWORD_MATERIAL, append_weapons, attach_shield, attach_sword as attach_short_sword
 
@@ -48,6 +48,7 @@ SWORD_AND_SHIELD_CLIPS = [
 SWORD_AND_SHIELD_BASE_CLIP = "sword_idle"
 THRUST_SOURCE = "thrust_slash.fbx"
 GREAT_SWORD_HEAVY_SOURCE = "Great Sword Heavy Slash.fbx"
+GREAT_SWORD_VARIANTS = {"grabbed": "great_sword_grabbed", "shove": "great_sword_shove"}
 GRABBED_SOURCE = "Being Strangled.fbx"
 GRABBED_FRAMES = (218, 266)
 GRABBED_ARMS_HANG = (0.25, 20.0, 6.0, 1.3)
@@ -407,6 +408,11 @@ print(f"THRUST LUNGE {lunge:.3f} model units = {lunge * HERO_MODEL_SCALE:.3f} m 
 keep_hips_in_place(armature, actions["sword_heavy_attack"])
 for clip_name in ("sword_hit", "sword_death"):
     move_from_the_guard_arms(armature, actions[clip_name], actions[SWORD_AND_SHIELD_BASE_CLIP])
+for clip_name, variant_name in GREAT_SWORD_VARIANTS.items():
+    variant = actions[clip_name].copy()
+    variant.name = variant_name
+    keep_held_item_off_the_ground(armature, variant, bpy.data.objects["GreatSword"], RIGHT_HAND)
+    actions[variant.name] = variant
 for walk_name, directional_names in DIRECTIONAL_WALKS.items():
     for directional_name in directional_names:
         with_upper_body_of(armature, actions[directional_name], actions[walk_name])

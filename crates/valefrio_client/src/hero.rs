@@ -112,12 +112,14 @@ struct HeroClip {
 }
 
 impl HeroClip {
-    const ALL: [HeroClip; 19] = [
+    const ALL: [HeroClip; 21] = [
         HeroClip::new(HeroPose::Idle, HeroStance::GreatSword),
         HeroClip::new(HeroPose::Walk, HeroStance::GreatSword),
         HeroClip::new(HeroPose::Run, HeroStance::GreatSword),
         HeroClip::new(HeroPose::Attack, HeroStance::GreatSword),
         HeroClip::new(HeroPose::HeavyAttack, HeroStance::GreatSword),
+        HeroClip::new(HeroPose::Grabbed, HeroStance::GreatSword),
+        HeroClip::new(HeroPose::Shove, HeroStance::GreatSword),
         HeroClip::new(HeroPose::HeavyAttack, HeroStance::SwordAndShield),
         HeroClip::new(HeroPose::Idle, HeroStance::SwordAndShield),
         HeroClip::new(HeroPose::Walk, HeroStance::SwordAndShield),
@@ -140,6 +142,7 @@ impl HeroClip {
 
     fn for_pose(pose: HeroPose, stance: HeroStance) -> Self {
         let stance = match (pose, stance) {
+            (HeroPose::Grabbed | HeroPose::Shove, HeroStance::GreatSword) => HeroStance::GreatSword,
             (HeroPose::Attack | HeroPose::HeavyAttack, HeroStance::Unarmed)
             | (
                 HeroPose::Guard
@@ -174,6 +177,8 @@ impl HeroClip {
             (HeroStance::SwordAndShield, HeroPose::Run) => "sword_run",
             (HeroStance::SwordAndShield | HeroStance::Unarmed, HeroPose::Attack) => "sword_attack",
             (HeroStance::GreatSword, HeroPose::HeavyAttack) => "heavy_attack",
+            (HeroStance::GreatSword, HeroPose::Grabbed) => "great_sword_grabbed",
+            (HeroStance::GreatSword, HeroPose::Shove) => "great_sword_shove",
             (HeroStance::SwordAndShield | HeroStance::Unarmed, HeroPose::HeavyAttack) => {
                 "sword_heavy_attack"
             }

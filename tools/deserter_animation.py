@@ -590,3 +590,48 @@ def rest_on_the_ground(armature, action, body_meshes, rigid_meshes, head,
     armature.animation_data.action = None
     print(f"GROUND {action.name}: hips lifted up to {max(lifts.values()):.3f} m, "
           f"head nodded up to {max(turns.values()):.0f} degrees")
+
+
+def item_turn_needed(armature, hand, item, clearance, max_degrees, step_degrees):
+    if lowest_point([item]) >= clearance:
+        return 0.0
+    original = armature.pose.bones[hand].matrix.copy()
+    degrees = step_degrees
+    while degrees <= max_degrees:
+        lift_held_tip(armature, hand, item, degrees)
+        clear = lowest_point([item]) >= clearance
+        armature.pose.bones[hand].matrix = original
+        bpy.context.view_layer.update()
+        if clear:
+            return degrees
+        degrees += step_degrees
+    return max_degrees
+
+
+def lift_held_tip(armature, hand, item, degrees):
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    evaluated = item.evaluated_get(depsgraph)
+    wrist = world_matrix(armature, hand).to_translation()
+    tip = min((evaluated.matrix_world @ vertex.co for vertex in item.data.vertices), key=lambda point: point.z)
+    blade = tip - wrist
+    axis = blade.cross(WORLD_UP)
+    if axis.length < 1e-6:
+        axis = WORLD_SIDE.copy()
+    rotate_about(armature, hand, axis, degrees)
+
+
+def keep_held_item_off_the_ground(armature, action, item, hand, clearance=0.0,
+                                  smoothing_frames=4, max_degrees=120.0, step_degrees=2.0):
+    armature.animation_data.action = action
+    first, last = (int(frame) for frame in action.frame_range)
+    needed = {}
+    for frame in range(first, last + 1):
+        bpy.context.scene.frame_set(frame)
+        needed[frame] = item_turn_needed(armature, hand, item, clearance, max_degrees, step_degrees)
+    turns = smoothed_cover(needed, smoothing_frames)
+    for frame in range(first, last + 1):
+        bpy.context.scene.frame_set(frame)
+        lift_held_tip(armature, hand, item, turns[frame])
+        key_bone(armature.pose.bones[hand], frame)
+    armature.animation_data.action = None
+    print(f"HELD {item.name} kept off the ground in {action.name}: wrist turned up to {max(turns.values()):.0f} degrees")
