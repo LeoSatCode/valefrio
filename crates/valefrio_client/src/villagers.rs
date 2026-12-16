@@ -5,6 +5,7 @@ use bevy::prelude::*;
 use bevy::world_serialization::WorldInstanceReady;
 use valefrio_sim::{PropKind, VillagerKind};
 
+use crate::anvil_sparks::AnvilStruck;
 use crate::audio_mixer::{AudioMixer, SoundCategory};
 use crate::session::{SessionEntity, SessionSet, session_started};
 use crate::simulation_bridge::SimulationWorld;
@@ -162,6 +163,7 @@ fn drive_blacksmith_hammering(
     mut commands: Commands,
     mixer: Res<AudioMixer>,
     sounds: Res<VillagerSounds>,
+    mut strikes: MessageWriter<AnvilStruck>,
     mut villagers: Query<&mut VillagerAnimation>,
     mut players: Query<(&mut AnimationPlayer, &mut AnimationTransitions)>,
 ) {
@@ -185,6 +187,7 @@ fn drive_blacksmith_hammering(
                 {
                     villager.strikes_played += 1;
                     if let Some(position) = villager.anvil_position {
+                        strikes.write(AnvilStruck { position });
                         let sound_index = villager.strike_cycle % sounds.anvil_strikes.len();
                         let speed_index = villager.strike_cycle % ANVIL_STRIKE_SPEEDS.len();
                         villager.strike_cycle += 1;

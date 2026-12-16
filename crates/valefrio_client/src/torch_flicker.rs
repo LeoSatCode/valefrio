@@ -10,9 +10,13 @@ pub struct TorchFlickerPlugin;
 
 impl Plugin for TorchFlickerPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Update, flicker_torches);
+        app.insert_resource(FlameFlicker(1.0))
+            .add_systems(Update, flicker_torches);
     }
 }
+
+#[derive(Resource)]
+pub struct FlameFlicker(pub f32);
 
 #[derive(Component)]
 pub struct TorchFlame {
@@ -43,9 +47,11 @@ fn flame_at(seconds: f32) -> Flame {
 
 fn flicker_torches(
     time: Res<Time>,
+    mut flicker: ResMut<FlameFlicker>,
     mut torches: Query<(&TorchFlame, &mut PointLight, &mut Transform)>,
 ) {
     let flame = flame_at(time.elapsed_secs());
+    flicker.0 = flame.intensity_scale;
     for (torch, mut light, mut transform) in &mut torches {
         light.intensity = torch.base_intensity * flame.intensity_scale;
         transform.translation = torch.base_offset + flame.offset;
