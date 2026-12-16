@@ -62,6 +62,8 @@ SHELF_BOARDS = (0.56, 1.04, 1.50)
 
 BED_LOW = Vector((0.62, -0.95, FLOOR_Z))
 BED_HIGH = Vector((1.52, 1.00, 0.62))
+BEDSIDE_LOW = Vector((0.58, 1.04, FLOOR_Z))
+BEDSIDE_HIGH = Vector((1.62, 1.40, 0.88))
 
 FRONT_BARREL = Vector((HALF_WIDTH + 0.34, -HALF_DEPTH + 0.12, 0.0))
 BACK_BARREL = Vector((HALF_WIDTH + 0.34, HALF_DEPTH - 0.18, 0.0))
@@ -76,9 +78,11 @@ CRATES = (
     (Vector((HALF_WIDTH + 0.12, HALF_DEPTH - 0.74, 0.0)), Vector((HALF_WIDTH + 0.58, HALF_DEPTH - 0.28, 0.38))),
 )
 
+LANTERN_POS = Vector((-1.70, -1.22, 1.70))
+LANTERN_POST = Vector((-HALF_WIDTH + POST_SIZE / 2, -HALF_DEPTH + POST_SIZE / 2, 0.0))
+LANTERN_BRACKET_Z = LANTERN_POS.z + 0.34
 LANTERNS = (
-    (Vector((-1.42, -1.10, 1.72)), 2.18),
-    (Vector((-0.34, -0.52, 1.78)), 2.52),
+    (LANTERN_POS, LANTERN_BRACKET_Z),
 )
 
 TILE_METERS = {
@@ -88,10 +92,28 @@ TILE_METERS = {
     "infirmary_red": 0.45,
     "infirmary_bedding": 0.55,
     "infirmary_bandage": 0.30,
+    "infirmary_leather": 0.35,
 }
 ROPE_COLOR = (0.28, 0.20, 0.12, 1.0)
 IRON_COLOR = (0.11, 0.11, 0.12, 1.0)
 FLAME_COLOR = (1.0, 0.48, 0.12, 1.0)
+WAX_COLOR = (0.7, 0.64, 0.5, 1.0)
+WICK_COLOR = (0.03, 0.025, 0.03, 1.0)
+PARCHMENT_COLOR = (0.62, 0.54, 0.38, 1.0)
+NOTEBOOK_WRITING_COLOR = (0.28, 0.23, 0.16, 1.0)
+CANDLE_BASE = Vector((0.65, 1.27, BEDSIDE_HIGH.z))
+NOTEBOOK_CENTER = Vector((0.92, 1.22))
+NOTEBOOK_YAW_DEG = -10.0
+INK_POT_CENTER = Vector((0.70, 1.11))
+BEDSIDE_MAT = (Vector((1.14, 1.11, BEDSIDE_HIGH.z)), Vector((1.48, 1.33, BEDSIDE_HIGH.z + 0.006)))
+BEDSIDE_MAT_YAW_DEG = 5.0
+BEDSIDE_KNIFE_BASE = Vector((1.30, 1.17))
+BEDSIDE_KNIFE_YAW_DEG = 18.0
+BEDSIDE_PINCER_BASE = Vector((1.38, 1.26))
+BEDSIDE_PINCER_YAW_DEG = -14.0
+BEDSIDE_PAPER_CENTER = Vector((1.20, 1.255))
+BEDSIDE_PAPER_YAW_DEG = 21.0
+BEDSIDE_POT_CENTER = Vector((1.54, 1.26, BEDSIDE_HIGH.z))
 STEEL_COLOR = (0.22, 0.20, 0.18, 1.0)
 LEATHER_COLOR = (0.17, 0.09, 0.05, 1.0)
 CHARCOAL_COLOR = (0.035, 0.03, 0.028, 1.0)
@@ -176,15 +198,19 @@ def frame(bm):
         for y in (-HALF_DEPTH, HALF_DEPTH):
             add_box(bm, (x - half, y - half, 0.0), (x + half, y + half, POST_TOP))
             add_box(bm, (x - half * 1.3, y - half * 1.3, POST_TOP - 0.04), (x + half * 1.3, y + half * 1.3, POST_TOP + 0.03))
+    add_box(bm, (-0.90, -HALF_DEPTH - 0.04, FLOOR_Z), (-0.80, -HALF_DEPTH + 0.06, EAVE + 0.04))
+    add_cylinder(bm, (BANNER_X, BANNER_Y, 0.0), 0.055, 0.048, BANNER_TOP, 8)
+    add_bar(bm, (BANNER_X - 0.36, BANNER_Y - 0.06, BANNER_BAR_Z), (BANNER_X + 0.36, BANNER_Y - 0.06, BANNER_BAR_Z), 0.05)
+
+
+def upper_frame(bm):
+    for x in (-HALF_WIDTH, HALF_WIDTH):
         add_bar(bm, (x, -HALF_DEPTH - 0.08, EAVE), (x, HALF_DEPTH + 0.08, EAVE), 0.085)
     add_bar(bm, (0.0, -HALF_DEPTH - 0.12, RIDGE_FRONT - 0.04), (0.0, HALF_DEPTH + 0.12, RIDGE_BACK - 0.04), 0.08)
     add_cylinder(bm, (0.0, -HALF_DEPTH - 0.02, RIDGE_FRONT - 0.05), 0.06, 0.04, 0.22, 6)
     for y in (-HALF_DEPTH, HALF_DEPTH):
         for side in (-1, 1):
             add_bar(bm, (side * HALF_WIDTH, y, EAVE), (0.0, y, ridge_z(y) - 0.04), 0.07)
-    add_box(bm, (-0.90, -HALF_DEPTH - 0.04, FLOOR_Z), (-0.80, -HALF_DEPTH + 0.06, EAVE + 0.04))
-    add_cylinder(bm, (BANNER_X, BANNER_Y, 0.0), 0.055, 0.048, BANNER_TOP, 8)
-    add_bar(bm, (BANNER_X - 0.36, BANNER_Y - 0.06, BANNER_BAR_Z), (BANNER_X + 0.36, BANNER_Y - 0.06, BANNER_BAR_Z), 0.05)
 
 
 def ropes(bm):
@@ -333,6 +359,103 @@ def counter(bm):
             add_box(bm, (x, y, low.z), (x + 0.07, y + 0.07, high.z - 0.05))
 
 
+def bedside_counter(bm):
+    low, high = BEDSIDE_LOW, BEDSIDE_HIGH
+    add_box(bm, (low.x - 0.03, low.y - 0.03, high.z - 0.05), (high.x + 0.03, high.y + 0.03, high.z))
+    add_box(bm, (low.x + 0.02, low.y + 0.02, low.z), (high.x - 0.02, high.y - 0.02, high.z - 0.05))
+    for x in (low.x, high.x - 0.06):
+        for y in (low.y, high.y - 0.06):
+            add_box(bm, (x, y, low.z), (x + 0.06, y + 0.06, high.z - 0.04))
+
+
+def notebook_cover(bm):
+    turn = Matrix.Rotation(math.radians(NOTEBOOK_YAW_DEG), 4, "Z")
+    top = BEDSIDE_HIGH.z
+    add_rotated_box(bm, (NOTEBOOK_CENTER.x, NOTEBOOK_CENTER.y, top + 0.005), (0.30, 0.20, 0.010), turn)
+    add_rotated_box(bm, (NOTEBOOK_CENTER.x, NOTEBOOK_CENTER.y, top + 0.015), (0.020, 0.20, 0.024), turn)
+
+
+def notebook_pages(bm):
+    turn = Matrix.Rotation(math.radians(NOTEBOOK_YAW_DEG), 4, "Z")
+    top = BEDSIDE_HIGH.z
+    for side in (-1, 1):
+        tilt = Matrix.Rotation(side * 0.10, 4, "Y")
+        center = Vector((NOTEBOOK_CENTER.x, NOTEBOOK_CENTER.y, 0.0)) + turn.to_3x3() @ Vector((side * 0.070, 0.0, 0.0))
+        add_rotated_box(bm, (center.x, center.y, top + 0.021), (0.132, 0.184, 0.020), turn @ tilt)
+
+
+def notebook_writing(bm):
+    turn = Matrix.Rotation(math.radians(NOTEBOOK_YAW_DEG), 4, "Z")
+    top = BEDSIDE_HIGH.z
+    for side in (-1, 1):
+        tilt = Matrix.Rotation(side * 0.10, 4, "Y")
+        page_origin = Vector((NOTEBOOK_CENTER.x, NOTEBOOK_CENTER.y, top + 0.021)) + turn.to_3x3() @ Vector((side * 0.070, 0.0, 0.0))
+        frame_rot = turn @ tilt
+        for row in range(4):
+            local = Vector((0.0, 0.052 - row * 0.032, 0.011))
+            center = page_origin + frame_rot.to_3x3() @ local
+            width = 0.088 if (row < 3 or side < 0) else 0.052
+            add_rotated_box(bm, center, (width, 0.0038, 0.0012), frame_rot)
+
+
+def ink_pot(bm):
+    add_cylinder(bm, (INK_POT_CENTER.x, INK_POT_CENTER.y, BEDSIDE_HIGH.z), 0.024, 0.020, 0.042, 7)
+
+
+def bedside_mat(bm):
+    low, high = BEDSIDE_MAT
+    center = (low + high) / 2
+    turned_about(bm, center, BEDSIDE_MAT_YAW_DEG, lambda b: add_box(b, low, high))
+
+
+def bedside_paper_point(u, v):
+    half_x, half_y = 0.036, 0.031
+    edge_jitter = 0.004 * math.sin(u * 2.7 + v * 1.9)
+    lx = u * (half_x + edge_jitter) + 0.003 * v * v
+    ly = v * (half_y - edge_jitter * 0.7)
+    curl = 0.0035 * max(0.0, u * v) + 0.0020 * max(0.0, -u - 0.3) * (v * v)
+    ripple = 0.0012 * (1.0 - min(1.0, u * u + v * v))
+    yaw = math.radians(BEDSIDE_PAPER_YAW_DEG)
+    cos_a, sin_a = math.cos(yaw), math.sin(yaw)
+    wx = BEDSIDE_PAPER_CENTER.x + lx * cos_a - ly * sin_a
+    wy = BEDSIDE_PAPER_CENTER.y + lx * sin_a + ly * cos_a
+    wz = BEDSIDE_MAT[1].z + 0.001 + curl + ripple
+    return Vector((wx, wy, wz))
+
+
+def bedside_paper(bm):
+    before = set(bm.verts)
+    grid = []
+    for iu in range(4):
+        u = (iu / 3.0) * 2.0 - 1.0
+        row = []
+        for iv in range(4):
+            v = (iv / 3.0) * 2.0 - 1.0
+            row.append(bedside_paper_point(u, v))
+        grid.append(row)
+    add_sheet(bm, grid)
+    faces = [face for face in bm.faces if all(vertex not in before for vertex in face.verts)]
+    bmesh.ops.solidify(bm, geom=faces, thickness=0.0018)
+
+
+def bedside_paper_blood(bm):
+    spots = (
+        (0.08, -0.05, 0.017, 1.25, 0.4),
+        (-0.22, 0.16, 0.009, 1.35, -0.7),
+        (0.28, 0.18, 0.006, 1.15, 0.9),
+    )
+    for u, v, radius, stretch, yaw in spots:
+        point = bedside_paper_point(u, v) + Vector((0, 0, 0.0018))
+        shape = Matrix.Rotation(yaw, 4, "Z") @ Matrix.Diagonal((stretch, 1.0, 1.0, 1.0))
+        add_cylinder(bm, point, radius, radius, 0.0012, 7, shape)
+
+
+def bedside_paper_blood_core(bm):
+    point = bedside_paper_point(0.12, -0.08) + Vector((0, 0, 0.0024))
+    shape = Matrix.Rotation(-0.3, 4, "Z") @ Matrix.Diagonal((1.3, 1.0, 1.0, 1.0))
+    add_cylinder(bm, point, 0.009, 0.009, 0.0012, 7, shape)
+
+
 def shelf(bm):
     low, high = SHELF_LOW, SHELF_HIGH
     for x in (low.x, high.x - 0.055):
@@ -375,6 +498,14 @@ def barrel(center):
 def lantern_iron(bm):
     for pos, hang_z in LANTERNS:
         x, y, z = pos
+        post_top = Vector((LANTERN_POST.x, LANTERN_POST.y, hang_z))
+        arm_tip = Vector((x, y, hang_z))
+        brace_foot = Vector((LANTERN_POST.x, LANTERN_POST.y, hang_z - 0.24))
+        brace_join = post_top.lerp(arm_tip, 0.72)
+        add_bar(bm, post_top, arm_tip, 0.024)
+        add_bar(bm, brace_foot, brace_join, 0.020)
+        add_cylinder(bm, (-HALF_WIDTH, -HALF_DEPTH, hang_z - 0.03), POST_SIZE * 0.62, POST_SIZE * 0.62, 0.05, 4, Matrix.Rotation(math.pi / 4, 4, "Z"))
+        add_cylinder(bm, (-HALF_WIDTH, -HALF_DEPTH, hang_z - 0.27), POST_SIZE * 0.62, POST_SIZE * 0.62, 0.05, 4, Matrix.Rotation(math.pi / 4, 4, "Z"))
         add_bar(bm, (x, y, z + 0.26), (x, y, hang_z), 0.018)
         add_box(bm, (x - 0.08, y - 0.08, z), (x + 0.08, y + 0.08, z + 0.03))
         for sx in (-1, 1):
@@ -390,6 +521,24 @@ def lantern_flame(index):
         add_cylinder(bm, (x, y, z + 0.03), 0.044, 0.038, 0.13, 6)
         add_sphere(bm, (x, y, z + 0.10), 0.034, 6, 4, 1.3)
     return build
+
+
+def candle(bm):
+    add_cylinder(bm, CANDLE_BASE, 0.05, 0.05, 0.012, 8)
+    add_cylinder(bm, CANDLE_BASE + Vector((0, 0, 0.012)), 0.025, 0.022, 0.07, 7)
+    add_sphere(bm, CANDLE_BASE + Vector((0.02, 0.0, 0.05)), 0.012, 5, 3, 1.8)
+
+
+def candle_top():
+    return CANDLE_BASE + Vector((0, 0, 0.082))
+
+
+def candle_wick(bm):
+    add_cylinder(bm, candle_top(), 0.003, 0.003, 0.015, 4)
+
+
+def candle_flame(bm):
+    add_cylinder(bm, candle_top() + Vector((0, 0, 0.01)), 0.01, 0.0, 0.03, 5)
 
 
 def shelf_buckets_wood(bm):
@@ -630,12 +779,15 @@ def salve_pots(bm):
     add_cylinder(bm, JUG_CENTER, 0.065, 0.075, 0.08, 8)
     add_cylinder(bm, JUG_CENTER + Vector((0, 0, 0.08)), 0.075, 0.035, 0.07, 8)
     add_cylinder(bm, JUG_CENTER + Vector((0, 0, 0.15)), 0.035, 0.04, 0.04, 8)
+    add_cylinder(bm, BEDSIDE_POT_CENTER, 0.042, 0.050, 0.046, 8)
+    add_cylinder(bm, BEDSIDE_POT_CENTER + Vector((0, 0, 0.046)), 0.050, 0.038, 0.044, 8)
 
 
 def salve_pot_caps(bm):
     z = SHELF_BOARDS[1] + 0.04
     for y in SALVE_POT_YS:
         add_cylinder(bm, (-1.66, y, z + 0.115), 0.058, 0.052, 0.025, 8)
+    add_cylinder(bm, BEDSIDE_POT_CENTER + Vector((0, 0, 0.088)), 0.044, 0.040, 0.020, 8)
 
 
 def turned_about(bm, base, yaw_deg, build):
@@ -768,10 +920,16 @@ def turn_object(obj, base, yaw_deg):
 def surgery_tools(collection, steel):
     blade = sword_blade(append_weapons((SWORD_MATERIAL,))[SWORD_MATERIAL])
     top = SURGERY_ROLL[1].z
+    bedside_top = BEDSIDE_MAT[1].z
     knife = blade_tool(blade, "infirmary_surgery_knife", collection, 0.13, 1.2, Vector((KNIFE_BASE.x, KNIFE_BASE.y, top)), 0.0)
     saw = blade_tool(blade, "infirmary_surgery_saw", collection, 0.20, 3.6, Vector((SAW_BASE.x, SAW_BASE.y, top)), 0.0)
     pincers = [
         blade_tool(blade, f"infirmary_surgery_pincers_{side}", collection, 0.12, 0.35, Vector((PINCER_BASE.x, PINCER_BASE.y, top)), spread)
+        for side, spread in (("left", -PINCER_SPREAD_DEG), ("right", PINCER_SPREAD_DEG))
+    ]
+    bedside_knife = blade_tool(blade, "infirmary_bedside_knife", collection, 0.11, 1.6, Vector((BEDSIDE_KNIFE_BASE.x, BEDSIDE_KNIFE_BASE.y, bedside_top)), 0.0)
+    bedside_pincers = [
+        blade_tool(blade, f"infirmary_bedside_pincers_{side}", collection, 0.11, 0.35, Vector((BEDSIDE_PINCER_BASE.x, BEDSIDE_PINCER_BASE.y, bedside_top)), spread)
         for side, spread in (("left", -PINCER_SPREAD_DEG), ("right", PINCER_SPREAD_DEG))
     ]
     grip_material = blade.data.materials[0]
@@ -804,10 +962,17 @@ def surgery_tools(collection, steel):
         def pin(bm):
             add_cylinder(bm, (PINCER_BASE.x - 0.008, PINCER_BASE.y, top), 0.009, 0.009, 0.012, 8)
 
+        def bedside_pin(bm):
+            add_cylinder(bm, (BEDSIDE_PINCER_BASE.x - 0.008, BEDSIDE_PINCER_BASE.y, bedside_top), 0.008, 0.008, 0.011, 8)
+
         turned_about(bm, PINCER_BASE, PINCER_YAW_DEG, pin)
+        turned_about(bm, BEDSIDE_PINCER_BASE, BEDSIDE_PINCER_YAW_DEG, bedside_pin)
 
     def knife_handle(bm):
         add_cylinder(bm, (KNIFE_BASE.x - 0.004, KNIFE_BASE.y, top + 0.012), 0.012, 0.012, 0.09, 8, Matrix.Rotation(-math.pi / 2, 4, "Y"))
+
+    def bedside_knife_handle(bm):
+        add_cylinder(bm, (BEDSIDE_KNIFE_BASE.x - 0.004, BEDSIDE_KNIFE_BASE.y, bedside_top + 0.010), 0.010, 0.010, 0.08, 8, Matrix.Rotation(math.pi / 2, 4, "Y"))
 
     def saw_handle(bm):
         add_box(bm, (SAW_BASE.x - 0.004, saw_middle_y - 0.016, top), (SAW_BASE.x + 0.08, saw_middle_y + 0.016, top + 0.018))
@@ -816,11 +981,15 @@ def surgery_tools(collection, steel):
     def handles(bm):
         turned_about(bm, KNIFE_BASE, KNIFE_YAW_DEG, knife_handle)
         turned_about(bm, SAW_BASE, SAW_YAW_DEG, saw_handle)
+        turned_about(bm, BEDSIDE_KNIFE_BASE, BEDSIDE_KNIFE_YAW_DEG, bedside_knife_handle)
 
     turn_object(knife, KNIFE_BASE, KNIFE_YAW_DEG)
     turn_object(saw, SAW_BASE, SAW_YAW_DEG)
     for arm in pincers:
         turn_object(arm, PINCER_BASE, PINCER_YAW_DEG)
+    turn_object(bedside_knife, BEDSIDE_KNIFE_BASE, BEDSIDE_KNIFE_YAW_DEG)
+    for arm in bedside_pincers:
+        turn_object(arm, BEDSIDE_PINCER_BASE, BEDSIDE_PINCER_YAW_DEG)
     make_object("infirmary_surgery_saw_teeth", teeth, collection, [steel])
     make_object("infirmary_surgery_rivet", rivet, collection, [steel])
     make_object("infirmary_surgery_handles", handles, collection, [grip_material], uvs=grip_texture(GRIP_UV_BOX))
@@ -970,7 +1139,7 @@ def build_infirmary():
     def piece(name, build, materials, uvs=None):
         make_object(name, build, collection, materials, TILE_METERS.get(materials[0].name, 1.0), uvs)
 
-    canvas, wood, planks, staves, red, bed_cloth, bandage_cloth = (
+    canvas, wood, planks, staves, red, bed_cloth, bandage_cloth, leather = (
         texture_material(name, TEXTURES)
         for name in (
             "infirmary_canvas",
@@ -980,11 +1149,13 @@ def build_infirmary():
             "infirmary_red",
             "infirmary_bedding",
             "infirmary_bandage",
+            "infirmary_leather",
         )
     )
     iron = color_material("infirmary_iron", IRON_COLOR)
     piece("infirmary_floor", floor_platform, [planks])
     piece("infirmary_frame", frame, [wood])
+    piece("infirmary_upper_frame", upper_frame, [wood])
     piece("infirmary_ropes", ropes, [color_material("infirmary_rope", ROPE_COLOR)])
     piece("infirmary_stakes", stakes, [wood])
     piece("infirmary_roof", roof, [canvas])
@@ -995,6 +1166,7 @@ def build_infirmary():
     piece("infirmary_banner", banner_cloth, [canvas])
     piece("infirmary_crosses", red_crosses, [red])
     piece("infirmary_counter", counter, [planks])
+    piece("infirmary_bedside_counter", bedside_counter, [planks])
     piece("infirmary_shelf", shelf, [wood])
     piece("infirmary_shelf_buckets_wood", shelf_buckets_wood, [wood])
     piece("infirmary_shelf_buckets_iron", shelf_buckets_iron, [color_material("infirmary_bucket_iron", IRON_COLOR)])
@@ -1020,14 +1192,28 @@ def build_infirmary():
     flame = color_material("infirmary_flame", FLAME_COLOR, FLAME_COLOR, 5.0)
     for index in range(len(LANTERNS)):
         piece(f"infirmary_lantern_flame_{index}", lantern_flame(index), [flame])
+    piece("infirmary_candle", candle, [color_material("infirmary_wax", WAX_COLOR)])
+    ink = color_material("infirmary_candle_wick", WICK_COLOR)
+    piece("infirmary_candle_wick", candle_wick, [ink])
+    piece("infirmary_candle_flame", candle_flame, [color_material("infirmary_candle_flame", FLAME_COLOR, FLAME_COLOR, 4.0)])
+    parchment = color_material("infirmary_parchment", PARCHMENT_COLOR)
+    blood_sheen = color_material("infirmary_blood_sheen", BLOOD_SHEEN_COLOR)
+    piece("infirmary_notebook_cover", notebook_cover, [leather])
+    piece("infirmary_notebook_pages", notebook_pages, [parchment])
+    piece("infirmary_notebook_writing", notebook_writing, [color_material("infirmary_notebook_writing", NOTEBOOK_WRITING_COLOR)])
+    piece("infirmary_ink_pot", ink_pot, [ink])
+    piece("infirmary_bedside_mat", bedside_mat, [leather])
+    piece("infirmary_bedside_paper", bedside_paper, [parchment])
+    piece("infirmary_bedside_paper_blood", bedside_paper_blood, [blood_sheen])
     clay = color_material("infirmary_clay", CLAY_COLOR)
     steel = color_material("infirmary_steel", STEEL_COLOR)
     piece("infirmary_bandage_rolls", bandage_rolls, [bandage_cloth])
     piece("infirmary_splints", splints, [wood])
     piece("infirmary_salve_pots", salve_pots, [clay])
     piece("infirmary_salve_pot_caps", salve_pot_caps, [bandage_cloth])
-    piece("infirmary_surgery_roll", surgery_roll, [color_material("infirmary_leather", LEATHER_COLOR)])
+    piece("infirmary_surgery_roll", surgery_roll, [leather])
     blood = color_material("infirmary_blood", BLOOD_COLOR)
+    piece("infirmary_bedside_paper_blood_core", bedside_paper_blood_core, [blood])
     piece("infirmary_blood_smears", blood_smears, [blood])
     piece("infirmary_bloody_rag", bloody_rag, [bandage_cloth])
     piece("infirmary_bloody_rag_stain", bloody_rag_stain, [blood])
@@ -1036,7 +1222,7 @@ def build_infirmary():
     piece("infirmary_basin", basin, [color_material("infirmary_pewter", PEWTER_COLOR)])
     piece("infirmary_basin_water", basin_water, [color_material("infirmary_blood_water", BLOOD_WATER_COLOR)])
     piece("infirmary_basin_blood_line", basin_blood_line, [blood])
-    piece("infirmary_basin_sheen", basin_sheen, [color_material("infirmary_blood_sheen", BLOOD_SHEEN_COLOR)])
+    piece("infirmary_basin_sheen", basin_sheen, [blood_sheen])
     piece("infirmary_basin_towel", basin_towel, [bandage_cloth])
     piece("infirmary_basin_towel_soaked", basin_towel_soaked, [blood])
     piece("infirmary_brazier_iron", brazier_iron, [iron])
@@ -1054,6 +1240,8 @@ INFIRMARY_CLOSE_UPS = {
     "basin": ((-0.3, -0.2, 1.2), (0.3, 0.75, 0.5)),
     "banner": ((2.6, -3.1, 2.2), (BANNER_X, BANNER_Y, 2.05)),
     "bed": ((0.4, -1.7, 1.35), (0.85, 0.35, 0.6)),
+    "bedside": ((0.75, 0.15, 1.55), (1.08, 1.22, 0.90)),
+    "lantern": ((-0.95, -0.55, 2.05), (-1.82, -1.32, 1.85)),
 }
 
 run(build_infirmary, "infirmary", (0.1, 0.0, 1.55), 6.2, INFIRMARY_CLOSE_UPS)

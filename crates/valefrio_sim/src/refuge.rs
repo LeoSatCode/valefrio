@@ -2,7 +2,10 @@ use std::f32::consts::{FRAC_PI_2, PI};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{AreaKind, Collider, DungeonLayout, FloorArea, GroundVector, Obstacle};
+use crate::{
+    AreaKind, Collider, Container, ContainerId, ContainerKind, DungeonLayout, FloorArea,
+    GroundVector, Obstacle,
+};
 
 pub const REFUGE_PLAYER_START: GroundVector = GroundVector::new(0.0, 3.2);
 pub const REFUGE_PLAYER_FACING: GroundVector = GroundVector::new(0.0, -1.0);
@@ -28,6 +31,8 @@ const APOTHECARY_BY_THE_RIGHT_WALL: GroundVector = GroundVector::new(1.6, 0.0);
 const APOTHECARY_YAW_OFFSET: f32 = -0.3;
 const STOREHOUSE_POSITION: GroundVector = GroundVector::new(9.7, -2.0);
 const STOREHOUSE_YAW: f32 = -FRAC_PI_2;
+const STOREHOUSE_CHEST_ID: ContainerId = ContainerId(1);
+const STOREHOUSE_CHEST_OFFSET: GroundVector = GroundVector::new(0.18, 1.17);
 const WELL_POSITION: GroundVector = GroundVector::new(-8.5, 1.5);
 const WELL_YAW: f32 = 0.3;
 const FORGE_POSITION: GroundVector = GroundVector::new(-6.0, -5.5);
@@ -39,13 +44,14 @@ const SCRIBE_DESK_POSITION: GroundVector = GroundVector::new(4.9, -6.5);
 const SCRIBE_DESK_YAW: f32 = -0.3;
 const SCRIBE_ON_THE_DESK_STOOL: GroundVector = GroundVector::new(-0.32, 0.53);
 pub const VILLAGER_RADIUS: f32 = 0.3;
-const INFIRMARY_PARTS: [(GroundVector, f32, f32); 8] = [
+const INFIRMARY_PARTS: [(GroundVector, f32, f32); 9] = [
     (GroundVector::new(-0.20, -1.50), 2.05, 0.15),
     (GroundVector::new(-2.48, -0.02), 0.33, 1.48),
     (GroundVector::new(2.32, 0.02), 0.52, 1.58),
     (GroundVector::new(-1.62, 1.12), 0.50, 0.33),
     (GroundVector::new(-1.87, -0.15), 0.26, 0.62),
     (GroundVector::new(0.86, -0.03), 0.47, 0.99),
+    (GroundVector::new(0.89, -1.22), 0.55, 0.21),
     (GroundVector::new(-1.70, -1.02), 0.31, 0.31),
     (GroundVector::new(0.09, -0.75), 0.19, 0.19),
 ];
@@ -207,6 +213,17 @@ pub fn refuge_villagers() -> Vec<Villager> {
             position: INFIRMARY_POSITION + rotated(NURSE_BESIDE_THE_COT, INFIRMARY_YAW),
             yaw: INFIRMARY_YAW + NURSE_YAW_OFFSET,
         },
+    ]
+}
+
+pub fn refuge_containers() -> Vec<Container> {
+    vec![
+        Container::new(
+            STOREHOUSE_CHEST_ID,
+            ContainerKind::Chest,
+            STOREHOUSE_POSITION + rotated(STOREHOUSE_CHEST_OFFSET, STOREHOUSE_YAW),
+        )
+        .with_yaw(STOREHOUSE_YAW),
     ]
 }
 

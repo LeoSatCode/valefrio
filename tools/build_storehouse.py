@@ -50,8 +50,6 @@ CRATE_SPECS = (
     (Vector((-2.02, -1.16, FLOOR_Z)), Vector((-1.26, -0.52, 0.78))),
     (Vector((-1.98, -1.10, 0.78)), Vector((-1.32, -0.58, 1.34))),
     (Vector((-1.16, -1.12, FLOOR_Z)), Vector((-0.34, -0.44, 0.78))),
-    (Vector((-0.26, -1.18, FLOOR_Z)), Vector((0.48, -0.46, 0.92))),
-    (Vector((0.54, -1.12, FLOOR_Z)), Vector((1.24, -0.46, 0.78))),
     (Vector((-1.96, -0.36, FLOOR_Z)), Vector((-1.14, 0.42, 0.84))),
     (Vector((-1.92, -0.28, 0.84)), Vector((-1.20, 0.36, 1.46))),
     (Vector((-1.02, -0.32, FLOOR_Z)), Vector((-0.18, 0.48, 0.88))),
@@ -77,7 +75,6 @@ CRATE_SPECS = (
 BARREL_SPECS = (
     ("front_left", Vector((-2.54, -1.04, 0.0)), 0.27, 0.74),
     ("bay_left", Vector((-0.74, -0.78, 0.78)), 0.27, 0.72),
-    ("bay_right", Vector((0.88, -0.78, 0.78)), 0.27, 0.72),
     ("annex_front", Vector((2.68, -0.94, FLOOR_Z)), 0.27, 0.74),
     ("side_a", Vector((3.42, -0.42, 0.0)), 0.27, 0.74),
     ("side_b", Vector((3.42, 0.22, 0.0)), 0.27, 0.74),
@@ -119,32 +116,38 @@ def frame(bm):
     half = POST_SIZE / 2
     for x in (MAIN_LEFT, 0.0, MAIN_RIGHT):
         for y in (-HALF_DEPTH, HALF_DEPTH):
-            top = roof_height(x) if x == 0.0 and y > 0 else (EAVE_Z if x != 0.0 else EAVE_Z)
+            if x == 0.0:
+                top = RIDGE_Z - 0.04
+            elif x == MAIN_RIGHT and y < 0:
+                top = 1.05
+            else:
+                top = EAVE_Z
             add_box(bm, (x - half, y - half, 0.0), (x + half, y + half, top))
-    add_box(bm, (-half, HALF_DEPTH - half, EAVE_Z), (half, HALF_DEPTH + half, RIDGE_Z - 0.04))
     for x in (MAIN_LEFT, MAIN_RIGHT):
         add_box(bm, (x - half, -half, 0.0), (x + half, half, EAVE_Z))
     annex_z = roof_height(ANNEX_RIGHT) - 0.04
     for y in (-HALF_DEPTH, 0.0, HALF_DEPTH):
-        add_box(bm, (ANNEX_RIGHT - half * 0.9, y - half * 0.9, 0.0), (ANNEX_RIGHT + half * 0.9, y + half * 0.9, annex_z))
-    add_box(bm, (MAIN_LEFT - 0.12, -HALF_DEPTH - 0.07, EAVE_Z - 0.14), (MAIN_RIGHT + 0.12, -HALF_DEPTH + 0.07, EAVE_Z))
+        top = 1.05 if y < 0 else annex_z
+        add_box(bm, (ANNEX_RIGHT - half * 0.9, y - half * 0.9, 0.0), (ANNEX_RIGHT + half * 0.9, y + half * 0.9, top))
+    add_box(bm, (MAIN_LEFT - 0.12, -HALF_DEPTH - 0.07, EAVE_Z - 0.14), (0.08, -HALF_DEPTH + 0.07, EAVE_Z))
     add_box(bm, (MAIN_LEFT - 0.12, HALF_DEPTH - 0.07, EAVE_Z - 0.14), (MAIN_RIGHT + 0.12, HALF_DEPTH + 0.07, EAVE_Z))
     add_box(bm, (MAIN_LEFT - 0.06, HALF_DEPTH - 0.06, 1.48), (MAIN_RIGHT + 0.06, HALF_DEPTH + 0.08, 1.62))
     add_box(bm, (MAIN_LEFT - 0.06, HALF_DEPTH - 0.06, 0.10), (MAIN_RIGHT + 0.06, HALF_DEPTH + 0.08, 0.22))
-    for x, z in ((MAIN_LEFT, EAVE_Z), (MAIN_RIGHT, EAVE_Z), (ANNEX_RIGHT, annex_z)):
-        add_box(bm, (x - 0.06, -HALF_DEPTH - 0.14, z - 0.12), (x + 0.06, HALF_DEPTH + 0.14, z))
+    add_box(bm, (MAIN_LEFT - 0.06, -HALF_DEPTH - 0.14, EAVE_Z - 0.12), (MAIN_LEFT + 0.06, HALF_DEPTH + 0.14, EAVE_Z))
+    for x, z in ((MAIN_RIGHT, EAVE_Z), (ANNEX_RIGHT, annex_z)):
+        add_box(bm, (x - 0.06, -0.14, z - 0.12), (x + 0.06, HALF_DEPTH + 0.14, z))
     add_box(bm, (-0.07, -HALF_DEPTH - 0.18, RIDGE_Z - 0.16), (0.07, HALF_DEPTH + 0.18, RIDGE_Z - 0.02))
     for y in (-HALF_DEPTH, 0.0, HALF_DEPTH):
         add_bar(bm, (0.0, y, RIDGE_Z - 0.06), (MAIN_LEFT - 0.26, y, roof_height(MAIN_LEFT - 0.26) - 0.06), 0.11)
+    for y in (0.0, HALF_DEPTH):
         add_bar(bm, (0.0, y, RIDGE_Z - 0.06), (ANNEX_RIGHT + 0.24, y, roof_height(ANNEX_RIGHT + 0.24) - 0.06), 0.11)
     add_bar(bm, (MAIN_LEFT, -HALF_DEPTH, EAVE_Z - 0.72), (MAIN_LEFT + 0.72, -HALF_DEPTH, EAVE_Z - 0.06), 0.10)
-    add_bar(bm, (MAIN_RIGHT, -HALF_DEPTH, EAVE_Z - 0.72), (MAIN_RIGHT - 0.72, -HALF_DEPTH, EAVE_Z - 0.06), 0.10)
     add_bar(bm, (0.0, -HALF_DEPTH, EAVE_Z - 0.56), (-0.56, -HALF_DEPTH, EAVE_Z - 0.06), 0.09)
-    add_bar(bm, (0.0, -HALF_DEPTH, EAVE_Z - 0.56), (0.56, -HALF_DEPTH, EAVE_Z - 0.06), 0.09)
     add_bar(bm, (MAIN_LEFT, -HALF_DEPTH, EAVE_Z - 0.62), (MAIN_LEFT, -HALF_DEPTH + 0.62, EAVE_Z - 0.06), 0.09)
-    add_bar(bm, (ANNEX_RIGHT, -HALF_DEPTH, annex_z - 0.48), (ANNEX_RIGHT, -HALF_DEPTH + 0.48, annex_z - 0.06), 0.08)
+    add_bar(bm, (MAIN_RIGHT, 0.0, EAVE_Z - 0.56), (MAIN_RIGHT, 0.56, EAVE_Z - 0.06), 0.09)
+    add_bar(bm, (ANNEX_RIGHT, 0.0, annex_z - 0.48), (ANNEX_RIGHT, 0.48, annex_z - 0.06), 0.08)
     add_bar(bm, (MAIN_LEFT + 0.04, -0.60, 0.92), (MAIN_LEFT + 0.04, HALF_DEPTH, 0.92), 0.08)
-    add_bar(bm, (-0.82, -HALF_DEPTH - 0.10, 3.00), (0.82, -HALF_DEPTH - 0.10, 3.00), 0.05)
+    add_bar(bm, (-1.38, -HALF_DEPTH - 0.10, 2.66), (-0.20, -HALF_DEPTH - 0.10, 2.66), 0.05)
 
 
 def walls(bm):
@@ -163,6 +166,10 @@ def roof_boards(bm):
     rng = random.Random(SEED)
     board_w = 0.25
     depth = 2 * HALF_DEPTH + 0.44
+    right_y_min = -0.18
+    right_y_max = HALF_DEPTH + 0.22
+    right_depth = right_y_max - right_y_min
+    right_cy = (right_y_min + right_y_max) / 2
     left_rot = Euler((0.0, -ROOF_SLOPE, 0.0), "XYZ").to_matrix().to_4x4()
     right_rot = Euler((0.0, ROOF_SLOPE, 0.0), "XYZ").to_matrix().to_4x4()
     left_len = (MAIN_RIGHT + 0.34) / math.cos(ROOF_SLOPE)
@@ -170,7 +177,7 @@ def roof_boards(bm):
     lx = -(MAIN_RIGHT + 0.34) / 2
     rx = (ANNEX_RIGHT + 0.30) / 2
     add_rotated_box(bm, (lx, 0.0, roof_height(lx) - 0.01), (left_len - 0.04, depth - 0.08, 0.03), left_rot)
-    add_rotated_box(bm, (rx, 0.0, roof_height(rx) - 0.01), (right_len - 0.04, depth - 0.08, 0.03), right_rot)
+    add_rotated_box(bm, (rx, right_cy, roof_height(rx) - 0.01), (right_len - 0.04, right_depth - 0.08, 0.03), right_rot)
     count = int(depth / board_w)
     for index in range(count):
         y = -HALF_DEPTH - 0.22 + (index + 0.5) * (depth / count)
@@ -179,9 +186,11 @@ def roof_boards(bm):
         lz = roof_height(lx) + 0.03 + jitter_z
         add_rotated_box(bm, (lx, y, lz), (left_len + jitter_l, board_w - 0.008, 0.045), left_rot)
         rz = roof_height(rx) + 0.03 + rng.uniform(-0.012, 0.018)
-        add_rotated_box(bm, (rx, y, rz), (right_len + rng.uniform(-0.08, 0.08), board_w - 0.008, 0.045), right_rot)
+        rjitter_l = rng.uniform(-0.08, 0.08)
+        if y >= right_y_min:
+            add_rotated_box(bm, (rx, y, rz), (right_len + rjitter_l, board_w - 0.008, 0.045), right_rot)
     add_box(bm, (-0.11, -HALF_DEPTH - 0.24, RIDGE_Z + 0.02), (0.11, HALF_DEPTH + 0.24, RIDGE_Z + 0.09))
-    for offset_y in (-0.36, 0.02, 0.38):
+    for offset_y in (0.12, 0.50, 0.86):
         px = 0.72
         pz = roof_height(px) + 0.075
         patch_rot = Euler((0.0, ROOF_SLOPE, rng.uniform(-0.06, 0.06)), "XYZ").to_matrix().to_4x4()
@@ -190,20 +199,20 @@ def roof_boards(bm):
 
 def banner_cloth(bm):
     rng = random.Random(SEED + 5)
-    xs = spaced(-0.74, 0.74, 13)
+    xs = spaced(-1.32, -0.26, 11)
     y = -HALF_DEPTH - 0.11
     columns = []
     for x in xs:
         fold = 0.022 * math.sin(x * 7.5)
-        bottom = torn(rng, 2.24, 0.10)
-        columns.append([(x, y + fold, bottom + (2.98 - bottom) * t) for t in spaced(0.0, 1.0, 5)])
+        bottom = torn(rng, 1.98, 0.09)
+        columns.append([(x, y + fold, bottom + (2.64 - bottom) * t) for t in spaced(0.0, 1.0, 5)])
     add_sheet(bm, [list(row) for row in zip(*columns)])
 
 
 def banner_cross(bm):
-    cx, cy, cz = 0.0, -HALF_DEPTH - 0.145, 2.66
-    span = 0.46
-    bar = 0.15
+    cx, cy, cz = -0.79, -HALF_DEPTH - 0.145, 2.34
+    span = 0.40
+    bar = 0.13
     depth = 0.022
     add_box(bm, (cx - bar / 2, cy - depth / 2, cz - span / 2), (cx + bar / 2, cy + depth / 2, cz + span / 2))
     add_box(bm, (cx - span / 2, cy - depth / 2, cz - bar / 2), (cx + span / 2, cy + depth / 2, cz + bar / 2))

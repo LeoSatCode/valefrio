@@ -43,9 +43,8 @@ struct FadedPart {
 
 #[derive(Component)]
 pub struct ModelOccluder {
-    half_extents: Vec3,
-    interior: Option<(Vec2, Vec2)>,
-    mesh_names: Option<&'static [&'static str]>,
+    zones: [(Vec2, Vec2); 2],
+    mesh_names: &'static [&'static str],
     hidden_alpha: f32,
     alpha: f32,
     parts: Vec<FadedPart>,
@@ -53,15 +52,13 @@ pub struct ModelOccluder {
 
 impl ModelOccluder {
     pub fn roof_cutaway(
-        half_extents: Vec3,
-        interior_min: Vec2,
-        interior_max: Vec2,
+        interior: (Vec2, Vec2),
+        entrance: (Vec2, Vec2),
         mesh_names: &'static [&'static str],
     ) -> Self {
         Self {
-            half_extents,
-            interior: Some((interior_min, interior_max)),
-            mesh_names: Some(mesh_names),
+            zones: [interior, entrance],
+            mesh_names,
             hidden_alpha: 0.0,
             alpha: 1.0,
             parts: Vec::new(),
@@ -81,18 +78,15 @@ pub fn own_occluder_materials(
     let Ok(mut occluder) = occluders.get_mut(model) else {
         return;
     };
-    let targets: Vec<Entity> = match occluder.mesh_names {
-        Some(allowed) => children
-            .iter_descendants(model)
-            .filter(|&entity| {
-                names
-                    .get(entity)
-                    .is_ok_and(|name| allowed.contains(&name.as_str()))
-            })
-            .flat_map(|named| std::iter::once(named).chain(children.iter_descendants(named)))
-            .collect(),
-        None => children.iter_descendants(model).collect(),
-    };
+    let targets: Vec<Entity> = children
+        .iter_descendants(model)
+        .filter(|&entity| {
+            names
+                .get(entity)
+                .is_ok_and(|name| occluder.mesh_names.contains(&name.as_str()))
+        })
+        .flat_map(|named| std::iter::once(named).chain(children.iter_descendants(named)))
+        .collect();
     for descendant in targets {
         let Ok(mut mesh_material) = meshes.get_mut(descendant) else {
             continue;
@@ -129,32 +123,23 @@ fn box_hides_player(eye: Vec3, feet: Vec3, center: Vec3, half_extents: Vec3) -> 
 
 fn fade_model_occluders(
     time: Res<Time>,
-    cameras: Query<&GlobalTransform, With<Camera3d>>,
     players: Query<&GlobalTransform, With<PlayerAvatar>>,
     mut occluders: Query<(&GlobalTransform, &mut ModelOccluder)>,
     mut visibilities: Query<&mut Visibility>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
-    let (Ok(camera), Ok(player)) = (cameras.single(), players.single()) else {
+    let Ok(player) = players.single() else {
         return;
     };
     let blend = 1.0 - (-FADE_SHARPNESS * time.delta_secs()).exp();
     for (transform, mut occluder) in &mut occluders {
-        let center = transform.translation() + Vec3::Y * occluder.half_extents.y;
-        let inside = occluder.interior.is_some_and(|(min, max)| {
-            let local = transform
-                .affine()
-                .inverse()
-                .transform_point3(player.translation());
+        let local = transform
+            .affine()
+            .inverse()
+            .transform_point3(player.translation());
+        let hides_player = occluder.zones.iter().any(|&(min, max)| {
             (min.x..=max.x).contains(&local.x) && (min.y..=max.y).contains(&local.z)
         });
-        let hides_player = inside
-            || box_hides_player(
-                camera.translation(),
-                player.translation(),
-                center,
-                occluder.half_extents,
-            );
         let alpha = faded_alpha(hides_player, occluder.hidden_alpha, occluder.alpha, blend);
         if alpha == occluder.alpha {
             continue;

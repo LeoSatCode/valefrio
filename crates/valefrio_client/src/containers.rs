@@ -8,6 +8,7 @@ use valefrio_sim::{
 };
 
 use crate::audio_mixer::{AudioMixer, SoundCategory};
+use crate::refuge_art::is_outdoor;
 use crate::session::{SessionEntity, SessionSet, session_started};
 use crate::simulation_bridge::{SimulationOutput, SimulationWorld};
 
@@ -363,10 +364,12 @@ fn spawn_loot_bag_parts(
 
 fn find_chest_parts(
     ready: On<WorldInstanceReady>,
+    simulation: Res<SimulationWorld>,
     mut chests: Query<&mut ChestVisual>,
     children: Query<&Children>,
     names: Query<&Name>,
     mut transforms: Query<&mut Transform>,
+    mut visibilities: Query<&mut Visibility>,
 ) {
     let chest_entity = ready.event_target();
     let Ok(mut chest) = chests.get_mut(chest_entity) else {
@@ -393,7 +396,13 @@ fn find_chest_parts(
         chest.lock_rest = *transform;
         if !chest.locked_at_spawn {
             chest.lock_motion = LockMotion::Fallen;
-            *transform = fallen_lock_transform(&chest.lock_rest);
+            if is_outdoor(&simulation.0) {
+                if let Ok(mut visibility) = visibilities.get_mut(lock) {
+                    *visibility = Visibility::Hidden;
+                }
+            } else {
+                *transform = fallen_lock_transform(&chest.lock_rest);
+            }
         }
     }
 }

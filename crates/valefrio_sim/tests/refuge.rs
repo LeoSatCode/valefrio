@@ -16,6 +16,19 @@ fn walk(simulation: &mut Simulation, direction: GroundVector, ticks: usize) {
     }
 }
 
+fn walk_toward(simulation: &mut Simulation, target: GroundVector, ticks: usize) {
+    for _ in 0..ticks {
+        let delta = target - simulation.player().position;
+        if delta.length() < 0.05 {
+            break;
+        }
+        simulation.tick(&[PlayerCommand::Move {
+            direction: delta,
+            gait: Gait::Run,
+        }]);
+    }
+}
+
 fn villager(simulation: &Simulation, kind: VillagerKind) -> Villager {
     *simulation
         .villagers()
@@ -79,13 +92,62 @@ fn the_spawn_point_is_free() {
 }
 
 #[test]
-fn the_refuge_has_no_enemies_chests_or_stone_walls() {
+fn the_refuge_has_no_enemies_cracks_or_stone_walls() {
     let simulation = Simulation::at_refuge();
 
     assert!(simulation.creatures().is_empty());
-    assert!(simulation.containers().is_empty());
     assert!(simulation.wall_cracks().is_empty());
     assert!(simulation.layout().walls().is_empty());
+}
+
+#[test]
+fn the_storehouse_has_an_unlocked_chest_the_hero_can_open() {
+    let mut simulation = Simulation::at_refuge();
+    assert_eq!(simulation.containers().len(), 1);
+    let chest = &simulation.containers()[0];
+    let chest_id = chest.id;
+    let chest_pos = chest.position;
+    assert_eq!(chest.kind, valefrio_sim::ContainerKind::Chest);
+    assert!(!chest.locked);
+
+    walk_toward(&mut simulation, GroundVector::new(7.4, chest_pos.z), 300);
+    walk_toward(&mut simulation, chest_pos, 120);
+
+    assert_eq!(
+        simulation.interaction_target(),
+        Some(valefrio_sim::InteractionTarget::Container(chest_id)),
+        "hero at {:?} could not reach storehouse chest at {:?}",
+        simulation.player().position,
+        chest_pos
+    );
+
+    let first_events = simulation.tick(&[PlayerCommand::Interact]);
+    assert!(!first_events.iter().any(|event| matches!(
+        event,
+        valefrio_sim::SimulationEvent::ContainerUnlocked { .. }
+    )));
+    assert!(first_events.iter().any(|event| matches!(
+        event,
+        valefrio_sim::SimulationEvent::ContainerOpening { container_id } if *container_id == chest_id
+    )));
+
+    let mut opened = false;
+    for _ in 0..valefrio_sim::CHEST_LID_OPEN_TICKS {
+        let events = simulation.tick(&[]);
+        if events.iter().any(|event| {
+            matches!(
+                event,
+                valefrio_sim::SimulationEvent::ContainerOpened {
+                    container_id,
+                    kind: valefrio_sim::ContainerKind::Chest,
+                } if *container_id == chest_id
+            )
+        }) {
+            opened = true;
+        }
+    }
+    assert!(opened);
+    assert_eq!(simulation.open_container_id(), Some(chest_id));
 }
 
 #[test]

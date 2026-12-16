@@ -4,7 +4,7 @@ use std::time::Duration;
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use bevy::world_serialization::WorldInstanceReady;
-use valefrio_sim::{AreaKind, Collider, Prop, PropKind, Simulation};
+use valefrio_sim::{AreaKind, Prop, PropKind, Simulation};
 
 use crate::ambience::InfirmaryCoughed;
 use crate::occlusion_fade::{ModelOccluder, own_occluder_materials};
@@ -123,10 +123,10 @@ const STOREHOUSE_LIGHTS: &[PropLight] = &[PropLight {
     color: LANTERN_COLOR,
     shadows: false,
 }];
-const INFIRMARY_INTERIOR_MIN: Vec2 = Vec2::new(-2.35, -1.65);
-const INFIRMARY_INTERIOR_MAX: Vec2 = Vec2::new(1.95, 1.85);
-const APOTHECARY_INTERIOR_MIN: Vec2 = Vec2::new(-2.15, -1.55);
-const APOTHECARY_INTERIOR_MAX: Vec2 = Vec2::new(2.15, 1.6);
+const INFIRMARY_INTERIOR: (Vec2, Vec2) = (Vec2::new(-2.15, -1.45), Vec2::new(1.75, 1.45));
+const INFIRMARY_ENTRANCE: (Vec2, Vec2) = (Vec2::new(-1.00, 1.40), Vec2::new(1.45, 2.40));
+const APOTHECARY_INTERIOR: (Vec2, Vec2) = (Vec2::new(-2.15, -1.55), Vec2::new(2.15, 1.60));
+const APOTHECARY_ENTRANCE: (Vec2, Vec2) = (Vec2::new(-1.50, 1.55), Vec2::new(1.50, 2.55));
 const APOTHECARY_ROOF_PARTS: &[&str] = &[
     "apothecary_roof",
     "apothecary_upper_frame",
@@ -136,6 +136,7 @@ const APOTHECARY_ROOF_PARTS: &[&str] = &[
 ];
 const INFIRMARY_ROOF_PARTS: &[&str] = &[
     "infirmary_roof",
+    "infirmary_upper_frame",
     "infirmary_front_gable",
     "infirmary_crosses",
 ];
@@ -165,14 +166,7 @@ struct InfirmaryPatient {
 
 const INFIRMARY_LIGHTS: &[PropLight] = &[
     PropLight {
-        offset: Vec3::new(-1.63, 1.82, 1.10),
-        intensity: 110_000.0,
-        range: 5.0,
-        color: LANTERN_COLOR,
-        shadows: false,
-    },
-    PropLight {
-        offset: Vec3::new(-0.55, 1.88, 0.52),
+        offset: Vec3::new(-1.91, 1.80, 1.22),
         intensity: 110_000.0,
         range: 5.0,
         color: LANTERN_COLOR,
@@ -183,6 +177,13 @@ const INFIRMARY_LIGHTS: &[PropLight] = &[
         intensity: 40_000.0,
         range: 2.5,
         color: FIRE_COLOR,
+        shadows: false,
+    },
+    PropLight {
+        offset: Vec3::new(0.44, 0.98, -1.27),
+        intensity: 15_000.0,
+        range: 1.6,
+        color: LANTERN_COLOR,
         shadows: false,
     },
 ];
@@ -250,28 +251,6 @@ fn model_path(kind: PropKind) -> &'static str {
     }
 }
 
-fn model_height(kind: PropKind) -> f32 {
-    match kind {
-        PropKind::Bonfire => 2.2,
-        PropKind::Forge => 3.4,
-        PropKind::Anvil => 0.9,
-        PropKind::ApothecaryTent => 3.12,
-        PropKind::ScribeDesk => 2.7,
-        PropKind::Infirmary => 3.3,
-        PropKind::PalisadeWall => 2.7,
-        PropKind::DamagedPalisade => 2.55,
-        PropKind::PalisadeGate => 2.5,
-        PropKind::Watchtower => 4.9,
-        PropKind::Barricade => 1.6,
-        PropKind::LogBench => 0.39,
-        PropKind::WoodBench => 0.45,
-        PropKind::StoneSeat => 0.46,
-        PropKind::StumpSeat => 0.41,
-        PropKind::Storehouse => 3.47,
-        PropKind::Well => 2.84,
-    }
-}
-
 fn lights(kind: PropKind) -> &'static [PropLight] {
     match kind {
         PropKind::Bonfire => BONFIRE_LIGHTS,
@@ -283,19 +262,6 @@ fn lights(kind: PropKind) -> &'static [PropLight] {
         PropKind::Storehouse => STOREHOUSE_LIGHTS,
         _ => &[],
     }
-}
-
-fn occluder_half_extents(prop: &Prop) -> Vec3 {
-    let footprint = match prop.kind.collider() {
-        Collider::Circle { radius } => Vec2::splat(radius),
-        Collider::Box { half_extents } => Vec2::new(half_extents.x, half_extents.z),
-    };
-    let (sin, cos) = prop.yaw.sin_cos();
-    Vec3::new(
-        cos.abs() * footprint.x + sin.abs() * footprint.y,
-        model_height(prop.kind) * 0.5,
-        sin.abs() * footprint.x + cos.abs() * footprint.y,
-    )
 }
 
 fn disable_bonfire_shadows(
@@ -340,9 +306,8 @@ fn spawn_refuge(
             PropKind::ApothecaryTent => {
                 entity
                     .insert(ModelOccluder::roof_cutaway(
-                        occluder_half_extents(prop),
-                        APOTHECARY_INTERIOR_MIN,
-                        APOTHECARY_INTERIOR_MAX,
+                        APOTHECARY_INTERIOR,
+                        APOTHECARY_ENTRANCE,
                         APOTHECARY_ROOF_PARTS,
                     ))
                     .observe(own_occluder_materials);
@@ -350,9 +315,8 @@ fn spawn_refuge(
             PropKind::Infirmary => {
                 entity
                     .insert(ModelOccluder::roof_cutaway(
-                        occluder_half_extents(prop),
-                        INFIRMARY_INTERIOR_MIN,
-                        INFIRMARY_INTERIOR_MAX,
+                        INFIRMARY_INTERIOR,
+                        INFIRMARY_ENTRANCE,
                         INFIRMARY_ROOF_PARTS,
                     ))
                     .observe(own_occluder_materials);

@@ -21,10 +21,11 @@ const BONFIRE_FLAME_MATERIALS: [&str; 2] = ["bonfire_flame_outer", "bonfire_flam
 const BONFIRE_FLAME_SOURCE: &str = "bonfire_flame_outer";
 const HEARTH_MOUTH_MATERIAL: &str = "forge_soot";
 const TORCH_FLAME_MATERIAL: &str = "torch_flame";
-const LANTERN_FLAMES: [(&str, f32); 5] = [
+const LANTERN_FLAMES: [(&str, f32); 6] = [
     ("scribe_flame", 1.0),
     ("storehouse_flame", 1.0),
     ("infirmary_flame", 1.0),
+    ("infirmary_candle_flame", 0.4),
     ("apothecary_flame", 0.6),
     ("apothecary_candle_flame", 0.4),
 ];

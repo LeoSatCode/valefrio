@@ -2,8 +2,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::aim::{PLAYER_GUARD_TURN_SPEED, PLAYER_TURN_SPEED, stride_speed_factor};
 use crate::refuge::{
-    Prop, REFUGE_PLAYER_FACING, REFUGE_PLAYER_START, Villager, refuge_layout, refuge_props,
-    refuge_villagers,
+    Prop, REFUGE_PLAYER_FACING, REFUGE_PLAYER_START, Villager, refuge_containers, refuge_layout,
+    refuge_props, refuge_villagers,
 };
 use crate::trigger::CreatureDash;
 use crate::{
@@ -317,7 +317,7 @@ impl Simulation {
             layout: refuge_layout(),
             props: refuge_props(),
             villagers: refuge_villagers(),
-            containers: Vec::new(),
+            containers: refuge_containers(),
             creatures: Vec::new(),
             fighters: Vec::new(),
             triggers: Vec::new(),
