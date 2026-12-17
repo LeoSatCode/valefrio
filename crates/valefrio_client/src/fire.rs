@@ -13,6 +13,7 @@ use crate::follow_camera::FollowCamera;
 use crate::session::{SessionEntity, SessionSet, session_started};
 use crate::simulation_bridge::SimulationWorld;
 use crate::streaks::{Streak, StreakDice, StreakMaterial, empty_streak_mesh, write_streaks};
+use crate::terrain::Terrain;
 use crate::torch_flicker::{FlickerPhase, flicker_scale};
 
 const FIRE_SHADER: &str = "shaders/fire.wesl";
@@ -548,6 +549,7 @@ fn turn_flame_sheets_to_camera(
 fn spawn_rising_embers(
     mut commands: Commands,
     simulation: Res<SimulationWorld>,
+    terrain: Res<Terrain>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StreakMaterial>>,
 ) {
@@ -564,7 +566,7 @@ fn spawn_rising_embers(
         Name::new("RisingEmbers"),
         SessionEntity,
         RisingEmbers {
-            source: Vec3::new(bonfire.position.x, 0.0, bonfire.position.z),
+            source: terrain.point_on_ground(bonfire.position),
             embers: Vec::new(),
             dice: StreakDice(RISING_EMBER_SEED),
             pending: 0.0,

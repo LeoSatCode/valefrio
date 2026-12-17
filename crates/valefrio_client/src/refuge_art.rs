@@ -10,6 +10,7 @@ use crate::ambience::InfirmaryCoughed;
 use crate::occlusion_fade::{ModelOccluder, own_occluder_materials};
 use crate::session::{SessionEntity, SessionSet, session_started};
 use crate::simulation_bridge::SimulationWorld;
+use crate::terrain::Terrain;
 use crate::torch_flicker::{FlickerPhase, TorchFlame};
 
 const FIRE_COLOR: Color = Color::srgb(1.0, 0.52, 0.18);
@@ -312,6 +313,7 @@ fn spawn_refuge(
     asset_server: Res<AssetServer>,
     mut graphs: ResMut<Assets<AnimationGraph>>,
     simulation: Res<SimulationWorld>,
+    terrain: Res<Terrain>,
 ) {
     let props = simulation.0.props();
     if props.is_empty() {
@@ -324,7 +326,7 @@ fn spawn_refuge(
             Name::new(format!("{:?}", prop.kind)),
             SessionEntity,
             WorldAssetRoot(scene),
-            Transform::from_xyz(prop.position.x, 0.0, prop.position.z)
+            Transform::from_translation(terrain.base_of(prop))
                 .with_rotation(Quat::from_rotation_y(prop.yaw)),
             Visibility::default(),
             phase,

@@ -11,6 +11,7 @@ use crate::audio_mixer::{AudioMixer, SoundCategory};
 use crate::refuge_art::is_outdoor;
 use crate::session::{SessionEntity, SessionSet, session_started};
 use crate::simulation_bridge::{SimulationOutput, SimulationWorld};
+use crate::terrain::Terrain;
 
 const CHEST_MODEL: &str = "models/containers/chest.glb";
 const CHEST_LID_NODE: &str = "chest_lid";
@@ -206,6 +207,7 @@ struct ContainerMaterials {
 fn spawn_container_placeholders(
     mut commands: Commands,
     simulation: Res<SimulationWorld>,
+    terrain: Res<Terrain>,
     asset_server: Res<AssetServer>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
@@ -239,6 +241,7 @@ fn spawn_container_placeholders(
             &asset_server,
             &mut meshes,
             &palette,
+            &terrain,
             container,
         );
     }
@@ -249,13 +252,14 @@ fn spawn_container_mesh(
     asset_server: &AssetServer,
     meshes: &mut Assets<Mesh>,
     palette: &ContainerMaterials,
+    terrain: &Terrain,
     container: &Container,
 ) {
     let lift = match container.kind {
         ContainerKind::Chest => CHEST_GROUND_LIFT,
         ContainerKind::LootBag | ContainerKind::Stash => 0.0,
     };
-    let position = Vec3::new(container.position.x, lift, container.position.z);
+    let position = terrain.point_on_ground(container.position) + Vec3::Y * lift;
     let yaw = container.yaw;
     let root = commands
         .spawn((

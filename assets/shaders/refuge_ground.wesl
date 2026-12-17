@@ -70,8 +70,10 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     var pbr_input = pbr_input_from_standard_material(in, is_front);
     let point = in.world_position.xz;
     let cover = textureSample(cover_map, cover_sampler, (point - ground.area.xy) / ground.area.zw);
-    let mud = max(1.0 - cover.r - cover.g - cover.b - cover.a, 0.0);
-    var weights = array<f32, 5>(mud, cover.r, cover.g, cover.b, cover.a);
+    let snow = max(cover.g, in.color.g);
+    let keep = (1.0 - snow) / max(1.0 - cover.g, 0.001);
+    let mud = max(1.0 - cover.r - cover.g - cover.b - cover.a, 0.0) * keep;
+    var weights = array<f32, 5>(mud, cover.r * keep, snow, cover.b * keep, cover.a * keep);
     var layers: array<LayerSample, 5>;
     var scores: array<f32, 5>;
     var highest = -1.0;
@@ -83,7 +85,6 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         highest = max(highest, scores[layer]);
     }
 
-    let snow = cover.g;
     let slush = SLUSH_MUD_SHARE * (1.0 - smoothstep(0.45, 0.85, snow));
     layers[SNOW].color = mix(layers[SNOW].color, layers[MUD].color, slush);
     let dampness = smoothstep(0.0, 0.35, snow);
@@ -103,10 +104,12 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     }
     total = max(total, 0.0001);
     let broad_shade = 0.86 + 0.28 * value_noise(point * 0.31 + vec2<f32>(17.0, 5.0));
-    pbr_input.material.base_color = vec4<f32>(color / total * broad_shade, 1.0);
+    pbr_input.material.base_color = vec4<f32>(color / total * broad_shade * in.color.r, 1.0);
     pbr_input.material.perceptual_roughness = roughness / total;
     let relief = mix(vec3<f32>(0.0, 1.0, 0.0), normal / total, ground.relief.x);
-    pbr_input.N = normalize(relief + vec3<f32>(0.0, 0.0001, 0.0));
+    let slope = normalize(in.world_normal);
+    let rise = slope.xz / max(slope.y, 0.1) + relief.xz / max(relief.y, 0.1);
+    pbr_input.N = normalize(vec3<f32>(rise.x, 1.0, rise.y));
 
     var out: FragmentOutput;
     out.color = apply_pbr_lighting(pbr_input);

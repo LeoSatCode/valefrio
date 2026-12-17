@@ -115,7 +115,7 @@ fn mist_density(point: vec3<f32>, time: f32, openness: f32) -> f32 {
     let relative = point - mist.center.xyz;
     let margin = abs(relative.xz) - (mist.half_extents.xz - mist.shape.z);
     let edge = 1.0 - smoothstep(0.0, mist.shape.z, max(margin.x, margin.y));
-    let height = clamp(point.y / (mist.half_extents.y * 2.0), 0.0, 1.0);
+    let height = clamp(0.5 + relative.y / (mist.half_extents.y * 2.0), 0.0, 1.0);
     let ground_hug = (1.0 - smoothstep(0.0, 1.0, height)) * smoothstep(0.0, 0.05, height);
     let breathing = 0.85 + 0.15 * sin(time * 0.27 + point.x * 0.11);
     return clamp((shape - threshold) * 3.2, 0.0, 1.0) * edge * ground_hug * breathing * openness;

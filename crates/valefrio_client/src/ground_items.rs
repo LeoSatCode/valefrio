@@ -8,6 +8,7 @@ use crate::dropped_weapons::DroppedWeapon;
 use crate::item_fall::ItemFall;
 use crate::session::{SessionEntity, SessionSet, session_started};
 use crate::simulation_bridge::{SimulationOutput, SimulationSet, SimulationWorld};
+use crate::terrain::Terrain;
 
 const PROMPT_BG: Color = Color::srgba(0.09, 0.08, 0.07, 0.92);
 const PROMPT_BORDER: Color = Color::srgb(0.35, 0.28, 0.19);
@@ -70,11 +71,13 @@ fn spawn_initial_items(
     mut commands: Commands,
     simulation: Res<SimulationWorld>,
     models: Res<GroundItemModels>,
+    terrain: Res<Terrain>,
 ) {
     for ground_item in simulation.0.ground_items() {
         spawn_ground_item(
             &mut commands,
             &models,
+            &terrain,
             ground_item.item,
             ground_item.position,
         );
@@ -84,6 +87,7 @@ fn spawn_initial_items(
 fn sync_ground_items(
     mut commands: Commands,
     models: Res<GroundItemModels>,
+    terrain: Res<Terrain>,
     mut outputs: MessageReader<SimulationOutput>,
     visuals: Query<(Entity, &GroundItemVisual)>,
     fallen_weapons: Query<(Entity, &DroppedWeapon)>,
@@ -104,9 +108,9 @@ fn sync_ground_items(
                         GroundItemVisual(item.id),
                     ));
                 } else if let Some(entity) =
-                    spawn_ground_item(&mut commands, &models, item, position)
+                    spawn_ground_item(&mut commands, &models, &terrain, item, position)
                 {
-                    let resting = ground_item_transform(item, position);
+                    let resting = ground_item_transform(&terrain, item, position);
                     let fall = ItemFall::new(item, from, resting.translation, resting.rotation);
                     commands
                         .entity(entity)
@@ -128,6 +132,7 @@ fn sync_ground_items(
 fn spawn_ground_item(
     commands: &mut Commands,
     models: &GroundItemModels,
+    terrain: &Terrain,
     item: EquipmentItem,
     position: GroundVector,
 ) -> Option<Entity> {
@@ -138,15 +143,19 @@ fn spawn_ground_item(
             GroundItemVisual(item.id),
             SessionEntity,
             WorldAssetRoot(scene.clone()),
-            ground_item_transform(item, position),
+            ground_item_transform(terrain, item, position),
         ))
         .id();
     Some(entity)
 }
 
-fn ground_item_transform(item: EquipmentItem, position: GroundVector) -> Transform {
+fn ground_item_transform(
+    terrain: &Terrain,
+    item: EquipmentItem,
+    position: GroundVector,
+) -> Transform {
     let yaw = (item.id.0 as f32) * 1.1;
-    Transform::from_translation(Vec3::new(position.x, 0.0, position.z))
+    Transform::from_translation(terrain.point_on_ground(position))
         .with_rotation(Quat::from_rotation_y(yaw))
 }
 

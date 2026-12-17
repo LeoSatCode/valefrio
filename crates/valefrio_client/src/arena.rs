@@ -5,6 +5,7 @@ use crate::hero::{HeroModel, HeroPose, hero_model_bundle, prepare_hero_rig};
 use crate::refuge_art::is_outdoor;
 use crate::session::{SessionEntity, SessionSet, session_started};
 use crate::simulation_bridge::{SimulationOutput, SimulationSet, SimulationWorld};
+use crate::terrain::Terrain;
 use crate::torch_flicker::{FlickerPhase, TorchFlame};
 
 const TORCH_OFFSET: Vec3 = Vec3::new(0.0, 2.1, 0.0);
@@ -245,11 +246,13 @@ fn stride_relative_to_facing(facing: GroundVector, heading: GroundVector) -> Vec
 
 fn interpolate_player_transform(
     fixed_time: Res<Time<Fixed>>,
+    terrain: Res<Terrain>,
     mut avatars: Query<(&InterpolatedPosition, &mut Transform), With<PlayerAvatar>>,
 ) {
     let alpha = fixed_time.overstep_fraction();
     for (interp, mut transform) in &mut avatars {
-        transform.translation = interp.previous.lerp(interp.current, alpha);
+        let position = interp.previous.lerp(interp.current, alpha);
+        transform.translation = position.with_y(terrain.standing_height(position.xz()));
     }
 }
 

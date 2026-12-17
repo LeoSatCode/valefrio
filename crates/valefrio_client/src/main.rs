@@ -38,6 +38,7 @@ mod stamina_bar;
 mod steam;
 mod streaks;
 mod surface_relief;
+mod terrain;
 mod torch_flicker;
 mod ui_theme;
 mod villagers;
@@ -85,6 +86,7 @@ use stamina_bar::StaminaBarPlugin;
 use steam::SteamPlugin;
 use streaks::StreaksPlugin;
 use surface_relief::SurfaceReliefPlugin;
+use terrain::TerrainPlugin;
 use torch_flicker::TorchFlickerPlugin;
 use villagers::VillagersPlugin;
 use weapon_hit_sounds::WeaponHitSoundsPlugin;
@@ -106,7 +108,7 @@ fn main() -> AppExit {
             (
                 ArenaPlugin,
                 DungeonArtPlugin,
-                (RefugeGroundPlugin, FootprintsPlugin),
+                (TerrainPlugin, RefugeGroundPlugin, FootprintsPlugin),
                 SurfaceReliefPlugin,
                 RefugeArtPlugin,
                 RefugeMistPlugin,

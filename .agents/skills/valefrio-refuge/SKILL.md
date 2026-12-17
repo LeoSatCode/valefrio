@@ -57,6 +57,18 @@ Reworked in December 2026 (`refuge_ground.rs`, `assets/shaders/refuge_ground.wes
 - **Relief:** normals are computed in the shader (the ground is flat), so it needs no tangents; `F6` reaches it through `ReliefShown`.
 - **Unused since then:** the old `ground_dirt`, `ground_frost`, `ground_puddle` and similar PNGs are still in `assets/environment/refuge/`. Puddles and wheel ruts are not in the new ground.
 
+### Relief (`terrain.rs`, December 2026)
+
+The refuge ground has real height, **visual only**: the simulation stays flat, so collision, sight and combat did not change.
+
+- `Terrain` (resource, rebuilt between `SessionSet::Restart` and `Respawn`) holds a height grid of 4 points per metre over the `AreaKind::Ground` area: rolling yard (±0.12 m) with small lumps, trails sunk 0.1 m (the **smooth** trail share, `RefugeGround::smooth_trail_share`: the ragged texture trail made 1:1 steps), a 0.34 m snowbank along the palisade (distance from the wall colliders) and mounds up to 1.1 m outside.
+- **Pads:** every building gets a flat disc at its own level (`pad_under`: radius and height per `PropKind`), blended out over 1.4 m. The bonfire ring sits 0.16 m low, the buildings 0.1 m high. That is why nothing was moved: buildings, villagers, the storehouse chest and the bench seats all stand on flat ground. Palisade pieces stay at y 0 and the snowbank buries their base.
+- **Who asks it:** the hero (`arena.rs`, each frame from the interpolated position), villagers, props (`Terrain::base_of`), the containers, ground items and their fall, the aim plane, the rising embers, the footprints (subdivided 2 × 4 and draped over the ground, 12 mm above it). Anything new placed on the village ground must ask too. The dungeon gets 0 everywhere.
+- **The hero's feet:** the hero stands on `Terrain::standing_height`, the highest of five points 0.2 m apart under him, so on a slope the uphill foot never sinks (the downhill one may hover a few centimetres, which reads far better than a buried foot).
+- **Reading from above:** height alone barely shows from the high camera, so the grid also bakes, from each point's height minus the average around it (5 m blur): snow on the crests (`crest_snow`, vertex color green, wind-swept rises; the footprints take it too) and darker hollows (`shade`, vertex color red, 0.7–1.08 on the base color). Both off on the building pads.
+- **Look:** the mesh normals exaggerate the slope 2.6× (`SHADING_SLOPE_BOOST`) because the high camera flattens gentle rises; the ground shader adds the texture relief on top. The ground casts no shadow (no acne on its own slopes). The mist box starts 0.2 m below 0.
+- **Tests** (`cargo test -p valefrio_client`): every building and villager on level ground, the palisade never floating, the yard never steeper than 0.4 where the hero walks and at least 0.35 m of total height. Raising a height or narrowing a pad usually breaks the slope test next to the palisade or a building: fix the pad level rather than the limit.
+
 ### Footprints (`footprints.rs`, December 2026)
 
 The hero leaves prints on the refuge ground. Visual only, nothing in the simulation.

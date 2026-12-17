@@ -22,7 +22,8 @@ const MIST_NOISE_SCALE: f32 = 0.45;
 const MIST_WIND: Vec2 = Vec2::new(0.15, 0.0);
 const MIST_ELONGATION: f32 = 4.0;
 const MIST_STEPS: f32 = 12.0;
-const MIST_HEIGHT: f32 = 1.1;
+const MIST_HEIGHT: f32 = 1.3;
+const MIST_FLOOR: f32 = -0.2;
 const MIST_EDGE_FADE: f32 = 1.5;
 const MIST_CLEARANCE: f32 = 0.9;
 const MIST_BEYOND_GATE: f32 = 2.5;
@@ -202,7 +203,7 @@ fn spawn_mist(
     );
     let center = Vec3::new(
         0.0,
-        half_extents.y,
+        MIST_FLOOR + half_extents.y,
         (mist_front() + REFUGE_PALISADE_BACK) * 0.5,
     );
     let settings = MistSettings {

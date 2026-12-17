@@ -9,6 +9,7 @@ use crate::anvil_sparks::AnvilStruck;
 use crate::audio_mixer::{AudioMixer, SoundCategory};
 use crate::session::{SessionEntity, SessionSet, session_started};
 use crate::simulation_bridge::SimulationWorld;
+use crate::terrain::Terrain;
 
 const LOOP_CLIP_INDEX: usize = 0;
 const HAMMER_CLIP_INDEX: usize = 1;
@@ -83,6 +84,7 @@ fn spawn_villagers(
     asset_server: Res<AssetServer>,
     mut graphs: ResMut<Assets<AnimationGraph>>,
     simulation: Res<SimulationWorld>,
+    terrain: Res<Terrain>,
 ) {
     let anvil = simulation
         .0
@@ -114,7 +116,7 @@ fn spawn_villagers(
             .unwrap_or(villager.yaw);
         let anvil_position = anvil
             .filter(|_| works_at_the_anvil)
-            .map(|position| Vec3::new(position.x, ANVIL_STRIKE_HEIGHT, position.z));
+            .map(|position| terrain.point_on_ground(position) + Vec3::Y * ANVIL_STRIKE_HEIGHT);
         commands
             .spawn((
                 Name::new(format!("{:?}", villager.kind)),
@@ -132,7 +134,7 @@ fn spawn_villagers(
                     strike_cycle: 0,
                 },
                 WorldAssetRoot(asset_server.load(GltfAssetLabel::Scene(0).from_asset(path))),
-                Transform::from_xyz(villager.position.x, 0.0, villager.position.z)
+                Transform::from_translation(terrain.point_on_ground(villager.position))
                     .with_rotation(Quat::from_rotation_y(work_yaw)),
                 Visibility::default(),
             ))

@@ -41,7 +41,8 @@ pub struct ItemFall {
 
 impl ItemFall {
     pub fn new(item: EquipmentItem, from: GroundVector, target: Vec3, resting: Quat) -> Self {
-        let origin = Vec3::new(from.x, 0.0, from.z);
+        let floor = target.y;
+        let origin = Vec3::new(from.x, floor, from.z);
         let away = (target - origin).with_y(0.0).normalize_or(Vec3::Z);
         let start = origin + away * HAND_REACH + Vec3::Y * HAND_HEIGHT;
         let flight_seconds =
@@ -85,16 +86,17 @@ impl ItemFall {
         };
         let rotation = Quat::from_axis_angle(self.tumble_axis, tilt) * self.resting;
         let lift = lowest_point_below_origin(self.kind, rotation);
-        Transform::from_translation(center.with_y(center.y.max(lift))).with_rotation(rotation)
+        Transform::from_translation(center.with_y(center.y.max(self.target.y + lift)))
+            .with_rotation(rotation)
     }
 
     fn in_flight(&self) -> (Vec3, f32) {
         let time = self.elapsed;
         let progress = time / self.flight_seconds;
-        let ground = self.start.with_y(0.0).lerp(self.target, progress);
+        let ground = self.start.with_y(self.target.y).lerp(self.target, progress);
         let height = self.start.y + TOSS_SPEED * time - 0.5 * GRAVITY * time * time;
         (
-            ground.with_y(height.max(0.0)),
+            ground.with_y(height.max(self.target.y)),
             self.tumble * (1.0 - progress),
         )
     }
@@ -104,7 +106,7 @@ impl ItemFall {
         let height = BOUNCE_SPEED * time - 0.5 * GRAVITY * time * time;
         let arc = (std::f32::consts::PI * time / self.bounce_seconds()).sin();
         (
-            self.target.with_y(height.max(0.0)),
+            self.target + Vec3::Y * height.max(0.0),
             -self.tumble.signum() * BOUNCE_TILT * arc,
         )
     }

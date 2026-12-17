@@ -15,12 +15,15 @@ use crate::refuge_ground::{GroundCover, RefugeGround};
 use crate::session::{SessionEntity, SessionSet, session_started};
 use crate::simulation_bridge::SimulationWorld;
 use crate::streaks::StreakDice;
+use crate::terrain::Terrain;
 
 const PRINT_TEXTURE: &str = "environment/refuge/footprints.png";
 const PRINT_RELIEF: &str = "environment/refuge/footprints_normal.png";
 const PRINT_SURFACE: &str = "environment/refuge/footprints_surface.png";
 const PRINT_SIZE: Vec2 = Vec2::new(0.25, 0.5);
-const PRINT_LIFT: f32 = 0.006;
+const PRINT_LIFT: f32 = 0.012;
+const PRINT_COLUMNS: u32 = 2;
+const PRINT_ROWS: u32 = 4;
 const PRINT_SORT_BIAS: f32 = -100.0;
 const ATLAS_COLUMNS: f32 = 3.0;
 const ATLAS_ROWS: f32 = 2.0;
@@ -89,6 +92,7 @@ struct FootprintTrail {
 fn spawn_footprint_trail(
     mut commands: Commands,
     simulation: Res<SimulationWorld>,
+    terrain: Res<Terrain>,
     asset_server: Res<AssetServer>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
@@ -103,7 +107,7 @@ fn spawn_footprint_trail(
             prints: VecDeque::new(),
             dice: StreakDice(0x5EED),
         },
-        Mesh3d(meshes.add(trail_mesh(&VecDeque::new()))),
+        Mesh3d(meshes.add(trail_mesh(&VecDeque::new(), &terrain))),
         MeshMaterial3d(materials.add(StandardMaterial {
             base_color_texture: Some(print_texture(&asset_server, PRINT_TEXTURE, true)),
             normal_map_texture: Some(print_texture(&asset_server, PRINT_RELIEF, false)),
@@ -135,6 +139,7 @@ fn print_texture(asset_server: &AssetServer, path: &'static str, is_srgb: bool) 
 fn leave_footprint(
     footstep: On<Footstep>,
     simulation: Res<SimulationWorld>,
+    terrain: Res<Terrain>,
     heroes: Query<Entity, With<HeroModel>>,
     children: Query<&Children>,
     bones: Query<(&Name, &GlobalTransform)>,
@@ -168,7 +173,9 @@ fn leave_footprint(
     {
         return;
     }
-    let (look, strength) = print_on(&RefugeGround::of(&simulation.0).cover_at(center));
+    let mut cover = RefugeGround::of(&simulation.0).cover_at(center);
+    cover.snow = cover.snow.max(terrain.crest_snow_at(center));
+    let (look, strength) = print_on(&cover);
     let heading =
         Vec2::from_angle(trail.dice.between(-YAW_JITTER, YAW_JITTER)).rotate(foot_heading);
     trail.prints.push_back(Footprint {
@@ -207,6 +214,7 @@ fn print_on(cover: &GroundCover) -> (PrintLook, f32) {
 
 fn wear_footprints(
     time: Res<Time>,
+    terrain: Res<Terrain>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut trails: Query<(&mut FootprintTrail, &Mesh3d)>,
 ) {
@@ -225,7 +233,7 @@ fn wear_footprints(
             trail.prints.pop_front();
         }
         if let Some(mut mesh) = meshes.get_mut(&mesh.0) {
-            *mesh = trail_mesh(&trail.prints);
+            *mesh = trail_mesh(&trail.prints, &terrain);
         }
     }
 }
@@ -237,7 +245,7 @@ fn print_opacity(print: &Footprint, newer_prints: usize) -> f32 {
     print.strength * time_left.min(room_left)
 }
 
-fn trail_mesh(prints: &VecDeque<Footprint>) -> Mesh {
+fn trail_mesh(prints: &VecDeque<Footprint>, terrain: &Terrain) -> Mesh {
     let mut positions = vec![[0.0, 0.0, 0.0]; 3];
     let mut normals = vec![[0.0, 1.0, 0.0]; 3];
     let mut tangents = vec![[1.0, 0.0, 0.0, 1.0]; 3];
@@ -259,23 +267,38 @@ fn trail_mesh(prints: &VecDeque<Footprint>) -> Mesh {
             Footwear::Barefoot => 1.0,
         };
         let cell_start = Vec2::new(print.look.atlas_column(), row) * cell;
-        let center = Vec3::new(print.center.x, PRINT_LIFT, print.center.y);
         let opacity = print_opacity(print, prints.len() - 1 - index);
-        for (across, down) in [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)] {
-            let corner = center
-                + outward * (across - 0.5) * PRINT_SIZE.x
-                + forward * (0.5 - down) * PRINT_SIZE.y;
-            positions.push(corner.to_array());
-            normals.push(Vec3::Y.to_array());
-            tangents.push(outward.extend(handedness).to_array());
-            uvs.push((cell_start + Vec2::new(across, down) * cell).to_array());
-            colors.push([1.0, 1.0, 1.0, opacity]);
+        for down in 0..=PRINT_ROWS {
+            for across in 0..=PRINT_COLUMNS {
+                let share = Vec2::new(
+                    across as f32 / PRINT_COLUMNS as f32,
+                    down as f32 / PRINT_ROWS as f32,
+                );
+                let point = print.center
+                    + outward.xz() * (share.x - 0.5) * PRINT_SIZE.x
+                    + print.heading * (0.5 - share.y) * PRINT_SIZE.y;
+                let normal = terrain.shading_normal(point);
+                let tangent = outward.reject_from_normalized(normal).normalize();
+                positions.push([point.x, terrain.height_at(point) + PRINT_LIFT, point.y]);
+                normals.push(normal.to_array());
+                tangents.push(tangent.extend(handedness).to_array());
+                uvs.push((cell_start + share * cell).to_array());
+                colors.push([1.0, 1.0, 1.0, opacity]);
+            }
         }
-        let winding = match print.foot {
-            Foot::Left => [0, 1, 2, 0, 2, 3],
-            Foot::Right => [0, 3, 2, 0, 2, 1],
-        };
-        indices.extend(winding.map(|corner| first + corner));
+        let row_length = PRINT_COLUMNS + 1;
+        for down in 0..PRINT_ROWS {
+            for across in 0..PRINT_COLUMNS {
+                let corner = first + down * row_length + across;
+                let next = corner + 1;
+                let below = corner + row_length;
+                let opposite = below + 1;
+                indices.extend(match print.foot {
+                    Foot::Left => [corner, next, opposite, corner, opposite, below],
+                    Foot::Right => [corner, below, opposite, corner, opposite, next],
+                });
+            }
+        }
     }
     Mesh::new(
         PrimitiveTopology::TriangleList,

@@ -3,6 +3,7 @@ use bevy::image::{
     ImageAddressMode, ImageArrayLayout, ImageFilterMode, ImageLoaderSettings, ImageSampler,
     ImageSamplerDescriptor,
 };
+use bevy::light::NotShadowCaster;
 use bevy::pbr::{ExtendedMaterial, MaterialExtension};
 use bevy::prelude::*;
 use bevy::render::render_resource::{
@@ -19,6 +20,7 @@ use crate::dungeon_art::PendingMipmaps;
 use crate::session::{SessionEntity, SessionSet, session_started};
 use crate::simulation_bridge::SimulationWorld;
 use crate::surface_relief::ReliefShown;
+use crate::terrain::Terrain;
 
 const GROUND_SHADER: &str = "shaders/refuge_ground.wesl";
 const LAYER_COLORS: &str = "environment/refuge/ground_layers.png";
@@ -29,6 +31,7 @@ const NOISE_OCTAVES: [(f32, f32); 4] = [(1.0, 0.45), (2.3, 0.27), (5.1, 0.17), (
 const BROAD_NOISE_SCALE: f32 = 0.22;
 const GRASS_NOISE_SCALE: f32 = 0.3;
 const FINE_NOISE_SCALE: f32 = 0.6;
+const FINE_SEED: u32 = 31;
 const SNOW_OUTSIDE: f32 = 0.92;
 const SNOW_IN_THE_YARD: f32 = 0.26;
 const SNOW_DRIFT_EDGES: (f32, f32) = (-0.8, 3.2);
@@ -143,7 +146,7 @@ impl RefugeGround {
         let broad = layered_noise(point * BROAD_NOISE_SCALE, 1);
         let drying = layered_noise(point * BROAD_NOISE_SCALE, 11);
         let growing = layered_noise(point * GRASS_NOISE_SCALE, 21);
-        let fine = layered_noise(point * FINE_NOISE_SCALE, 31);
+        let fine = layered_noise(point * FINE_NOISE_SCALE, FINE_SEED);
         let from_fire = point.distance(self.bonfire);
         let trail = self.trail_at(point, fine);
         let shelter = self
@@ -193,6 +196,13 @@ impl RefugeGround {
         }
     }
 
+    pub fn smooth_trail_share(&self, point: Vec2) -> f32 {
+        self.trail_at(
+            point,
+            value_noise(point * FINE_NOISE_SCALE, FINE_SEED) - 0.5,
+        )
+    }
+
     fn trail_at(&self, point: Vec2, fine: f32) -> f32 {
         let wander = fine * 1.6;
         let to_gate = self.gate.map_or(0.0, |gate| {
@@ -231,18 +241,18 @@ fn in_front_of(prop: &Prop, distance: f32) -> Vec2 {
     ground_vec(prop.position) + Vec2::new(prop.yaw.sin(), prop.yaw.cos()) * distance
 }
 
-fn depth_inside_palisade(point: Vec2) -> f32 {
+pub fn depth_inside_palisade(point: Vec2) -> f32 {
     (point.x + REFUGE_PALISADE_HALF_WIDTH)
         .min(refuge_palisade_east(point.y) - point.x)
         .min(point.y - REFUGE_PALISADE_BACK)
         .min(refuge_palisade_south(point.x) - point.y)
 }
 
-fn ground_vec(vector: GroundVector) -> Vec2 {
+pub fn ground_vec(vector: GroundVector) -> Vec2 {
     Vec2::new(vector.x, vector.z)
 }
 
-fn smooth_step((start, end): (f32, f32), value: f32) -> f32 {
+pub fn smooth_step((start, end): (f32, f32), value: f32) -> f32 {
     let share = ((value - start) / (end - start)).clamp(0.0, 1.0);
     share * share * (3.0 - 2.0 * share)
 }
@@ -263,7 +273,7 @@ fn lattice(x: i32, z: i32, seed: u32) -> f32 {
     ((mixed ^ (mixed >> 16)) & 0xffff) as f32 / 65535.0
 }
 
-fn value_noise(point: Vec2, seed: u32) -> f32 {
+pub fn value_noise(point: Vec2, seed: u32) -> f32 {
     let cell = point.floor().as_ivec2();
     let local = point - point.floor();
     let blend = local * local * (Vec2::splat(3.0) - 2.0 * local);
@@ -273,7 +283,7 @@ fn value_noise(point: Vec2, seed: u32) -> f32 {
     near.lerp(far, blend.y)
 }
 
-fn layered_noise(point: Vec2, seed: u32) -> f32 {
+pub fn layered_noise(point: Vec2, seed: u32) -> f32 {
     NOISE_OCTAVES
         .iter()
         .zip(seed..)
@@ -332,11 +342,16 @@ fn spawn_refuge_ground(
     simulation: Res<SimulationWorld>,
     asset_server: Res<AssetServer>,
     relief: Res<ReliefShown>,
+    terrain: Res<Terrain>,
     mut pending_mipmaps: ResMut<PendingMipmaps>,
     mut images: ResMut<Assets<Image>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<GroundMaterial>>,
 ) {
+    let Some(mesh) = terrain.mesh() else {
+        return;
+    };
+    let mesh = meshes.add(mesh);
     let ground = RefugeGround::of(&simulation.0);
     for area in simulation.0.layout().areas() {
         if area.kind != AreaKind::Ground {
@@ -344,7 +359,6 @@ fn spawn_refuge_ground(
         }
         let min = ground_vec(area.min);
         let size = ground_vec(area.max) - min;
-        let center = min + size * 0.5;
         let layer_colors = layered_texture(&asset_server, LAYER_COLORS, true);
         let layer_normals = layered_texture(&asset_server, LAYER_NORMALS, false);
         pending_mipmaps.request(layer_colors.clone());
@@ -352,7 +366,7 @@ fn spawn_refuge_ground(
         commands.spawn((
             Name::new("RefugeGround"),
             SessionEntity,
-            Mesh3d(meshes.add(Plane3d::default().mesh().size(size.x, size.y))),
+            Mesh3d(mesh.clone()),
             MeshMaterial3d(materials.add(GroundMaterial {
                 base: StandardMaterial::default(),
                 extension: GroundBlend {
@@ -365,7 +379,7 @@ fn spawn_refuge_ground(
                     cover_map: images.add(cover_map(&ground, area)),
                 },
             })),
-            Transform::from_xyz(center.x, 0.0, center.y),
+            NotShadowCaster,
         ));
     }
 }

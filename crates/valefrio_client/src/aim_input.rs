@@ -7,6 +7,7 @@ use crate::follow_camera::FollowCamera;
 use crate::pause_menu::pause_menu_closed;
 use crate::post_processing::RetroScreen;
 use crate::simulation_bridge::{PendingCommands, SimulationSet, SimulationWorld};
+use crate::terrain::Terrain;
 
 const AIM_PLANE_HEIGHT: f32 = 0.9;
 const MIN_MOUSE_AIM_DISTANCE: f32 = 0.25;
@@ -76,6 +77,7 @@ fn read_mouse_aim(
     cameras: Query<(&Camera, &GlobalTransform), With<FollowCamera>>,
     screen: Res<RetroScreen>,
     simulation: Res<SimulationWorld>,
+    terrain: Res<Terrain>,
     mut aim: ResMut<AimState>,
 ) {
     if aim.device != AimDevice::Mouse {
@@ -94,12 +96,12 @@ fn read_mouse_aim(
     let Ok(ray) = camera.viewport_to_world(camera_transform, cursor) else {
         return;
     };
-    let plane_origin = Vec3::Y * AIM_PLANE_HEIGHT;
+    let hero = simulation.0.player().position;
+    let plane_origin = terrain.point_on_ground(hero) + Vec3::Y * AIM_PLANE_HEIGHT;
     let Some(distance) = ray.intersect_plane(plane_origin, InfinitePlane3d::new(Vec3::Y)) else {
         return;
     };
     let target = ray.get_point(distance);
-    let hero = simulation.0.player().position;
     let direction = Vec2::new(target.x - hero.x, target.z - hero.z);
     if direction.length() >= MIN_MOUSE_AIM_DISTANCE {
         aim.direction = Some(direction);
