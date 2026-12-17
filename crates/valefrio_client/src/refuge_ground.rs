@@ -1,7 +1,6 @@
 use bevy::asset::RenderAssetUsages;
 use bevy::image::{
-    ImageAddressMode, ImageArrayLayout, ImageFilterMode, ImageLoaderSettings, ImageSampler,
-    ImageSamplerDescriptor,
+    ImageAddressMode, ImageArrayLayout, ImageLoaderSettings, ImageSampler, ImageSamplerDescriptor,
 };
 use bevy::light::NotShadowCaster;
 use bevy::pbr::{ExtendedMaterial, MaterialExtension};
@@ -16,6 +15,7 @@ use valefrio_sim::{
     refuge_palisade_south,
 };
 
+use crate::cart_ruts::{CartRoutes, MAX_RUT_POINTS};
 use crate::dungeon_art::PendingMipmaps;
 use crate::session::{SessionEntity, SessionSet, session_started};
 use crate::simulation_bridge::SimulationWorld;
@@ -28,6 +28,7 @@ const LAYER_NORMALS: &str = "environment/refuge/ground_layers_normal.png";
 const LAYER_COUNT: u32 = 5;
 const COVER_CELLS_PER_METRE: f32 = 8.0;
 const NOISE_OCTAVES: [(f32, f32); 4] = [(1.0, 0.45), (2.3, 0.27), (5.1, 0.17), (11.0, 0.11)];
+const LAYER_ANISOTROPY: u16 = 16;
 const BROAD_NOISE_SCALE: f32 = 0.22;
 const GRASS_NOISE_SCALE: f32 = 0.3;
 const FINE_NOISE_SCALE: f32 = 0.6;
@@ -71,6 +72,9 @@ type GroundMaterial = ExtendedMaterial<StandardMaterial, GroundBlend>;
 struct GroundSettings {
     area: Vec4,
     relief: Vec4,
+    rut_bounds: Vec4,
+    rut_ends: Vec4,
+    rut_points: [Vec4; MAX_RUT_POINTS],
 }
 
 #[derive(Asset, AsBindGroup, TypePath, Debug, Clone)]
@@ -327,9 +331,8 @@ fn layered_texture(asset_server: &AssetServer, path: &'static str, is_srgb: bool
         .with_settings(move |settings: &mut ImageLoaderSettings| {
             settings.is_srgb = is_srgb;
             settings.array_layout = Some(ImageArrayLayout::RowCount { rows: LAYER_COUNT });
-            let mut descriptor = ImageSamplerDescriptor::nearest();
-            descriptor.min_filter = ImageFilterMode::Linear;
-            descriptor.mipmap_filter = ImageFilterMode::Linear;
+            let mut descriptor = ImageSamplerDescriptor::linear();
+            descriptor.anisotropy_clamp = LAYER_ANISOTROPY;
             descriptor.set_address_mode(ImageAddressMode::Repeat);
             settings.sampler = ImageSampler::Descriptor(descriptor);
         })
@@ -352,6 +355,12 @@ fn spawn_refuge_ground(
         return;
     };
     let mesh = meshes.add(mesh);
+    let route = CartRoutes::of(&simulation.0);
+    let rut_ends = route.as_ref().map_or(Vec4::ZERO, CartRoutes::route_ends);
+    let rut_bounds = route.as_ref().map_or(Vec4::ZERO, CartRoutes::bounds);
+    let rut_points = route
+        .as_ref()
+        .map_or([Vec4::ZERO; MAX_RUT_POINTS], CartRoutes::packed_points);
     let ground = RefugeGround::of(&simulation.0);
     for area in simulation.0.layout().areas() {
         if area.kind != AreaKind::Ground {
@@ -373,6 +382,9 @@ fn spawn_refuge_ground(
                     settings: GroundSettings {
                         area: min.extend(size.x).extend(size.y),
                         relief: relief_setting(&relief),
+                        rut_bounds,
+                        rut_ends,
+                        rut_points,
                     },
                     layer_colors,
                     layer_normals,
@@ -398,7 +410,7 @@ fn apply_ground_relief(
     }
     for ground in &grounds {
         if let Some(mut material) = materials.get_mut(&ground.0) {
-            material.extension.settings.relief = relief_setting(&relief);
+            material.extension.settings.relief.x = relief_setting(&relief).x;
         }
     }
 }

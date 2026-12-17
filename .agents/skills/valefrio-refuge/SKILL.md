@@ -57,6 +57,10 @@ Reworked in December 2026 (`refuge_ground.rs`, `assets/shaders/refuge_ground.wes
 - **Relief:** normals are computed in the shader (the ground is flat), so it needs no tangents; `F6` reaches it through `ReliefShown`.
 - **Unused since then:** the old `ground_dirt`, `ground_frost`, `ground_puddle` and similar PNGs are still in `assets/environment/refuge/`. Puddles and wheel ruts are not in the new ground.
 
+### Ground sharpness
+
+The high camera sees the ground at a slant, and plain mipmapping blurs it there (the user saw the smooth dirt by the bonfire as "foggy"). The layer textures use a linear sampler with 16× anisotropic filtering (`LAYER_ANISOTROPY`; anisotropy needs every filter linear, so the magnification is linear too, which never shows at this camera distance) and a −0.5 mip bias in the shader (`SHARPENING_BIAS`). The layer edges (`EDGE_SOFTNESS` 0.07) and the swap between the straight and turned copies (`smoothstep(0.46, 0.54)`) are kept narrow, because averaging two textures wipes their detail.
+
 ### Relief (`terrain.rs`, December 2026)
 
 The refuge ground has real height, **visual only**: the simulation stays flat, so collision, sight and combat did not change.
@@ -68,6 +72,23 @@ The refuge ground has real height, **visual only**: the simulation stays flat, s
 - **Reading from above:** height alone barely shows from the high camera, so the grid also bakes, from each point's height minus the average around it (5 m blur): snow on the crests (`crest_snow`, vertex color green, wind-swept rises; the footprints take it too) and darker hollows (`shade`, vertex color red, 0.7–1.08 on the base color). Both off on the building pads.
 - **Look:** the mesh normals exaggerate the slope 2.6× (`SHADING_SLOPE_BOOST`) because the high camera flattens gentle rises; the ground shader adds the texture relief on top. The ground casts no shadow (no acne on its own slopes). The mist box starts 0.2 m below 0.
 - **Tests** (`cargo test -p valefrio_client`): every building and villager on level ground, the palisade never floating, the yard never steeper than 0.4 where the hero walks and at least 0.35 m of total height. Raising a height or narrowing a pad usually breaks the slope test next to the palisade or a building: fix the pad level rather than the limit.
+
+### Tufts and twigs (`refuge_tufts.rs`, December 2026)
+
+- **Art:** the GPT sheet `Models/refuge/reference/ground_tufts.png` (4 × 3 sprites on magenta: grass, weeds and thistles, twig piles, a branch and a bare bush). `tools/build_tuft_textures.py` keys out the magenta, **removes the spill** (the sheet's pixels are blended with magenta, so blue is held under green and red under 1.28 × green; without it every blade gets a pink rim), crops each sprite, shrinks it 2.4× with nearest and packs `assets/environment/refuge/tufts.png` (512 × 384, cells of 128). It prints each sprite's rect, which goes into `SPRITES`; previews go to `screenshots/tufts/`.
+- **Look:** two crossed vertical quads per tuft, alpha mask, double sided, normals pointing up (so they light like the ground instead of going black edge-on), no shadows, nearest sampling.
+- **Placement** (`scatter`, deterministic `StreakDice` seed): a jittered 0.75 m grid. Never on a trail (`smooth_trail_share` > 0.18), within 3.8 m of the bonfire, 0.2 m of any collider, or near villagers and containers. Inside, the chance follows the distance to the palisade, to the buildings, and the grass cover; outside, a flat 32%. The mix of grass, weeds, twigs and bushes depends on the surroundings (more twigs by buildings, more bushes outside). About 1,700 tufts, 165 inside.
+
+### Cart ruts (`cart_ruts.rs`, December 2026)
+
+- `CartRoutes::of` builds two **round trips** from control points tied to the gate, the barricade, the bonfire stump and the storehouse (`STOP_IN_FRONT_OF_THE_STOREHOUSE`): one comes in east of the barricade and leaves west of it, the other the reverse. At the storehouse each makes a U-turn away from the building (`Turn`: a tight one and a wide one), so the ruts never just end there (the user did not want the cart to look like it backed out). The return west of the barricade goes around the stump (`AROUND_THE_STUMP`) and below the barricade's corner (`HEADING_HOME`). Each trip is split in two drawn paths, in and out (4 in all, `MAX_RUT_PATHS`), at most 88 points (`MAX_RUT_POINTS`, the same as the shader array); `route_ends` gives where each path ends (`GroundSettings::rut_ends`).
+- Each point is packed as `(x, z, along, spread)`: `along` is the distance from the start of its route and restarts at 0 for the next route (that is how the shader knows where a route ends: a segment whose `along` does not grow is skipped); `spread` is how far the passes may wander there (clearance to the nearest collider minus gauge and wheel room, up to 0.45 m), so they bunch up in the funnel by the barricade.
+- **Drawn in the shader, not in the height map:** a rut is about 0.2 m wide, narrower than the 0.25 m terrain grid, and as geometry it would also make a step under the hero's feet. `rut_profile` finds the closest segment, its signed lateral distance, `along` and `spread`, and draws **four passes** (`RUT_PASS_*`: each drifts sideways by a sine of `along` with its own bias, wave and phase, and is weaker than the last), each a pair of grooves at ±`RUT_HALF_GAUGE` with a raised lip. Its gradient tilts the normal (`RUT_DEPTH` 0.05 m) and the inside turns to dark wet mud.
+- **Each path drawn on its own:** `route_grooves` runs once per path and the results are combined with `max`, so where the routes cross, one set of grooves runs over the other. Picking only the closest route per pixel (the first version) merged both into one track in the corridor and made a hard Y where they split, as if the cart broke in two. The paths take different lanes through the gate corridor (the `through_the_gate` lane offsets), so going in and coming out show as separate tracks, their passes drift out of step (`RUT_ROUTE_PHASE`) and the west one is a little fainter (`RUT_ROUTE_STRENGTH`).
+- **No round caps:** the distance to a polyline curves around its ends, which drew a U joining both wheels at the end of the route (the user caught it). A point whose projection falls before the first or after the last segment of a route gets no rut.
+- **Gauge:** a hand cart, 1.2 m between wheels, because the gap between the barricade's corner and the funnel's diagonal palisade is only 1.55 m. Keep the Rust and shader `RUT_HALF_GAUGE` equal.
+- **Test:** no wheel of any pass (gauge plus `spread`) comes within 0.05 m of a collider except the gate; the bonfire seats count too. Moving a building usually means retuning the control points; map the free space first, as was done for the funnel.
+- Tufts keep clear of the widest pass (`RUT_HALF_GAUGE + MAX_PASS_SPREAD + RUTS_KEPT_CLEAR`).
 
 ### Footprints (`footprints.rs`, December 2026)
 

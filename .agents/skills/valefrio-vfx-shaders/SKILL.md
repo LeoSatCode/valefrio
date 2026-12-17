@@ -94,3 +94,8 @@ Build, clippy and `cargo test` cannot see a shader: WESL compiles when the effec
 - The bonfire pot (December 2026) holds an orange stew (`bonfire_stew`, a disc inside the rim in `build_bonfire.py`) with a fainter steam look of its own: 7 pale puffs at 0.18 opacity, up to 0.6 m, small drift.
 - Puffs face the camera fully (not only around the vertical like flame sheets): `turn_steam_to_camera` in `PostUpdate` after propagation sets `parent_rotation.inverse() * camera_rotation * spin`, because the camera looks down from above.
 - Blending is `AlphaMode::Premultiplied` (it hides what is behind, like the mist), no prepass, no shadows. The shader is a domain-warped value-noise billow with a ragged edge, stepped into `STEAM_LEVELS` bands for the PS1 look, and thins out with age.
+
+## Reserved words and the silent fallback
+
+WESL reserves many plain English words that WGSL itself allows, among them `from` and `pass` (both broke the ground shader in December 2026). A shader that fails to compile does not stop the game: the material just draws nothing useful (the refuge ground went blank) and the only sign is an `ERROR ... failed to process shader` line in the log. The log is coloured with ANSI codes, so a plain `grep ERROR` can miss it: strip them first (`sed 's/\x1b\[[0-9;]*m//g' log | grep -E "ERROR|error:" -A3`) and always check the log of **this** run after changing a `.wesl`. Prefer names like `start`/`finish`, `trip`, `away` over `from`/`to`, `pass`, `offset`.
+

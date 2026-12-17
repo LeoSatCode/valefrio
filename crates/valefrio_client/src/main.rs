@@ -4,6 +4,7 @@ mod anvil_sparks;
 mod arena;
 mod audio_mixer;
 mod capture;
+mod cart_ruts;
 mod cauldron_brew;
 mod combat_feedback;
 mod containers;
@@ -32,6 +33,7 @@ mod post_processing;
 mod refuge_art;
 mod refuge_ground;
 mod refuge_mist;
+mod refuge_tufts;
 mod session;
 mod simulation_bridge;
 mod stamina_bar;
@@ -80,6 +82,7 @@ use post_processing::PostProcessingPlugin;
 use refuge_art::RefugeArtPlugin;
 use refuge_ground::RefugeGroundPlugin;
 use refuge_mist::RefugeMistPlugin;
+use refuge_tufts::RefugeTuftsPlugin;
 use session::SessionPlugin;
 use simulation_bridge::SimulationBridgePlugin;
 use stamina_bar::StaminaBarPlugin;
@@ -108,7 +111,12 @@ fn main() -> AppExit {
             (
                 ArenaPlugin,
                 DungeonArtPlugin,
-                (TerrainPlugin, RefugeGroundPlugin, FootprintsPlugin),
+                (
+                    TerrainPlugin,
+                    RefugeGroundPlugin,
+                    FootprintsPlugin,
+                    RefugeTuftsPlugin,
+                ),
                 SurfaceReliefPlugin,
                 RefugeArtPlugin,
                 RefugeMistPlugin,

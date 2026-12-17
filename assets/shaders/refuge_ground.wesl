@@ -10,13 +10,30 @@ const GRASS: u32 = 4u;
 const LAYERS: u32 = 5u;
 const TILE_METRES: f32 = 2.0;
 const EDGE_RAGGEDNESS: f32 = 0.55;
-const EDGE_SOFTNESS: f32 = 0.14;
+const EDGE_SOFTNESS: f32 = 0.07;
+const SHARPENING_BIAS: f32 = -0.5;
 const REPEAT_BREAK_SCALE: f32 = 0.43;
 const SLUSH_MUD_SHARE: f32 = 0.42;
+const RUT_HALF_GAUGE: f32 = 0.6;
+const RUT_HALF_WIDTH: f32 = 0.1;
+const RUT_DEPTH: f32 = 0.05;
+const RUT_LIP: f32 = 0.35;
+const RUT_WOBBLE: f32 = 0.035;
+const RUT_STEP: f32 = 0.02;
+const RUT_PASSES: u32 = 4u;
+const RUT_ROUTE_PHASE: f32 = 2.3;
+const RUT_ROUTE_STRENGTH = array<f32, 4>(1.0, 0.9, 0.8, 0.72);
+const RUT_PASS_STRENGTH = array<f32, 4>(1.0, 0.75, 0.55, 0.4);
+const RUT_PASS_BIAS = array<f32, 4>(0.0, 0.4, -0.45, 0.15);
+const RUT_PASS_WAVE = array<f32, 4>(0.31, 0.47, 0.23, 0.39);
+const RUT_PASS_PHASE = array<f32, 4>(0.0, 1.7, 3.9, 5.2);
 
 struct GroundSettings {
     area: vec4<f32>,
     relief: vec4<f32>,
+    rut_bounds: vec4<f32>,
+    rut_ends: vec4<f32>,
+    rut_points: array<vec4<f32>, 88>,
 }
 
 struct LayerSample {
@@ -49,11 +66,11 @@ fn value_noise(point: vec2<f32>) -> f32 {
 
 fn sample_layer(layer: u32, uv: vec2<f32>, turned_share: f32) -> LayerSample {
     let turned_uv = vec2<f32>(uv.y, -uv.x) + vec2<f32>(0.375, 0.625);
-    let straight = textureSample(layer_colors, layer_sampler, uv, layer);
-    let turned = textureSample(layer_colors, layer_sampler, turned_uv, layer);
-    let straight_normal = textureSample(layer_normals, layer_sampler, uv, layer).xyz * 2.0 - 1.0;
-    let turned_normal = textureSample(layer_normals, layer_sampler, turned_uv, layer).xyz * 2.0 - 1.0;
-    let share = smoothstep(0.35, 0.65, turned_share + (turned.a - straight.a) * 0.3);
+    let straight = textureSampleBias(layer_colors, layer_sampler, uv, layer, SHARPENING_BIAS);
+    let turned = textureSampleBias(layer_colors, layer_sampler, turned_uv, layer, SHARPENING_BIAS);
+    let straight_normal = textureSampleBias(layer_normals, layer_sampler, uv, layer, SHARPENING_BIAS).xyz * 2.0 - 1.0;
+    let turned_normal = textureSampleBias(layer_normals, layer_sampler, turned_uv, layer, SHARPENING_BIAS).xyz * 2.0 - 1.0;
+    let share = smoothstep(0.46, 0.54, turned_share + (turned.a - straight.a) * 0.3);
     var sampled: LayerSample;
     sampled.color = mix(straight.rgb, turned.rgb, share);
     sampled.height = mix(straight.a, turned.a, share);
@@ -63,6 +80,65 @@ fn sample_layer(layer: u32, uv: vec2<f32>, turned_share: f32) -> LayerSample {
         share,
     );
     return sampled;
+}
+
+fn route_grooves(point: vec2<f32>, begin: u32, end: u32, route: f32) -> vec2<f32> {
+    var closest = 1000.0;
+    var lateral = 0.0;
+    var along = 0.0;
+    var spread = 0.0;
+    var past_an_end = false;
+    for (var index = begin + 1u; index < end; index++) {
+        let start = ground.rut_points[index - 1u];
+        let finish = ground.rut_points[index];
+        let course = finish.xy - start.xy;
+        let reach = dot(point - start.xy, course) / max(dot(course, course), 0.0001);
+        let share = clamp(reach, 0.0, 1.0);
+        let away = point - start.xy - course * share;
+        let distance = length(away);
+        if distance < closest {
+            closest = distance;
+            lateral = sign(course.x * away.y - course.y * away.x) * distance;
+            along = mix(start.z, finish.z, share);
+            spread = mix(start.w, finish.w, share);
+            past_an_end = (index == begin + 1u && reach < 0.0) || (index + 1u == end && reach > 1.0);
+        }
+    }
+    if past_an_end || closest > RUT_HALF_GAUGE + RUT_HALF_WIDTH * 3.0 + spread {
+        return vec2<f32>(0.0);
+    }
+    let wobble = (value_noise(point * 3.1 + route * 7.3) - 0.5) * RUT_WOBBLE;
+    var sunk = 0.0;
+    var lip = 0.0;
+    for (var trip = 0u; trip < RUT_PASSES; trip++) {
+        let phase = RUT_PASS_PHASE[trip] + route * RUT_ROUTE_PHASE;
+        let drift = RUT_PASS_BIAS[trip] + 0.55 * sin(along * RUT_PASS_WAVE[trip] + phase);
+        let center = lateral - spread * clamp(drift, -1.0, 1.0);
+        let groove = min(abs(center - RUT_HALF_GAUGE), abs(center + RUT_HALF_GAUGE)) + wobble;
+        let strength = RUT_PASS_STRENGTH[trip] * RUT_ROUTE_STRENGTH[u32(route)];
+        sunk = max(sunk, strength * (1.0 - smoothstep(RUT_HALF_WIDTH * 0.35, RUT_HALF_WIDTH, groove)));
+        lip = max(lip, strength * smoothstep(RUT_HALF_WIDTH * 0.8, RUT_HALF_WIDTH * 1.3, groove)
+            * (1.0 - smoothstep(RUT_HALF_WIDTH * 1.3, RUT_HALF_WIDTH * 2.4, groove)));
+    }
+    return vec2<f32>(sunk, lip);
+}
+
+fn rut_profile(point: vec2<f32>) -> f32 {
+    var sunk = 0.0;
+    var lip = 0.0;
+    var begin = 0u;
+    for (var path = 0u; path < 4u; path++) {
+        let end = u32(ground.rut_ends[path]);
+        let grooves = route_grooves(point, begin, end, f32(path));
+        sunk = max(sunk, grooves.x);
+        lip = max(lip, grooves.y);
+        begin = end;
+    }
+    return sunk - RUT_LIP * lip * (1.0 - sunk);
+}
+
+fn near_the_ruts(point: vec2<f32>) -> bool {
+    return ground.rut_ends.w > 1.0 && all(point >= ground.rut_bounds.xy) && all(point <= ground.rut_bounds.zw);
 }
 
 @fragment
@@ -90,6 +166,15 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let dampness = smoothstep(0.0, 0.35, snow);
     layers[MUD].color *= 1.0 - 0.25 * dampness;
 
+    var rut = 0.0;
+    var rut_slope = vec2<f32>(0.0);
+    if near_the_ruts(point) {
+        rut = rut_profile(point);
+        rut_slope = vec2<f32>(
+            rut_profile(point + vec2<f32>(RUT_STEP, 0.0)) - rut,
+            rut_profile(point + vec2<f32>(0.0, RUT_STEP)) - rut,
+        ) * RUT_DEPTH / RUT_STEP;
+    }
     let roughness_by_layer = array<f32, 5>(mix(0.78, 0.55, dampness), 0.97, mix(0.88, 0.7, slush), 0.92, 0.97);
     var color = vec3<f32>(0.0);
     var normal = vec3<f32>(0.0);
@@ -103,12 +188,15 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         total += share;
     }
     total = max(total, 0.0001);
+    let rut_mud = layers[MUD].color * 0.55 * total;
+    color = mix(color, rut_mud, clamp(rut, 0.0, 1.0) * 0.8);
+    roughness = mix(roughness, 0.5 * total, clamp(rut, 0.0, 1.0));
     let broad_shade = 0.86 + 0.28 * value_noise(point * 0.31 + vec2<f32>(17.0, 5.0));
     pbr_input.material.base_color = vec4<f32>(color / total * broad_shade * in.color.r, 1.0);
     pbr_input.material.perceptual_roughness = roughness / total;
     let relief = mix(vec3<f32>(0.0, 1.0, 0.0), normal / total, ground.relief.x);
     let slope = normalize(in.world_normal);
-    let rise = slope.xz / max(slope.y, 0.1) + relief.xz / max(relief.y, 0.1);
+    let rise = slope.xz / max(slope.y, 0.1) + relief.xz / max(relief.y, 0.1) + rut_slope;
     pbr_input.N = normalize(vec3<f32>(rise.x, 1.0, rise.y));
 
     var out: FragmentOutput;
