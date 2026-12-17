@@ -7,6 +7,7 @@ use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
 use valefrio_sim::{AreaKind, GroundVector, Prop, PropKind, Simulation};
 
+use crate::arena::PlayerAvatar;
 use crate::cart_ruts::{CartRoutes, MAX_PASS_SPREAD, RUT_HALF_GAUGE};
 use crate::refuge_ground::{RefugeGround, depth_inside_palisade, ground_vec, smooth_step};
 use crate::session::{SessionEntity, SessionSet, session_started};
@@ -32,6 +33,12 @@ const OPEN_YARD_SHARE: f32 = 0.03;
 const OUTSIDE_SHARE: f32 = 0.32;
 const SINK_INTO_GROUND: f32 = 0.02;
 const SIZE_JITTER: (f32, f32) = (0.8, 1.25);
+const PUSH_REACH: f32 = 0.65;
+const MAX_BEND: f32 = 0.8;
+const BEND_STIFFNESS: f32 = 55.0;
+const BEND_DAMPING: f32 = 5.0;
+const LONGEST_STEP: f32 = 1.0 / 30.0;
+const AT_REST: f32 = 0.001;
 
 #[derive(Clone, Copy, PartialEq)]
 enum TuftKind {
@@ -39,6 +46,25 @@ enum TuftKind {
     Weeds,
     Twigs,
     Bush,
+}
+
+impl TuftKind {
+    fn flexibility(self) -> Option<f32> {
+        match self {
+            Self::Grass => Some(1.0),
+            Self::Weeds => Some(0.85),
+            Self::Bush => Some(0.45),
+            Self::Twigs => None,
+        }
+    }
+}
+
+#[derive(Component)]
+struct TuftSway {
+    rest: Quat,
+    flexibility: f32,
+    bend: Vec2,
+    speed: Vec2,
 }
 
 struct TuftSprite {
@@ -86,9 +112,12 @@ impl Plugin for RefugeTuftsPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Startup, spawn_tufts).add_systems(
             Update,
-            spawn_tufts
-                .in_set(SessionSet::Respawn)
-                .run_if(session_started),
+            (
+                spawn_tufts
+                    .in_set(SessionSet::Respawn)
+                    .run_if(session_started),
+                sway_tufts,
+            ),
         );
     }
 }
@@ -140,17 +169,77 @@ fn spawn_tufts(
         .collect();
     for tuft in tufts {
         let ground = terrain.height_at(tuft.position) - SINK_INTO_GROUND;
-        commands.spawn((
+        let rest = Quat::from_rotation_y(tuft.yaw);
+        let mut entity = commands.spawn((
             Name::new("Tuft"),
             SessionEntity,
             Mesh3d(sprite_meshes[tuft.sprite].clone()),
             MeshMaterial3d(material.clone()),
             NotShadowCaster,
             Transform::from_xyz(tuft.position.x, ground, tuft.position.y)
-                .with_rotation(Quat::from_rotation_y(tuft.yaw))
+                .with_rotation(rest)
                 .with_scale(Vec3::splat(tuft.scale)),
         ));
+        if let Some(flexibility) = SPRITES[tuft.sprite].kind.flexibility() {
+            entity.insert(TuftSway {
+                rest,
+                flexibility,
+                bend: Vec2::ZERO,
+                speed: Vec2::ZERO,
+            });
+        }
     }
+}
+
+fn sway_tufts(
+    time: Res<Time>,
+    heroes: Query<&Transform, (With<PlayerAvatar>, Without<TuftSway>)>,
+    mut tufts: Query<(&mut Transform, &mut TuftSway)>,
+) {
+    let Ok(hero) = heroes.single() else {
+        return;
+    };
+    let hero = hero.translation.xz();
+    let step = time.delta_secs().min(LONGEST_STEP);
+    for (mut transform, mut sway) in &mut tufts {
+        let away = transform.translation.xz() - hero;
+        let distance = away.length();
+        let pushed = distance < PUSH_REACH;
+        if !pushed && sway.bend.length() < AT_REST && sway.speed.length() < AT_REST {
+            if sway.bend != Vec2::ZERO {
+                sway.bend = Vec2::ZERO;
+                sway.speed = Vec2::ZERO;
+                transform.rotation = sway.rest;
+            }
+            continue;
+        }
+        let target = if pushed {
+            away.try_normalize().unwrap_or(Vec2::X)
+                * (1.0 - distance / PUSH_REACH).sqrt()
+                * MAX_BEND
+                * sway.flexibility
+        } else {
+            Vec2::ZERO
+        };
+        let pull = (target - sway.bend) * BEND_STIFFNESS - sway.speed * BEND_DAMPING;
+        sway.speed += pull * step;
+        let speed = sway.speed;
+        sway.bend += speed * step;
+        transform.rotation = bent(sway.bend) * sway.rest;
+    }
+}
+
+fn bent(bend: Vec2) -> Quat {
+    let angle = bend.length();
+    if angle < AT_REST {
+        return Quat::IDENTITY;
+    }
+    Quat::from_axis_angle(Vec3::new(bend.y, 0.0, -bend.x) / angle, angle)
+}
+
+#[cfg(test)]
+fn tip_after_bending(bend: Vec2) -> Vec3 {
+    bent(bend) * Vec3::Y
 }
 
 fn crossed_quads(sprite: &TuftSprite) -> Mesh {
@@ -326,6 +415,14 @@ fn pick_sprite(surroundings: Surroundings, dice: &mut StreakDice) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_tuft_bends_away_from_whoever_pushes_it() {
+        let tip = tip_after_bending(Vec2::new(0.5, 0.0));
+        assert!(tip.x > 0.4 && tip.z.abs() < 0.001);
+        let tip = tip_after_bending(Vec2::new(0.0, -0.5));
+        assert!(tip.z < -0.4 && tip.x.abs() < 0.001);
+    }
 
     #[test]
     fn tufts_grow_only_in_the_refuge_and_never_on_its_trails() {
