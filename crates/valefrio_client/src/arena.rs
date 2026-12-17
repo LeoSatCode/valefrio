@@ -132,6 +132,26 @@ fn apply_player_moves(
                     interp.current = Vec3::new(position.x, 0.0, position.z);
                     HeroPose::Idle
                 }
+                SimulationEvent::PlayerSittingDown { position, facing } => {
+                    interp.current = Vec3::new(position.x, 0.0, position.z);
+                    target_facing.0 = facing_rotation(facing);
+                    HeroPose::SitDown
+                }
+                SimulationEvent::PlayerSatDown { position, facing } => {
+                    interp.current = Vec3::new(position.x, 0.0, position.z);
+                    target_facing.0 = facing_rotation(facing);
+                    HeroPose::Sit
+                }
+                SimulationEvent::PlayerStandingUp { position, facing } => {
+                    interp.current = Vec3::new(position.x, 0.0, position.z);
+                    target_facing.0 = facing_rotation(facing);
+                    HeroPose::StandUp
+                }
+                SimulationEvent::PlayerStoodUp { position, facing } => {
+                    interp.current = Vec3::new(position.x, 0.0, position.z);
+                    target_facing.0 = facing_rotation(facing);
+                    HeroPose::Idle
+                }
                 SimulationEvent::PlayerAttacked { facing, heavy, .. } => {
                     target_facing.0 = facing_rotation(facing);
                     if heavy {

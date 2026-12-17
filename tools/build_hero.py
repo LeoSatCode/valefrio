@@ -1,3 +1,4 @@
+import math
 import sys
 from pathlib import Path
 
@@ -8,7 +9,26 @@ from mathutils import Matrix, Vector
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from measure_arm_spread import check_arm_spread
 from shield_recoil import steady_shield_arm, upper_body_over_walking_hips
-from deserter_animation import build_pose_sequence, cut_action, hang_arms, keep_held_item_off_the_ground, keep_hips_in_place, key_bone, lean_back, let_the_sword_hang, move_from_the_guard_arms, pose_of, turn_held_item
+from deserter_animation import (
+    ARM_BONES,
+    WORLD_SIDE,
+    build_pose_sequence,
+    cut_action,
+    hang_arms,
+    keep_held_item_off_the_ground,
+    keep_hips_in_place,
+    key_bone,
+    lean_back,
+    let_the_sword_hang,
+    middle_frame,
+    move_from_the_guard_arms,
+    point_bone_at,
+    pose_of,
+    set_world_matrix,
+    smoothstep,
+    turn_held_item,
+    world_matrix,
+)
 from hero_heavy_attacks import THRUST_LUNGE_FRAMES, adapt_mixamo_slash, cut_and_return, hips_travel
 from held_weapons import SHIELD_MATERIAL, SWORD_MATERIAL, append_weapons, attach_shield, attach_sword as attach_short_sword
 
@@ -31,6 +51,9 @@ CLIPS = [
     ("unarmed_walk_back", "Unarmed Walk Back.fbx"),
     ("unarmed_strafe_left", "Unarmed Strafe Left.fbx"),
     ("unarmed_strafe_right", "Unarmed Strafe Right.fbx"),
+    ("sit_idle", "Sitting Idle.fbx"),
+    ("sit_down", "Stand To Sit.fbx"),
+    ("stand_up", "Sit To Stand.fbx"),
 ]
 SWORD_AND_SHIELD_CLIPS = [
     ("sword_idle", "idle.fbx"),
@@ -61,6 +84,13 @@ SHOVE_THRUST_FRAME = 6
 SHOVE_HOLD_FRAME = 11
 SHOVE_GUARD_FRAME = 26
 SWORD_AND_SHIELD_PREVIEWS = ("grabbed", "shove")
+UNARMED_PREVIEWS = ("sit_idle", "sit_down", "stand_up")
+SEATED_ARM_OUTWARD = 0.28
+SEATED_ARM_FORWARD = 0.22
+SEATED_HAND_ABOVE_KNEE = 0.16
+SEATED_HAND_BACK_FROM_KNEE = 0.15
+STANDING_ARM_OUTWARD = 0.26
+STANDING_ELBOW_BEND_DEGREES = 15.0
 HERO_MODEL_SCALE = 0.46
 HERO_SWORD_GRIP_ALONG = 0.7
 HIPS = "mixamorig:Hips"
@@ -78,6 +108,8 @@ PREVIEW_FRACTIONS = {
     "shove": (0.0, 0.2, 0.35, 0.6, 1.0),
     "sword_hit": (0.0, 0.2, 0.35, 0.5, 0.75, 1.0),
     "sword_death": (0.0, 0.2, 0.4, 0.6, 0.8, 1.0),
+    "sit_down": (0.0, 0.35, 0.7, 1.0),
+    "stand_up": (0.0, 0.3, 0.65, 1.0),
 }
 
 SWORD_GRIP_Z = 2.55
@@ -304,13 +336,101 @@ def load_clip_action(armature, path):
     return action
 
 
-def show_held_weapons(sword_and_shield):
+def show_held_weapons(sword_and_shield, unarmed=False):
     for name, visible in (
-        ("GreatSword", not sword_and_shield),
-        ("ShortSword", sword_and_shield),
-        ("BrokenShield", sword_and_shield),
+        ("GreatSword", not unarmed and not sword_and_shield),
+        ("ShortSword", not unarmed and sword_and_shield),
+        ("BrokenShield", not unarmed and sword_and_shield),
     ):
         bpy.data.objects[name].hide_render = not visible
+
+
+def pose_seated_arms(armature, seated_weight):
+    for side, sign in (("Left", 1.0), ("Right", -1.0)):
+        upper, lower, hand = (f"mixamorig:{side}{part}" for part in ("Arm", "ForeArm", "Hand"))
+        knee = world_matrix(armature, f"mixamorig:{side}Leg").to_translation()
+        hip = world_matrix(armature, f"mixamorig:{side}UpLeg").to_translation()
+        shoulder = world_matrix(armature, upper).to_translation()
+        elbow = world_matrix(armature, lower).to_translation()
+        wrist = world_matrix(armature, hand).to_translation()
+        upper_len = (elbow - shoulder).length
+        lower_len = (wrist - elbow).length
+        outward = STANDING_ARM_OUTWARD + (SEATED_ARM_OUTWARD - STANDING_ARM_OUTWARD) * seated_weight
+        forward = SEATED_ARM_FORWARD * seated_weight
+        upper_direction = Vector((sign * outward, -forward, -1.0)).normalized()
+        point_bone_at(armature, upper, lower, shoulder + upper_direction * upper_len)
+        elbow = world_matrix(armature, lower).to_translation()
+        standing_forearm = (
+            Matrix.Rotation(math.radians(-STANDING_ELBOW_BEND_DEGREES), 3, WORLD_SIDE)
+            @ upper_direction
+        )
+        standing_target = elbow + standing_forearm * lower_len
+        seated_target = knee.lerp(hip, SEATED_HAND_BACK_FROM_KNEE) + Vector(
+            (0.0, 0.0, SEATED_HAND_ABOVE_KNEE)
+        )
+        point_bone_at(armature, lower, hand, standing_target.lerp(seated_target, seated_weight))
+
+
+def rest_seated_arms(armature, action, rest_action):
+    armature.animation_data.action = rest_action
+    bpy.context.scene.frame_set(middle_frame(rest_action))
+    rest = {name: armature.pose.bones[name].matrix_basis.copy() for name in ARM_BONES}
+    armature.animation_data.action = action
+    first, last = (int(frame) for frame in action.frame_range)
+    for frame in range(first, last + 1):
+        bpy.context.scene.frame_set(frame)
+        for name in ARM_BONES:
+            armature.pose.bones[name].matrix_basis = rest[name]
+        bpy.context.view_layer.update()
+        pose_seated_arms(armature, 1.0)
+        for name in ARM_BONES:
+            key_bone(armature.pose.bones[name], frame)
+    armature.animation_data.action = None
+    print(f"SEATED ARMS in {action.name} frames {first}-{last}")
+
+
+def shift_hips_xy(armature, action, anchor_frame, target_xy):
+    armature.animation_data.action = action
+    first, last = (int(frame) for frame in action.frame_range)
+    bpy.context.scene.frame_set(anchor_frame)
+    anchor = world_matrix(armature, HIPS).to_translation()
+    shift = Vector((target_xy[0] - anchor.x, target_xy[1] - anchor.y, 0.0))
+    for frame in range(first, last + 1):
+        bpy.context.scene.frame_set(frame)
+        hips = world_matrix(armature, HIPS)
+        set_world_matrix(armature, HIPS, Matrix.Translation(shift) @ hips)
+        key_bone(armature.pose.bones[HIPS], frame)
+    bpy.context.scene.frame_set(first)
+    start_pos = world_matrix(armature, HIPS).to_translation()
+    bpy.context.scene.frame_set(last)
+    end_pos = world_matrix(armature, HIPS).to_translation()
+    armature.animation_data.action = None
+    print(
+        f"HIPS SHIFTED {action.name} start_y={start_pos.y * HERO_MODEL_SCALE:.3f} m"
+        f" end_y={end_pos.y * HERO_MODEL_SCALE:.3f} m"
+    )
+    return (end_pos.x, end_pos.y)
+
+
+def transition_seated_arms(armature, action, rest_action, sitting_down):
+    armature.animation_data.action = rest_action
+    bpy.context.scene.frame_set(middle_frame(rest_action))
+    rest = {name: armature.pose.bones[name].matrix_basis.copy() for name in ARM_BONES}
+    armature.animation_data.action = action
+    first, last = (int(frame) for frame in action.frame_range)
+    span = max(last - first, 1)
+    for frame in range(first, last + 1):
+        bpy.context.scene.frame_set(frame)
+        for name in ARM_BONES:
+            armature.pose.bones[name].matrix_basis = rest[name]
+        bpy.context.view_layer.update()
+        progress = (frame - first) / span
+        seated_weight = smoothstep(progress if sitting_down else 1.0 - progress)
+        pose_seated_arms(armature, seated_weight)
+        for name in ARM_BONES:
+            key_bone(armature.pose.bones[name], frame)
+    armature.animation_data.action = None
+    print(f"TRANSITION SEATED ARMS in {action.name} frames {first}-{last}")
 
 
 def render_previews(armature, actions, preview_dir):
@@ -332,7 +452,10 @@ def render_previews(armature, actions, preview_dir):
     }
     for clip_name, action in actions.items():
         armature.animation_data.action = action
-        show_held_weapons(clip_name.startswith("sword_") or clip_name in SWORD_AND_SHIELD_PREVIEWS)
+        show_held_weapons(
+            clip_name.startswith("sword_") or clip_name in SWORD_AND_SHIELD_PREVIEWS,
+            unarmed=clip_name in UNARMED_PREVIEWS,
+        )
         first, last = action.frame_range
         fractions = PREVIEW_FRACTIONS.get(clip_name)
         for fraction in fractions or (0.5,):
@@ -376,6 +499,18 @@ for clip_name, file_name in CLIPS:
         actions[clip_name] = load_clip_action(armature, ANIMATIONS / file_name)
 for clip_name, file_name in SWORD_AND_SHIELD_CLIPS:
     actions[clip_name] = load_clip_action(armature, SWORD_AND_SHIELD_ANIMATIONS / file_name)
+seated_hips_xy = shift_hips_xy(
+    armature, actions["sit_down"], int(actions["sit_down"].frame_range[0]), (0.0, 0.0)
+)
+transition_seated_arms(armature, actions["sit_down"], actions[SWORD_AND_SHIELD_BASE_CLIP], True)
+shift_hips_xy(
+    armature, actions["sit_idle"], int(actions["sit_idle"].frame_range[0]), seated_hips_xy
+)
+rest_seated_arms(armature, actions["sit_idle"], actions[SWORD_AND_SHIELD_BASE_CLIP])
+shift_hips_xy(
+    armature, actions["stand_up"], int(actions["stand_up"].frame_range[0]), seated_hips_xy
+)
+transition_seated_arms(armature, actions["stand_up"], actions[SWORD_AND_SHIELD_BASE_CLIP], False)
 strangled = load_clip_action(armature, ANIMATIONS / GRABBED_SOURCE)
 actions["grabbed"] = cut_action(armature, strangled, *GRABBED_FRAMES, "grabbed")
 bpy.data.actions.remove(strangled)

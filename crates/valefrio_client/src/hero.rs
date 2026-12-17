@@ -8,8 +8,8 @@ use bevy::prelude::*;
 use bevy::world_serialization::WorldInstanceReady;
 use valefrio_sim::{
     DESERTER_GRAB_TICKS, EquipmentSlot, GroundVector, ItemKind, Loadout, PLAYER_GUARD_WALK_SPEED,
-    PLAYER_SHOVE_TICKS, PLAYER_WALK_SPEED, SimulationEvent, TICK_SECONDS, WeaponSwing,
-    heavy_weapon_swing, stride_speed_factor,
+    PLAYER_SHOVE_TICKS, PLAYER_SIT_DOWN_TICKS, PLAYER_STAND_UP_TICKS, PLAYER_WALK_SPEED,
+    SimulationEvent, TICK_SECONDS, WeaponSwing, heavy_weapon_swing, stride_speed_factor,
 };
 
 use crate::hero_sounds::add_hero_sound_events;
@@ -75,6 +75,9 @@ pub enum HeroPose {
     Shove,
     Hit,
     Death,
+    SitDown,
+    Sit,
+    StandUp,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -112,7 +115,7 @@ struct HeroClip {
 }
 
 impl HeroClip {
-    const ALL: [HeroClip; 21] = [
+    const ALL: [HeroClip; 24] = [
         HeroClip::new(HeroPose::Idle, HeroStance::GreatSword),
         HeroClip::new(HeroPose::Walk, HeroStance::GreatSword),
         HeroClip::new(HeroPose::Run, HeroStance::GreatSword),
@@ -134,6 +137,9 @@ impl HeroClip {
         HeroClip::new(HeroPose::Shove, HeroStance::SwordAndShield),
         HeroClip::new(HeroPose::Hit, HeroStance::SwordAndShield),
         HeroClip::new(HeroPose::Death, HeroStance::SwordAndShield),
+        HeroClip::new(HeroPose::SitDown, HeroStance::Unarmed),
+        HeroClip::new(HeroPose::Sit, HeroStance::Unarmed),
+        HeroClip::new(HeroPose::StandUp, HeroStance::Unarmed),
     ];
 
     const fn new(pose: HeroPose, stance: HeroStance) -> Self {
@@ -142,6 +148,7 @@ impl HeroClip {
 
     fn for_pose(pose: HeroPose, stance: HeroStance) -> Self {
         let stance = match (pose, stance) {
+            (HeroPose::SitDown | HeroPose::Sit | HeroPose::StandUp, _) => HeroStance::Unarmed,
             (HeroPose::Grabbed | HeroPose::Shove, HeroStance::GreatSword) => HeroStance::GreatSword,
             (HeroPose::Attack | HeroPose::HeavyAttack, HeroStance::Unarmed)
             | (
@@ -191,6 +198,9 @@ impl HeroClip {
             (_, HeroPose::Shove) => "shove",
             (_, HeroPose::Hit) => "sword_hit",
             (_, HeroPose::Death) => "sword_death",
+            (_, HeroPose::SitDown) => "sit_down",
+            (_, HeroPose::Sit) => "sit_idle",
+            (_, HeroPose::StandUp) => "stand_up",
         }
     }
 }
@@ -210,6 +220,8 @@ impl HeroPose {
                 | HeroPose::Shove
                 | HeroPose::Hit
                 | HeroPose::Death
+                | HeroPose::SitDown
+                | HeroPose::StandUp
         )
     }
 }
@@ -250,6 +262,8 @@ struct HeroAnimations {
     hit_seconds: f32,
     grabbed_speed: f32,
     shove_speed: f32,
+    sit_down_speed: f32,
+    stand_up_speed: f32,
     heavy_attack_speeds: HashMap<HeroStance, f32>,
 }
 
@@ -399,7 +413,12 @@ pub fn prepare_hero_rig(
     }
     let loadout = &simulation.0.player().loadout;
     hero.stance = HeroStance::for_loadout(loadout);
-    apply_loadout_visibility(&hero.equipment_meshes, loadout, &mut visibilities);
+    apply_loadout_visibility(
+        &hero.equipment_meshes,
+        loadout,
+        simulation.0.is_seated(),
+        &mut visibilities,
+    );
 }
 
 fn item_for_mesh_name(name: &str) -> Option<ItemKind> {
@@ -419,12 +438,16 @@ fn item_for_mesh_name(name: &str) -> Option<ItemKind> {
 fn apply_loadout_visibility(
     equipment_meshes: &HashMap<ItemKind, Vec<Entity>>,
     loadout: &Loadout,
+    hide_held_items: bool,
     visibilities: &mut Query<&mut Visibility>,
 ) {
     for (&kind, entities) in equipment_meshes {
-        let worn = loadout
-            .equipped(kind.slot())
-            .is_some_and(|item| item.kind == kind);
+        let hidden_by_seat = hide_held_items
+            && matches!(kind.slot(), EquipmentSlot::Weapon | EquipmentSlot::OffHand);
+        let worn = !hidden_by_seat
+            && loadout
+                .equipped(kind.slot())
+                .is_some_and(|item| item.kind == kind);
         let target = if worn {
             Visibility::Inherited
         } else {
@@ -447,16 +470,26 @@ fn sync_hero_equipment(
     let changed = outputs.read().any(|SimulationOutput(event)| {
         matches!(
             event,
-            SimulationEvent::ItemEquipped { .. } | SimulationEvent::SlotUnequipped { .. }
+            SimulationEvent::ItemEquipped { .. }
+                | SimulationEvent::SlotUnequipped { .. }
+                | SimulationEvent::PlayerSittingDown { .. }
+                | SimulationEvent::PlayerSatDown { .. }
+                | SimulationEvent::PlayerStoodUp { .. }
         )
     });
     if !changed {
         return;
     }
     let loadout = &simulation.0.player().loadout;
+    let hide_held_items = simulation.0.is_seated();
     for mut hero in &mut heroes {
         hero.stance = HeroStance::for_loadout(loadout);
-        apply_loadout_visibility(&hero.equipment_meshes, loadout, &mut visibilities);
+        apply_loadout_visibility(
+            &hero.equipment_meshes,
+            loadout,
+            hide_held_items,
+            &mut visibilities,
+        );
     }
 }
 
@@ -504,6 +537,8 @@ fn build_hero_animations(
     let mut hit_seconds = 0.0;
     let mut grabbed_speed = 1.0;
     let mut shove_speed = 1.0;
+    let mut sit_down_speed = 1.0;
+    let mut stand_up_speed = 1.0;
     let mut heavy_attack_speeds = HashMap::new();
     for hero_clip in HeroClip::ALL {
         let name = hero_clip.name();
@@ -520,6 +555,14 @@ fn build_hero_animations(
                 }
                 HeroPose::Shove => {
                     shove_speed = animation.duration() / (PLAYER_SHOVE_TICKS as f32 * TICK_SECONDS);
+                }
+                HeroPose::SitDown => {
+                    sit_down_speed =
+                        animation.duration() / (PLAYER_SIT_DOWN_TICKS as f32 * TICK_SECONDS);
+                }
+                HeroPose::StandUp => {
+                    stand_up_speed =
+                        animation.duration() / (PLAYER_STAND_UP_TICKS as f32 * TICK_SECONDS);
                 }
                 HeroPose::HeavyAttack => {
                     if let Some(swing) = hero_clip.stance.heavy_swing() {
@@ -596,6 +639,8 @@ fn build_hero_animations(
         hit_seconds,
         grabbed_speed,
         shove_speed,
+        sit_down_speed,
+        stand_up_speed,
         heavy_attack_speeds,
     });
 }
@@ -735,6 +780,8 @@ fn plan_pose(hero: &HeroModel, animations: &HeroAnimations) -> Option<PosePlan> 
         main_speed: match pose {
             HeroPose::Grabbed => animations.grabbed_speed,
             HeroPose::Shove => animations.shove_speed,
+            HeroPose::SitDown => animations.sit_down_speed,
+            HeroPose::StandUp => animations.stand_up_speed,
             HeroPose::HeavyAttack => animations
                 .heavy_attack_speeds
                 .get(&hero.stance)

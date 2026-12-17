@@ -199,6 +199,8 @@ fn update_pickup_prompt(
                 .map_or("", |container| container.kind.display_name()),
             world.open_container_id() == Some(id),
         ),
+        InteractionTarget::Seat(_) => "[F] Sentar".to_string(),
+        InteractionTarget::StandUp => "[F] Levantar".to_string(),
     });
 
     for mut node in &mut banners {

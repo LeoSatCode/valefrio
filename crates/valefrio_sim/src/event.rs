@@ -19,6 +19,22 @@ pub enum SimulationEvent {
     PlayerStopped {
         position: GroundVector,
     },
+    PlayerSittingDown {
+        position: GroundVector,
+        facing: GroundVector,
+    },
+    PlayerSatDown {
+        position: GroundVector,
+        facing: GroundVector,
+    },
+    PlayerStandingUp {
+        position: GroundVector,
+        facing: GroundVector,
+    },
+    PlayerStoodUp {
+        position: GroundVector,
+        facing: GroundVector,
+    },
     PlayerAttacked {
         facing: GroundVector,
         weapon: ItemKind,

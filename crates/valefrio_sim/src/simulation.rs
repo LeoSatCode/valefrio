@@ -37,6 +37,12 @@ pub const TICK_SECONDS: f32 = 1.0 / 60.0;
 pub const PLAYER_WALK_SPEED: f32 = 1.6;
 pub const PLAYER_RUN_SPEED: f32 = 3.2;
 pub const PICKUP_RANGE: f32 = 1.5;
+pub const SEAT_INTERACT_RANGE: f32 = 0.35;
+pub const PLAYER_SIT_DOWN_TICKS: u32 = 66;
+pub const PLAYER_STAND_UP_TICKS: u32 = 60;
+const SEAT_APPROACH_ARRIVAL: f32 = 0.03;
+const SEAT_APPROACH_FACING_COSINE: f32 = 0.998;
+const SEAT_SIDE_CLEARANCE: f32 = 0.45;
 pub const DROP_DISTANCE: f32 = 0.65;
 pub const PLAYER_RADIUS: f32 = 0.3;
 pub const PLAYER_SIGHT_RANGE: f32 = 6.0;
@@ -113,6 +119,22 @@ pub enum AttackError {
 pub enum InteractionTarget {
     GroundItem(GroundItem),
     Container(ContainerId),
+    Seat(usize),
+    StandUp,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SeatPhase {
+    Approaching,
+    SittingDown { ticks_left: u32 },
+    Seated,
+    StandingUp { ticks_left: u32 },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SeatOccupancy {
+    pub prop_index: usize,
+    pub phase: SeatPhase,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -121,6 +143,7 @@ pub struct PlayerState {
     pub facing: GroundVector,
     pub moving: bool,
     pub gait: Gait,
+    pub seated_at: Option<SeatOccupancy>,
     pub running_unlocked: bool,
     pub stamina: Stamina,
     pub attack_ticks_left: u32,
@@ -142,6 +165,7 @@ impl Default for PlayerState {
             facing: GroundVector::new(0.0, 1.0),
             moving: false,
             gait: Gait::Walk,
+            seated_at: None,
             running_unlocked: false,
             stamina: Stamina::default(),
             attack_ticks_left: 0,
@@ -534,24 +558,51 @@ impl Simulation {
         self.opening.is_some()
     }
 
+    pub fn is_seated(&self) -> bool {
+        matches!(
+            self.player.seated_at,
+            Some(SeatOccupancy {
+                phase: SeatPhase::SittingDown { .. }
+                    | SeatPhase::Seated
+                    | SeatPhase::StandingUp { .. },
+                ..
+            })
+        )
+    }
+
     pub fn interaction_target(&self) -> Option<InteractionTarget> {
         if self.opening.is_some() {
             return None;
         }
-        let position = self.player.position;
-        let item = self.nearest_ground_item_in_range();
-        let container = self.nearest_container_in_range();
-        match (item, container) {
-            (Some(item), Some(container))
-                if position.distance_to(container.position)
-                    < position.distance_to(item.position) =>
-            {
-                Some(InteractionTarget::Container(container.id))
-            }
-            (Some(item), _) => Some(InteractionTarget::GroundItem(item)),
-            (None, Some(container)) => Some(InteractionTarget::Container(container.id)),
-            (None, None) => None,
+        if let Some(occupancy) = self.player.seated_at {
+            return match occupancy.phase {
+                SeatPhase::Seated => Some(InteractionTarget::StandUp),
+                SeatPhase::Approaching
+                | SeatPhase::SittingDown { .. }
+                | SeatPhase::StandingUp { .. } => None,
+            };
         }
+        let position = self.player.position;
+        let mut best: Option<(f32, InteractionTarget)> = None;
+        if let Some(item) = self.nearest_ground_item_in_range() {
+            best = Some((
+                position.distance_to(item.position),
+                InteractionTarget::GroundItem(item),
+            ));
+        }
+        if let Some(container) = self.nearest_container_in_range() {
+            let distance = position.distance_to(container.position);
+            if best.is_none_or(|(best_distance, _)| distance < best_distance) {
+                best = Some((distance, InteractionTarget::Container(container.id)));
+            }
+        }
+        if let Some(seat_index) = self.nearest_seat_index_in_range() {
+            let distance = position.distance_to(self.props[seat_index].position);
+            if best.is_none_or(|(best_distance, _)| distance < best_distance) {
+                best = Some((distance, InteractionTarget::Seat(seat_index)));
+            }
+        }
+        best.map(|(_, target)| target)
     }
 
     pub fn tick(&mut self, commands: &[PlayerCommand]) -> Vec<SimulationEvent> {
@@ -580,6 +631,7 @@ impl Simulation {
     fn respawn_player(&mut self, events: &mut Vec<SimulationEvent>) {
         self.player.position = PLAYER_RESPAWN_POSITION;
         self.player.facing = PLAYER_RESPAWN_FACING;
+        self.player.seated_at = None;
         self.player.health = PLAYER_MAX_HEALTH;
         self.player.stamina = Stamina::default();
         events.push(SimulationEvent::PlayerRespawned {
@@ -1431,6 +1483,29 @@ impl Simulation {
             self.player.stagger_ticks_left -= 1;
             return events;
         }
+        if let Some(occupancy) = self.player.seated_at {
+            match occupancy.phase {
+                SeatPhase::Approaching => {
+                    if !direction.is_zero() {
+                        self.player.seated_at = None;
+                    } else {
+                        self.advance_seat_approach(&mut events);
+                        return events;
+                    }
+                }
+                SeatPhase::SittingDown { .. } | SeatPhase::StandingUp { .. } => {
+                    self.advance_seat_transition(&mut events);
+                    return events;
+                }
+                SeatPhase::Seated => {
+                    if !direction.is_zero() || commands.contains(&PlayerCommand::Interact) {
+                        self.start_standing_up(&mut events);
+                        return events;
+                    }
+                }
+            }
+        }
+        let was_seated = self.player.seated_at.is_some();
         for command in commands {
             match *command {
                 PlayerCommand::EquipItem { item_id } => {
@@ -1534,6 +1609,9 @@ impl Simulation {
                 | PlayerCommand::HeavyAttack
                 | PlayerCommand::Guard => {}
             }
+        }
+        if self.player.seated_at.is_some() || was_seated {
+            return events;
         }
         let swing_kind = if commands.contains(&PlayerCommand::HeavyAttack) {
             Some(heavy_weapon_swing as fn(ItemKind) -> Option<WeaponSwing>)
@@ -1661,7 +1739,7 @@ impl Simulation {
     }
 
     fn resolve_collisions(&self, wanted: GroundVector) -> GroundVector {
-        self.resolve_circle(wanted, PLAYER_RADIUS, None)
+        self.resolve_circle_skipping(wanted, PLAYER_RADIUS, None, None)
     }
 
     fn resolve_circle(
@@ -1669,6 +1747,16 @@ impl Simulation {
         wanted: GroundVector,
         radius: f32,
         mover: Option<CreatureId>,
+    ) -> GroundVector {
+        self.resolve_circle_skipping(wanted, radius, mover, None)
+    }
+
+    fn resolve_circle_skipping(
+        &self,
+        wanted: GroundVector,
+        radius: f32,
+        mover: Option<CreatureId>,
+        skip_prop: Option<usize>,
     ) -> GroundVector {
         let player_body = mover.map(|_| {
             Obstacle::new(
@@ -1691,7 +1779,13 @@ impl Simulation {
                     .map(Creature::obstacle),
             )
             .chain(self.layout.walls().iter().copied())
-            .chain(self.props.iter().flat_map(Prop::obstacles))
+            .chain(
+                self.props
+                    .iter()
+                    .enumerate()
+                    .filter(|&(index, _)| Some(index) != skip_prop)
+                    .flat_map(|(_, prop)| prop.obstacles()),
+            )
             .chain(self.villagers.iter().map(Villager::obstacle))
             .chain(player_body)
             .filter(|blocker| blocker.position.distance_to(wanted) < COLLISION_REACH)
@@ -1888,9 +1982,177 @@ impl Simulation {
 
     fn interact_with_nearest(&mut self, events: &mut Vec<SimulationEvent>) {
         match self.interaction_target() {
+            Some(InteractionTarget::StandUp) => self.start_standing_up(events),
+            Some(InteractionTarget::Seat(prop_index)) => self.sit_down(prop_index, events),
             Some(InteractionTarget::Container(_)) => self.open_or_toggle_nearest_container(events),
             _ => events.push(self.pickup_nearest_item()),
         }
+    }
+
+    fn sit_down(&mut self, prop_index: usize, events: &mut Vec<SimulationEvent>) {
+        self.set_guard(false, events);
+        if let Some(container_id) = self.open_container.take() {
+            events.push(SimulationEvent::ContainerClosed { container_id });
+        }
+        self.player.seated_at = Some(SeatOccupancy {
+            prop_index,
+            phase: SeatPhase::Approaching,
+        });
+        self.advance_seat_approach(events);
+    }
+
+    fn advance_seat_approach(&mut self, events: &mut Vec<SimulationEvent>) {
+        let Some(occupancy) = self.player.seated_at else {
+            return;
+        };
+        let prop = self.props[occupancy.prop_index];
+        let target = prop.seat_approach_position();
+        let facing = prop.seat_facing();
+        let to_target = target - self.player.position;
+        let distance = to_target.length();
+        if distance > SEAT_APPROACH_ARRIVAL {
+            let from_bench = self.player.position - prop.position;
+            let in_front = from_bench.dot(facing) > 0.05;
+            let waypoint = if in_front {
+                target
+            } else {
+                let side = GroundVector::new(-facing.z, facing.x);
+                let side_sign = if from_bench.dot(side) >= 0.0 {
+                    1.0
+                } else {
+                    -1.0
+                };
+                let half_span = match prop.kind.collider() {
+                    Collider::Circle { radius } => radius,
+                    Collider::Box { half_extents } => half_extents.x.max(half_extents.z),
+                };
+                GroundVector::new(
+                    prop.position.x
+                        + side.x * side_sign * (half_span + SEAT_SIDE_CLEARANCE)
+                        + facing.x * 0.35,
+                    prop.position.z
+                        + side.z * side_sign * (half_span + SEAT_SIDE_CLEARANCE)
+                        + facing.z * 0.35,
+                )
+            };
+            let delta = waypoint - self.player.position;
+            let heading = delta.normalized();
+            let step = (PLAYER_WALK_SPEED * TICK_SECONDS).min(delta.length());
+            let wanted = self.player.position + heading * step;
+            let skip = in_front.then_some(occupancy.prop_index);
+            self.player.position = self.resolve_circle_skipping(wanted, PLAYER_RADIUS, None, skip);
+            self.player.facing = heading;
+            self.player.moving = true;
+            self.player.gait = Gait::Walk;
+            events.push(SimulationEvent::PlayerMoved {
+                position: self.player.position,
+                facing: self.player.facing,
+                heading,
+                gait: Gait::Walk,
+            });
+            return;
+        }
+        self.player.position = target;
+        if self.player.moving {
+            self.player.moving = false;
+            events.push(SimulationEvent::PlayerStopped { position: target });
+        }
+        if self.player.facing.dot(facing) < SEAT_APPROACH_FACING_COSINE {
+            self.player.facing = self
+                .player
+                .facing
+                .turned_toward(facing, PLAYER_TURN_SPEED * TICK_SECONDS);
+            events.push(SimulationEvent::PlayerTurned {
+                facing: self.player.facing,
+            });
+            return;
+        }
+        self.player.facing = facing;
+        self.player.seated_at = Some(SeatOccupancy {
+            phase: SeatPhase::SittingDown {
+                ticks_left: PLAYER_SIT_DOWN_TICKS,
+            },
+            ..occupancy
+        });
+        events.push(SimulationEvent::PlayerSittingDown {
+            position: target,
+            facing,
+        });
+    }
+
+    fn start_standing_up(&mut self, events: &mut Vec<SimulationEvent>) {
+        let Some(occupancy) = self.player.seated_at.as_mut() else {
+            return;
+        };
+        if occupancy.phase != SeatPhase::Seated {
+            return;
+        }
+        occupancy.phase = SeatPhase::StandingUp {
+            ticks_left: PLAYER_STAND_UP_TICKS,
+        };
+        events.push(SimulationEvent::PlayerStandingUp {
+            position: self.player.position,
+            facing: self.player.facing,
+        });
+    }
+
+    fn advance_seat_transition(&mut self, events: &mut Vec<SimulationEvent>) {
+        let Some(occupancy) = self.player.seated_at else {
+            return;
+        };
+        match occupancy.phase {
+            SeatPhase::SittingDown { ticks_left } => {
+                let next_ticks = ticks_left.saturating_sub(1);
+                if next_ticks == 0 {
+                    self.player.seated_at = Some(SeatOccupancy {
+                        phase: SeatPhase::Seated,
+                        ..occupancy
+                    });
+                    events.push(SimulationEvent::PlayerSatDown {
+                        position: self.player.position,
+                        facing: self.player.facing,
+                    });
+                } else {
+                    self.player.seated_at = Some(SeatOccupancy {
+                        phase: SeatPhase::SittingDown {
+                            ticks_left: next_ticks,
+                        },
+                        ..occupancy
+                    });
+                }
+            }
+            SeatPhase::StandingUp { ticks_left } => {
+                let next_ticks = ticks_left.saturating_sub(1);
+                if next_ticks == 0 {
+                    self.player.seated_at = None;
+                    events.push(SimulationEvent::PlayerStoodUp {
+                        position: self.player.position,
+                        facing: self.player.facing,
+                    });
+                } else {
+                    self.player.seated_at = Some(SeatOccupancy {
+                        phase: SeatPhase::StandingUp {
+                            ticks_left: next_ticks,
+                        },
+                        ..occupancy
+                    });
+                }
+            }
+            SeatPhase::Approaching | SeatPhase::Seated => {}
+        }
+    }
+
+    fn nearest_seat_index_in_range(&self) -> Option<usize> {
+        self.props
+            .iter()
+            .enumerate()
+            .filter(|(_, prop)| prop.kind.is_seat())
+            .filter_map(|(index, prop)| {
+                let gap = (prop.distance_from_edge(self.player.position) - PLAYER_RADIUS).max(0.0);
+                (gap <= SEAT_INTERACT_RANGE).then_some((index, gap))
+            })
+            .min_by(|(_, left), (_, right)| left.total_cmp(right))
+            .map(|(index, _)| index)
     }
 
     fn nearest_ground_item_index_in_range(&self) -> Option<usize> {

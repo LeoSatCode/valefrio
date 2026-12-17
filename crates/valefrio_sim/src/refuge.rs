@@ -71,6 +71,11 @@ const ANVIL_YAW_OFFSET: f32 = 0.55;
 const SCRIBE_DESK_POSITION: GroundVector = GroundVector::new(5.154, -7.05);
 const SCRIBE_DESK_YAW: f32 = -0.3;
 const SCRIBE_BEHIND_THE_COUNTER: GroundVector = GroundVector::new(0.0, -0.6475);
+const LOG_BENCH_HIP_BACK_OFFSET: f32 = 0.14;
+const WOOD_BENCH_HIP_BACK_OFFSET: f32 = 0.14;
+const STUMP_SEAT_HIP_BACK_OFFSET: f32 = 0.14;
+const STONE_SEAT_HIP_BACK_OFFSET: f32 = 0.10;
+const SEAT_APPROACH_FORWARD: f32 = 0.633;
 pub const VILLAGER_RADIUS: f32 = 0.3;
 const INFIRMARY_PARTS: [(GroundVector, f32, f32); 9] = [
     (GroundVector::new(-0.20, -1.50), 2.05, 0.15),
@@ -124,6 +129,13 @@ pub enum PropKind {
 }
 
 impl PropKind {
+    pub const fn is_seat(self) -> bool {
+        matches!(
+            self,
+            Self::LogBench | Self::WoodBench | Self::StoneSeat | Self::StumpSeat
+        )
+    }
+
     pub const fn collider(self) -> Collider {
         match self {
             Self::Bonfire => Collider::Circle { radius: 1.3 },
@@ -166,6 +178,52 @@ impl Prop {
             kind,
             position,
             yaw,
+        }
+    }
+
+    pub fn seat_facing(&self) -> GroundVector {
+        let toward_bonfire = REFUGE_BONFIRE_POSITION - self.position;
+        if toward_bonfire.is_zero() {
+            GroundVector::new(0.0, 1.0)
+        } else {
+            toward_bonfire.normalized()
+        }
+    }
+
+    pub fn seat_position(&self) -> GroundVector {
+        let back_offset = match self.kind {
+            PropKind::LogBench => LOG_BENCH_HIP_BACK_OFFSET,
+            PropKind::WoodBench => WOOD_BENCH_HIP_BACK_OFFSET,
+            PropKind::StumpSeat => STUMP_SEAT_HIP_BACK_OFFSET,
+            PropKind::StoneSeat => STONE_SEAT_HIP_BACK_OFFSET,
+            _ => 0.0,
+        };
+        let facing = self.seat_facing();
+        GroundVector::new(
+            self.position.x - facing.x * back_offset,
+            self.position.z - facing.z * back_offset,
+        )
+    }
+
+    pub fn seat_approach_position(&self) -> GroundVector {
+        let seat = self.seat_position();
+        let facing = self.seat_facing();
+        GroundVector::new(
+            seat.x + facing.x * SEAT_APPROACH_FORWARD,
+            seat.z + facing.z * SEAT_APPROACH_FORWARD,
+        )
+    }
+
+    pub fn distance_from_edge(&self, point: GroundVector) -> f32 {
+        let delta = point - self.position;
+        match self.kind.collider() {
+            Collider::Circle { radius } => (delta.length() - radius).max(0.0),
+            Collider::Box { half_extents } => {
+                let local = rotated(delta, -self.yaw);
+                let dx = (local.x.abs() - half_extents.x).max(0.0);
+                let dz = (local.z.abs() - half_extents.z).max(0.0);
+                (dx * dx + dz * dz).sqrt()
+            }
         }
     }
 
