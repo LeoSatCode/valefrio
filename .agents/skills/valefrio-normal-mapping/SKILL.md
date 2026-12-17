@@ -40,6 +40,7 @@ Approved by the user in December 2026: first the dungeon stone (floor, walls, pi
   `& "C:\Program Files\Blender Foundation\Blender 5.2\blender.exe" -b --factory-startup --python tools/build_refuge.py -- assets/models/refuge` (or name the props after `assets/models/refuge`)
   `& "C:\Program Files\Blender Foundation\Blender 5.2\blender.exe" -b --factory-startup --python tools/build_containers.py -- assets/models/containers "$PWD\screenshots\containers"`
 - Check the GLB: every primitive whose material has `normalTexture` must have a `TANGENT` attribute, and node names must not change (the client finds `chest_lid`, `chest_lock`, roof parts and fire materials by name).
+- **Trap — backward open sheets with `TANGENT`:** `export_tangents=has_relief` writes `TANGENT` on every mesh in the GLB, including double-sided open sheets without a `normalTexture`. If `bmesh.ops.recalc_face_normals` flipped an open sheet backward (as happened to `scribe_map_world`, `scribe_map_floor_plan` and `scribe_backdrop`), Bevy 0.20 stops lighting its front face with nearby point lights once `TANGENT` is present, leaving it in cold ambient shadow. Keep open sheets oriented toward the viewer (`face_front` in `tools/build_scribe.py`).
 
 ## In the game
 - `SurfaceRelief(handle)` marks what can toggle. `dungeon_art.rs` inserts it; `adopt_model_relief` inserts it on any new mesh whose `StandardMaterial` has a normal map (GLB props).

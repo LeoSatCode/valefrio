@@ -16,12 +16,19 @@ const REPEAT_BREAK_SCALE: f32 = 0.43;
 const SLUSH_MUD_SHARE: f32 = 0.42;
 const RUT_HALF_GAUGE: f32 = 0.6;
 const RUT_HALF_WIDTH: f32 = 0.1;
-const RUT_DEPTH: f32 = 0.05;
-const RUT_LIP: f32 = 0.35;
-const RUT_WOBBLE: f32 = 0.035;
+const RUT_DEPTH: f32 = 0.044;
+const RUT_LIP: f32 = 0.3;
+const RUT_WOBBLE: f32 = 0.042;
 const RUT_STEP: f32 = 0.02;
 const RUT_PASSES: u32 = 4u;
 const RUT_ROUTE_PHASE: f32 = 2.3;
+const RUT_PASS_WEAR_SCALE: f32 = 0.52;
+const RUT_PATCH_BROAD_SCALE: f32 = 0.75;
+const RUT_PATCH_FINE_SCALE: f32 = 1.9;
+const RUT_MUD_SHADE: f32 = 0.6;
+const RUT_COLOR_SHARE: f32 = 0.72;
+const RUT_WET_ROUGHNESS: f32 = 0.54;
+const RUT_ROUGHNESS_SHARE: f32 = 0.9;
 const RUT_ROUTE_STRENGTH = array<f32, 4>(1.0, 0.9, 0.8, 0.72);
 const RUT_PASS_STRENGTH = array<f32, 4>(1.0, 0.75, 0.55, 0.4);
 const RUT_PASS_BIAS = array<f32, 4>(0.0, 0.4, -0.45, 0.15);
@@ -115,8 +122,13 @@ fn route_grooves(point: vec2<f32>, begin: u32, end: u32, route: f32) -> vec2<f32
         let drift = RUT_PASS_BIAS[trip] + 0.55 * sin(along * RUT_PASS_WAVE[trip] + phase);
         let center = lateral - spread * clamp(drift, -1.0, 1.0);
         let groove = min(abs(center - RUT_HALF_GAUGE), abs(center + RUT_HALF_GAUGE)) + wobble;
-        let strength = RUT_PASS_STRENGTH[trip] * RUT_ROUTE_STRENGTH[u32(route)];
-        sunk = max(sunk, strength * (1.0 - smoothstep(RUT_HALF_WIDTH * 0.35, RUT_HALF_WIDTH, groove)));
+        let pass_wear = 0.45 + 0.55 * smoothstep(
+            0.2,
+            0.65,
+            value_noise(vec2<f32>(along * RUT_PASS_WEAR_SCALE + phase * 2.3, f32(trip) * 3.7 + route * 6.1)),
+        );
+        let strength = RUT_PASS_STRENGTH[trip] * RUT_ROUTE_STRENGTH[u32(route)] * pass_wear;
+        sunk = max(sunk, strength * (1.0 - smoothstep(RUT_HALF_WIDTH * 0.3, RUT_HALF_WIDTH * 1.05, groove)));
         lip = max(lip, strength * smoothstep(RUT_HALF_WIDTH * 0.8, RUT_HALF_WIDTH * 1.3, groove)
             * (1.0 - smoothstep(RUT_HALF_WIDTH * 1.3, RUT_HALF_WIDTH * 2.4, groove)));
     }
@@ -134,7 +146,10 @@ fn rut_profile(point: vec2<f32>) -> f32 {
         lip = max(lip, grooves.y);
         begin = end;
     }
-    return sunk - RUT_LIP * lip * (1.0 - sunk);
+    let broad_patch = value_noise(point * RUT_PATCH_BROAD_SCALE + vec2<f32>(11.3, 4.7));
+    let fine_patch = value_noise(point * RUT_PATCH_FINE_SCALE + vec2<f32>(2.9, 19.1));
+    let patch_keep = smoothstep(0.18, 0.52, broad_patch * 0.65 + fine_patch * 0.35);
+    return (sunk - RUT_LIP * lip * (1.0 - sunk)) * patch_keep;
 }
 
 fn near_the_ruts(point: vec2<f32>) -> bool {
@@ -166,13 +181,18 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let dampness = smoothstep(0.0, 0.35, snow);
     layers[MUD].color *= 1.0 - 0.25 * dampness;
 
+    let ground_softness = clamp(
+        mud + snow * 0.95 + weights[DIRT] * 0.72 + weights[GRAVEL] * 0.55 + weights[GRASS] * 0.65,
+        0.55,
+        1.0,
+    );
     var rut = 0.0;
     var rut_slope = vec2<f32>(0.0);
     if near_the_ruts(point) {
-        rut = rut_profile(point);
+        rut = rut_profile(point) * ground_softness;
         rut_slope = vec2<f32>(
-            rut_profile(point + vec2<f32>(RUT_STEP, 0.0)) - rut,
-            rut_profile(point + vec2<f32>(0.0, RUT_STEP)) - rut,
+            rut_profile(point + vec2<f32>(RUT_STEP, 0.0)) * ground_softness - rut,
+            rut_profile(point + vec2<f32>(0.0, RUT_STEP)) * ground_softness - rut,
         ) * RUT_DEPTH / RUT_STEP;
     }
     let roughness_by_layer = array<f32, 5>(mix(0.78, 0.55, dampness), 0.97, mix(0.88, 0.7, slush), 0.92, 0.97);
@@ -188,9 +208,9 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         total += share;
     }
     total = max(total, 0.0001);
-    let rut_mud = layers[MUD].color * 0.55 * total;
-    color = mix(color, rut_mud, clamp(rut, 0.0, 1.0) * 0.8);
-    roughness = mix(roughness, 0.5 * total, clamp(rut, 0.0, 1.0));
+    let rut_mud = layers[MUD].color * RUT_MUD_SHADE * total;
+    color = mix(color, rut_mud, clamp(rut, 0.0, 1.0) * RUT_COLOR_SHARE);
+    roughness = mix(roughness, RUT_WET_ROUGHNESS * total, clamp(rut, 0.0, 1.0) * RUT_ROUGHNESS_SHARE);
     let broad_shade = 0.86 + 0.28 * value_noise(point * 0.31 + vec2<f32>(17.0, 5.0));
     pbr_input.material.base_color = vec4<f32>(color / total * broad_shade * in.color.r, 1.0);
     pbr_input.material.perceptual_roughness = roughness / total;

@@ -4,6 +4,7 @@ import random
 import sys
 from pathlib import Path
 
+import bmesh
 from mathutils import Euler, Matrix, Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -830,11 +831,23 @@ def shelf_lantern_flame(bm):
     lantern_glow(bm, SHELF_LANTERN_POS, SHELF_LANTERN_SCALE)
 
 
+def face_front(obj):
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    bm.normal_update()
+    backward = [face for face in bm.faces if face.normal.y > 0.0]
+    if backward:
+        bmesh.ops.reverse_faces(bm, faces=backward)
+        bm.to_mesh(obj.data)
+        obj.data.update()
+    bm.free()
+
+
 def build_scribe():
     collection = fresh_collection(COLLECTION_NAME)
 
     def piece(name, build, materials, uvs=None):
-        make_object(name, build, collection, materials, TILE_METERS.get(materials[0].name, 1.0), uvs)
+        return make_object(name, build, collection, materials, TILE_METERS.get(materials[0].name, 1.0), uvs)
 
     canvas, wood, planks, parchment, book_page = (
         texture_material(name, TEXTURES)
@@ -856,9 +869,16 @@ def build_scribe():
     piece("scribe_front_beam", front_beam, [wood])
     piece("scribe_ropes", ropes, [color_material("scribe_rope", ROPE_COLOR)])
     piece("scribe_canopy", canopy, [canvas])
-    piece("scribe_backdrop", backdrop, [canvas])
+    face_front(piece("scribe_backdrop", backdrop, [canvas]))
     for index, (name, center_x, center_z, width, height, angle, texture) in enumerate(ROUTE_SHEETS):
-        piece(f"scribe_map_{name}", route_sheet(index), [texture_material(texture, TEXTURES)], rect_uvs(0.0, 0.0, 1.0, 1.0, center_x, center_z, width, height, angle))
+        face_front(
+            piece(
+                f"scribe_map_{name}",
+                route_sheet(index),
+                [texture_material(texture, TEXTURES)],
+                rect_uvs(0.0, 0.0, 1.0, 1.0, center_x, center_z, width, height, angle),
+            )
+        )
     piece("scribe_map_pins", route_pins, [brass])
     piece("scribe_map_seals", route_seals, [wax])
     piece("scribe_stool", stool, [wood])
