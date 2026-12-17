@@ -31,8 +31,11 @@ const ANKLE_TO_PRINT_CENTER: f32 = 0.55;
 const YAW_JITTER: f32 = 0.08;
 const MAX_PRINTS: usize = 180;
 const PRINTS_WORN_BY_NEWER_ONES: f32 = 50.0;
-const PRINT_SECONDS: f32 = 100.0;
-const PRINT_FADE_SECONDS: f32 = 40.0;
+const PRINT_FRESH_SECONDS: f32 = 12.0;
+const PRINT_WEAR_TRANSITION_SECONDS: f32 = 3.0;
+const PRINT_WORN_STRENGTH: f32 = 0.42;
+const PRINT_FADE_START_SECONDS: f32 = 26.0;
+const PRINT_SECONDS: f32 = 32.0;
 const MIN_PRINT_SPACING: f32 = 0.12;
 const ROUGH_GROUND_STRENGTH: f32 = 0.4;
 const FIRM_GROUND_STRENGTH: f32 = 0.85;
@@ -238,11 +241,26 @@ fn wear_footprints(
     }
 }
 
+fn print_stage_factor(age: f32) -> f32 {
+    if age <= PRINT_FRESH_SECONDS {
+        1.0
+    } else if age < PRINT_FRESH_SECONDS + PRINT_WEAR_TRANSITION_SECONDS {
+        let share = (age - PRINT_FRESH_SECONDS) / PRINT_WEAR_TRANSITION_SECONDS;
+        1.0 + (PRINT_WORN_STRENGTH - 1.0) * share
+    } else if age <= PRINT_FADE_START_SECONDS {
+        PRINT_WORN_STRENGTH
+    } else {
+        let fade_duration = PRINT_SECONDS - PRINT_FADE_START_SECONDS;
+        let remaining = ((PRINT_SECONDS - age) / fade_duration).clamp(0.0, 1.0);
+        PRINT_WORN_STRENGTH * remaining
+    }
+}
+
 fn print_opacity(print: &Footprint, newer_prints: usize) -> f32 {
-    let time_left = ((PRINT_SECONDS - print.age) / PRINT_FADE_SECONDS).clamp(0.0, 1.0);
+    let time_factor = print_stage_factor(print.age);
     let room_left =
         ((MAX_PRINTS - newer_prints.min(MAX_PRINTS)) as f32 / PRINTS_WORN_BY_NEWER_ONES).min(1.0);
-    print.strength * time_left.min(room_left)
+    print.strength * time_factor.min(room_left)
 }
 
 fn trail_mesh(prints: &VecDeque<Footprint>, terrain: &Terrain) -> Mesh {
@@ -310,4 +328,23 @@ fn trail_mesh(prints: &VecDeque<Footprint>, terrain: &Terrain) -> Mesh {
     .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
     .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colors)
     .with_inserted_indices(Indices::U32(indices))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn footprints_wear_in_two_stages_before_fading_out() {
+        assert!((print_stage_factor(0.0) - 1.0).abs() < 1e-5);
+        assert!((print_stage_factor(PRINT_FRESH_SECONDS) - 1.0).abs() < 1e-5);
+        let mid_wear =
+            print_stage_factor(PRINT_FRESH_SECONDS + PRINT_WEAR_TRANSITION_SECONDS * 0.5);
+        assert!(mid_wear < 1.0 && mid_wear > PRINT_WORN_STRENGTH);
+        assert!((print_stage_factor(20.0) - PRINT_WORN_STRENGTH).abs() < 1e-5);
+        assert!((print_stage_factor(PRINT_FADE_START_SECONDS) - PRINT_WORN_STRENGTH).abs() < 1e-5);
+        let mid_fade = print_stage_factor((PRINT_FADE_START_SECONDS + PRINT_SECONDS) * 0.5);
+        assert!(mid_fade < PRINT_WORN_STRENGTH && mid_fade > 0.0);
+        assert_eq!(print_stage_factor(PRINT_SECONDS), 0.0);
+    }
 }

@@ -33,10 +33,12 @@ const OPEN_YARD_SHARE: f32 = 0.03;
 const OUTSIDE_SHARE: f32 = 0.32;
 const SINK_INTO_GROUND: f32 = 0.02;
 const SIZE_JITTER: (f32, f32) = (0.8, 1.25);
-const PUSH_REACH: f32 = 0.65;
-const MAX_BEND: f32 = 0.8;
-const BEND_STIFFNESS: f32 = 55.0;
-const BEND_DAMPING: f32 = 5.0;
+const PUSH_REACH: f32 = 0.6;
+const MAX_BEND: f32 = 0.65;
+const PUSH_STIFFNESS: f32 = 36.0;
+const PUSH_DAMPING: f32 = 13.0;
+const RETURN_STIFFNESS: f32 = 14.0;
+const RETURN_DAMPING: f32 = 9.0;
 const LONGEST_STEP: f32 = 1.0 / 30.0;
 const AT_REST: f32 = 0.001;
 
@@ -213,20 +215,42 @@ fn sway_tufts(
             }
             continue;
         }
-        let target = if pushed {
-            away.try_normalize().unwrap_or(Vec2::X)
-                * (1.0 - distance / PUSH_REACH).sqrt()
-                * MAX_BEND
-                * sway.flexibility
+        let (target, stiffness, damping) = if pushed {
+            (
+                away.try_normalize().unwrap_or(Vec2::X)
+                    * (1.0 - distance / PUSH_REACH).sqrt()
+                    * MAX_BEND
+                    * sway.flexibility,
+                PUSH_STIFFNESS,
+                PUSH_DAMPING,
+            )
         } else {
-            Vec2::ZERO
+            (Vec2::ZERO, RETURN_STIFFNESS, RETURN_DAMPING)
         };
-        let pull = (target - sway.bend) * BEND_STIFFNESS - sway.speed * BEND_DAMPING;
-        sway.speed += pull * step;
-        let speed = sway.speed;
-        sway.bend += speed * step;
+        let sway = &mut *sway;
+        step_bend(
+            &mut sway.bend,
+            &mut sway.speed,
+            target,
+            stiffness,
+            damping,
+            step,
+        );
         transform.rotation = bent(sway.bend) * sway.rest;
     }
+}
+
+fn step_bend(
+    bend: &mut Vec2,
+    speed: &mut Vec2,
+    target: Vec2,
+    stiffness: f32,
+    damping: f32,
+    step: f32,
+) {
+    let pull = (target - *bend) * stiffness - *speed * damping;
+    *speed += pull * step;
+    *bend += *speed * step;
 }
 
 fn bent(bend: Vec2) -> Quat {
@@ -422,6 +446,24 @@ mod tests {
         assert!(tip.x > 0.4 && tip.z.abs() < 0.001);
         let tip = tip_after_bending(Vec2::new(0.0, -0.5));
         assert!(tip.z < -0.4 && tip.x.abs() < 0.001);
+    }
+
+    #[test]
+    fn a_released_tuft_returns_upright_without_overshooting() {
+        let mut bend = Vec2::new(MAX_BEND, 0.0);
+        let mut speed = Vec2::ZERO;
+        for _ in 0..240 {
+            step_bend(
+                &mut bend,
+                &mut speed,
+                Vec2::ZERO,
+                RETURN_STIFFNESS,
+                RETURN_DAMPING,
+                1.0 / 60.0,
+            );
+            assert!(bend.x >= -AT_REST, "overshot to {}", bend.x);
+        }
+        assert!(bend.length() < 0.01);
     }
 
     #[test]
