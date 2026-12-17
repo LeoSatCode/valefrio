@@ -35,6 +35,7 @@ mod simulation_bridge;
 mod stamina_bar;
 mod steam;
 mod streaks;
+mod surface_relief;
 mod torch_flicker;
 mod ui_theme;
 mod villagers;
@@ -79,6 +80,7 @@ use simulation_bridge::SimulationBridgePlugin;
 use stamina_bar::StaminaBarPlugin;
 use steam::SteamPlugin;
 use streaks::StreaksPlugin;
+use surface_relief::SurfaceReliefPlugin;
 use torch_flicker::TorchFlickerPlugin;
 use villagers::VillagersPlugin;
 use weapon_hit_sounds::WeaponHitSoundsPlugin;
@@ -100,6 +102,7 @@ fn main() -> AppExit {
             (
                 ArenaPlugin,
                 DungeonArtPlugin,
+                SurfaceReliefPlugin,
                 RefugeArtPlugin,
                 RefugeMistPlugin,
                 VillagersPlugin,

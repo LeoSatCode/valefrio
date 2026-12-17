@@ -4,6 +4,9 @@ from pathlib import Path
 import bpy
 from mathutils import Vector
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from relief_materials import add_relief_to
+
 ROOT = Path(__file__).resolve().parent.parent
 MODELS = ROOT / "Models"
 
@@ -31,6 +34,7 @@ PROPS = {
 def clear_scene():
     for obj in list(bpy.data.objects):
         bpy.data.objects.remove(obj, do_unlink=True)
+    bpy.data.orphans_purge(do_recursive=True)
 
 
 def append_objects(blend_path, prefix):
@@ -61,6 +65,7 @@ def export_prop(name, source, prefix, output_dir):
     center = Vector(((low.x + high.x) / 2, (low.y + high.y) / 2, 0.0))
     for obj in objects:
         obj.location -= center
+    has_relief = add_relief_to(objects)
     bpy.ops.object.select_all(action="DESELECT")
     for obj in objects:
         obj.select_set(True)
@@ -71,6 +76,7 @@ def export_prop(name, source, prefix, output_dir):
         use_selection=True,
         export_animations=False,
         export_yup=True,
+        export_tangents=has_relief,
     )
     half = (high - low) / 2
     print(f"EXPORTED {name} half_width={half.x:.2f} half_depth={half.y:.2f} height={high.z:.2f}")

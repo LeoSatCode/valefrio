@@ -6,6 +6,9 @@ import bmesh
 import bpy
 from mathutils import Vector
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from relief_materials import add_relief_to
+
 ASSETS = Path("assets")
 CHEST_FBX = ASSETS / "containers/chest/chest.fbx"
 PART_NAMES = {"chest": "chest_body", "top": "chest_lid", "lock": "chest_lock"}
@@ -139,10 +142,12 @@ chest_parts = build_chest()
 if preview_dir:
     render_previews(chest_parts, preview_dir)
 output_path = output_dir / "chest.glb"
+has_relief = add_relief_to(list(chest_parts.values()))
 bpy.ops.export_scene.gltf(
     filepath=str(output_path),
     export_format="GLB",
     export_animations=False,
     export_yup=True,
+    export_tangents=has_relief,
 )
 print(f"EXPORTED {output_path}")

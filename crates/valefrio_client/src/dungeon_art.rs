@@ -17,6 +17,7 @@ use crate::arena::facing_rotation;
 use crate::occlusion_fade::CameraOccluder;
 use crate::session::{SessionEntity, SessionSet, session_started};
 use crate::simulation_bridge::SimulationWorld;
+use crate::surface_relief::SurfaceRelief;
 
 const WALL_HEIGHT: f32 = 2.5;
 const PILLAR_HEIGHT: f32 = 3.0;
@@ -31,10 +32,22 @@ const SURFACE_ROUGHNESS: f32 = 0.95;
 const WALL_ATLAS_FACE_SHARE: f32 = 320.0 / 576.0;
 const PILLAR_ATLAS_FACE_SHARE: f32 = 384.0 / 512.0;
 const FLOOR_VARIANT_ROLLS: u32 = 100;
-const FLOOR_VARIANTS: [(&str, u32); 3] = [
-    ("environment/floor_stone_bones.png", 8),
-    ("environment/floor_stone_moss.png", 38),
-    ("environment/floor_stone.png", 100),
+const FLOOR_VARIANTS: [(&str, &str, u32); 3] = [
+    (
+        "environment/floor_stone_bones.png",
+        "environment/floor_stone_bones_normal.png",
+        8,
+    ),
+    (
+        "environment/floor_stone_moss.png",
+        "environment/floor_stone_moss_normal.png",
+        38,
+    ),
+    (
+        "environment/floor_stone.png",
+        "environment/floor_stone_normal.png",
+        100,
+    ),
 ];
 const GROUND_DIRT: usize = 0;
 const GROUND_GRASS: usize = 1;
@@ -43,14 +56,35 @@ const GROUND_FROST: usize = 3;
 const GROUND_FROST_HEAVY: usize = 4;
 const GROUND_RUTS: usize = 5;
 const GROUND_PUDDLE: usize = 6;
-const GROUND_TEXTURES: [&str; 7] = [
-    "environment/refuge/ground_dirt.png",
-    "environment/refuge/ground_grass.png",
-    "environment/refuge/ground_stones.png",
-    "environment/refuge/ground_frost.png",
-    "environment/refuge/ground_frost_heavy.png",
-    "environment/refuge/ground_ruts.png",
-    "environment/refuge/ground_puddle.png",
+const GROUND_TEXTURES: [(&str, &str); 7] = [
+    (
+        "environment/refuge/ground_dirt.png",
+        "environment/refuge/ground_dirt_normal.png",
+    ),
+    (
+        "environment/refuge/ground_grass.png",
+        "environment/refuge/ground_grass_normal.png",
+    ),
+    (
+        "environment/refuge/ground_stones.png",
+        "environment/refuge/ground_stones_normal.png",
+    ),
+    (
+        "environment/refuge/ground_frost.png",
+        "environment/refuge/ground_frost_normal.png",
+    ),
+    (
+        "environment/refuge/ground_frost_heavy.png",
+        "environment/refuge/ground_frost_heavy_normal.png",
+    ),
+    (
+        "environment/refuge/ground_ruts.png",
+        "environment/refuge/ground_ruts_normal.png",
+    ),
+    (
+        "environment/refuge/ground_puddle.png",
+        "environment/refuge/ground_puddle_normal.png",
+    ),
 ];
 const FIRESIDE_RADIUS: f32 = 4.0;
 const FIRESIDE_GROUND: [(usize, u32); 3] =
@@ -70,8 +104,11 @@ const CAMP_GROUND: [(usize, u32); 6] = [
 ];
 const TRAIL_HALF_WIDTH: f32 = 1.3;
 const WOOD_FLOOR_TEXTURE: &str = "environment/floor_wood.png";
+const WOOD_FLOOR_RELIEF: &str = "environment/floor_wood_normal.png";
 const WALL_ATLAS_TEXTURE: &str = "environment/wall_atlas.png";
+const WALL_ATLAS_RELIEF: &str = "environment/wall_atlas_normal.png";
 const PILLAR_ATLAS_TEXTURE: &str = "environment/pillar_atlas.png";
+const PILLAR_ATLAS_RELIEF: &str = "environment/pillar_atlas_normal.png";
 const WALL_CRACK_TEXTURE: &str = "environment/wall_crack.png";
 const RGBA_BYTES: usize = 4;
 const SIDE_FACES: [(Vec3, Vec3); 4] = [
@@ -101,6 +138,7 @@ impl Plugin for DungeonArtPlugin {
 struct QuadBatch {
     positions: Vec<[f32; 3]>,
     normals: Vec<[f32; 3]>,
+    tangents: Vec<[f32; 4]>,
     uvs: Vec<[f32; 2]>,
     indices: Vec<u32>,
 }
@@ -108,6 +146,9 @@ struct QuadBatch {
 impl QuadBatch {
     fn push(&mut self, corners: [Vec3; 4], normal: Vec3, uv: Rect) {
         let first = self.positions.len() as u32;
+        let tangent = (corners[1] - corners[0]).normalize();
+        let image_up = (corners[0] - corners[3]).normalize();
+        let handedness = normal.cross(tangent).dot(image_up).signum();
         let corner_uvs = [
             uv.min,
             Vec2::new(uv.max.x, uv.min.y),
@@ -117,6 +158,7 @@ impl QuadBatch {
         for (corner, corner_uv) in corners.into_iter().zip(corner_uvs) {
             self.positions.push(corner.to_array());
             self.normals.push(normal.to_array());
+            self.tangents.push(tangent.extend(handedness).to_array());
             self.uvs.push(corner_uv.to_array());
         }
         self.indices
@@ -147,6 +189,7 @@ impl QuadBatch {
         )
         .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, self.positions)
         .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, self.normals)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_TANGENT, self.tangents)
         .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, self.uvs)
         .with_inserted_indices(Indices::U32(self.indices))
     }
@@ -288,6 +331,13 @@ fn add_mipmaps(image: &mut Image) {
     image.texture_descriptor.mip_level_count = level_count;
 }
 
+fn relief_material(texture: Handle<Image>, relief: Handle<Image>) -> StandardMaterial {
+    StandardMaterial {
+        normal_map_texture: Some(relief),
+        ..textured_material(texture)
+    }
+}
+
 fn textured_material(texture: Handle<Image>) -> StandardMaterial {
     StandardMaterial {
         base_color_texture: Some(texture),
@@ -313,7 +363,7 @@ fn floor_variant(cell: IVec2) -> usize {
     let roll = block_roll(block_of(cell));
     FLOOR_VARIANTS
         .iter()
-        .position(|&(_, threshold)| roll < threshold)
+        .position(|&(_, _, threshold)| roll < threshold)
         .unwrap_or(FLOOR_VARIANTS.len() - 1)
 }
 
@@ -407,10 +457,19 @@ struct ArtAssets<'w> {
 
 impl ArtAssets<'_> {
     fn pixel_texture(&mut self, path: &'static str) -> Handle<Image> {
+        self.load_texture(path, true)
+    }
+
+    fn relief_texture(&mut self, path: &'static str) -> Handle<Image> {
+        self.load_texture(path, false)
+    }
+
+    fn load_texture(&mut self, path: &'static str, is_srgb: bool) -> Handle<Image> {
         let texture = self
             .asset_server
             .load_builder()
-            .with_settings(|settings: &mut ImageLoaderSettings| {
+            .with_settings(move |settings: &mut ImageLoaderSettings| {
+                settings.is_srgb = is_srgb;
                 let mut descriptor = ImageSamplerDescriptor::nearest();
                 descriptor.min_filter = ImageFilterMode::Linear;
                 descriptor.mipmap_filter = ImageFilterMode::Linear;
@@ -448,16 +507,22 @@ fn spawn_floor(commands: &mut Commands, assets: &mut ArtAssets, layout: &Dungeon
         let min = cell.as_vec2();
         batches[floor_variant(cell)].push_ground(min, min + Vec2::ONE, 0.0, FLOOR_TILE_METRES);
     }
-    for ((path, _), batch) in FLOOR_VARIANTS.iter().zip(batches) {
+    for ((path, relief_path, _), batch) in FLOOR_VARIANTS.iter().zip(batches) {
         if batch.is_empty() {
             continue;
         }
         let texture = assets.pixel_texture(path);
+        let relief = assets.relief_texture(relief_path);
         commands.spawn((
             Name::new("Floor"),
             SessionEntity,
             Mesh3d(assets.meshes.add(batch.into_mesh())),
-            MeshMaterial3d(assets.materials.add(textured_material(texture))),
+            MeshMaterial3d(
+                assets
+                    .materials
+                    .add(relief_material(texture, relief.clone())),
+            ),
+            SurfaceRelief(relief),
         ));
     }
 }
@@ -490,16 +555,22 @@ fn spawn_refuge_ground(
         let min = cell.as_vec2();
         batches[ground.variant(cell)].push_ground(min, min + Vec2::ONE, 0.0, FLOOR_TILE_METRES);
     }
-    for (path, batch) in GROUND_TEXTURES.iter().zip(batches) {
+    for ((path, relief_path), batch) in GROUND_TEXTURES.iter().zip(batches) {
         if batch.is_empty() {
             continue;
         }
         let texture = assets.pixel_texture(path);
+        let relief = assets.relief_texture(relief_path);
         commands.spawn((
             Name::new("Ground"),
             SessionEntity,
             Mesh3d(assets.meshes.add(batch.into_mesh())),
-            MeshMaterial3d(assets.materials.add(textured_material(texture))),
+            MeshMaterial3d(
+                assets
+                    .materials
+                    .add(relief_material(texture, relief.clone())),
+            ),
+            SurfaceRelief(relief),
         ));
     }
 }
@@ -524,16 +595,23 @@ fn spawn_surface_patches(
         return;
     }
     let texture = assets.pixel_texture(WOOD_FLOOR_TEXTURE);
+    let relief = assets.relief_texture(WOOD_FLOOR_RELIEF);
     commands.spawn((
         Name::new("WoodenFloor"),
         SessionEntity,
         Mesh3d(assets.meshes.add(wood.into_mesh())),
-        MeshMaterial3d(assets.materials.add(textured_material(texture))),
+        MeshMaterial3d(
+            assets
+                .materials
+                .add(relief_material(texture, relief.clone())),
+        ),
+        SurfaceRelief(relief),
     ));
 }
 
 fn spawn_walls(commands: &mut Commands, assets: &mut ArtAssets, layout: &DungeonLayout) {
     let texture = assets.pixel_texture(WALL_ATLAS_TEXTURE);
+    let relief = assets.relief_texture(WALL_ATLAS_RELIEF);
     let half_extents = Vec3::new(WALL_CELL_SIZE, WALL_HEIGHT, WALL_CELL_SIZE) * 0.5;
     let tile_cells = WALL_TILE_METRES as i32;
     let mut meshes_by_phase: HashMap<IVec2, Handle<Mesh>> = HashMap::new();
@@ -551,7 +629,12 @@ fn spawn_walls(commands: &mut Commands, assets: &mut ArtAssets, layout: &Dungeon
             Name::new("Wall"),
             SessionEntity,
             Mesh3d(mesh),
-            MeshMaterial3d(assets.materials.add(textured_material(texture.clone()))),
+            MeshMaterial3d(
+                assets
+                    .materials
+                    .add(relief_material(texture.clone(), relief.clone())),
+            ),
+            SurfaceRelief(relief.clone()),
             Transform::from_xyz(wall.position.x, WALL_HEIGHT * 0.5, wall.position.z),
             CameraOccluder::new(half_extents),
         ));
@@ -560,7 +643,9 @@ fn spawn_walls(commands: &mut Commands, assets: &mut ArtAssets, layout: &Dungeon
 
 fn spawn_pillars(commands: &mut Commands, assets: &mut ArtAssets, simulation: &SimulationWorld) {
     let texture = assets.pixel_texture(PILLAR_ATLAS_TEXTURE);
+    let relief = assets.relief_texture(PILLAR_ATLAS_RELIEF);
     for obstacle in simulation.0.obstacles() {
+        let has_relief = matches!(obstacle.collider, Collider::Box { .. });
         let (mesh, footprint) = match obstacle.collider {
             Collider::Box { half_extents } => {
                 let size = Vec3::new(half_extents.x * 2.0, PILLAR_HEIGHT, half_extents.z * 2.0);
@@ -574,11 +659,16 @@ fn spawn_pillars(commands: &mut Commands, assets: &mut ArtAssets, simulation: &S
                 Vec2::splat(radius),
             ),
         };
-        commands.spawn((
+        let material = if has_relief {
+            relief_material(texture.clone(), relief.clone())
+        } else {
+            textured_material(texture.clone())
+        };
+        let mut pillar = commands.spawn((
             Name::new("Pillar"),
             SessionEntity,
             Mesh3d(assets.meshes.add(mesh)),
-            MeshMaterial3d(assets.materials.add(textured_material(texture.clone()))),
+            MeshMaterial3d(assets.materials.add(material)),
             CameraOccluder::new(Vec3::new(footprint.x, PILLAR_HEIGHT * 0.5, footprint.y)),
             Transform::from_xyz(
                 obstacle.position.x,
@@ -587,6 +677,9 @@ fn spawn_pillars(commands: &mut Commands, assets: &mut ArtAssets, simulation: &S
             )
             .with_rotation(Quat::from_rotation_y(obstacle.yaw)),
         ));
+        if has_relief {
+            pillar.insert(SurfaceRelief(relief.clone()));
+        }
     }
 }
 

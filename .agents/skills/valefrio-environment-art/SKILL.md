@@ -45,6 +45,7 @@ There is no generated wall base yet. When `source/wall/wall_base_1.png` is missi
 - **Wooden patch:** one quad per `SurfaceKind::Wood` patch, 1 cm above the floor, world UVs. Stone patches draw nothing (the floor is already stone).
 - **Wall cracks:** a `Rectangle` with the crack texture, `AlphaMode::Mask(0.5)`, 2 cm off the wall face, turned with `facing_rotation`.
 - **Sampling:** textures load with `ArtAssets::pixel_texture`: nearest magnification (crisp pixels up close), linear minification and mipmaps, `Repeat`. Bevy does not make mipmaps for PNG, so `build_pending_mipmaps` box-filters the chain on the CPU once each image loads. Without mipmaps, walls seen edge-on in corridors turned into flickering noise.
+- **Relief:** the stone floor, wooden patch, refuge ground, walls and box pillars have normal maps (`*_normal.png`). Everything about them is in the skill `valefrio-normal-mapping`.
 
 ## Known look
 - Wall and pillar tops are above the torch (2.1 m), so they get no light and read as black, as did the old flat walls. The `wall_top` region exists for when the lighting or a top-down light changes.
