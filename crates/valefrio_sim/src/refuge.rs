@@ -1,4 +1,4 @@
-use std::f32::consts::{FRAC_PI_2, PI};
+use std::f32::consts::FRAC_PI_2;
 
 use serde::{Deserialize, Serialize};
 
@@ -68,9 +68,9 @@ const FORGE_YAW: f32 = 0.3;
 const BLACKSMITH_IN_FRONT_OF_THE_FORGE: GroundVector = GroundVector::new(-1.35, 1.85);
 const ANVIL_IN_FRONT_OF_THE_FORGE: GroundVector = GroundVector::new(-1.01, 2.40);
 const ANVIL_YAW_OFFSET: f32 = 0.55;
-const SCRIBE_DESK_POSITION: GroundVector = GroundVector::new(4.9, -6.5);
+const SCRIBE_DESK_POSITION: GroundVector = GroundVector::new(5.154, -7.05);
 const SCRIBE_DESK_YAW: f32 = -0.3;
-const SCRIBE_ON_THE_DESK_STOOL: GroundVector = GroundVector::new(-0.32, 0.53);
+const SCRIBE_BEHIND_THE_COUNTER: GroundVector = GroundVector::new(0.0, -0.6475);
 pub const VILLAGER_RADIUS: f32 = 0.3;
 const INFIRMARY_PARTS: [(GroundVector, f32, f32); 9] = [
     (GroundVector::new(-0.20, -1.50), 2.05, 0.15),
@@ -82,6 +82,11 @@ const INFIRMARY_PARTS: [(GroundVector, f32, f32); 9] = [
     (GroundVector::new(0.89, -1.22), 0.55, 0.21),
     (GroundVector::new(-1.70, -1.02), 0.31, 0.31),
     (GroundVector::new(0.09, -0.75), 0.19, 0.19),
+];
+const SCRIBE_DESK_PARTS: [(GroundVector, f32, f32); 3] = [
+    (GroundVector::new(0.0, -0.3675), 2.3, 1.04),
+    (GroundVector::new(-2.22, 0.9325), 0.08, 0.08),
+    (GroundVector::new(2.22, 0.9325), 0.08, 0.08),
 ];
 const APOTHECARY_TENT_PARTS: [(GroundVector, f32, f32); 11] = [
     (GroundVector::new(0.0, -1.63), 2.25, 0.1),
@@ -125,7 +130,7 @@ impl PropKind {
             Self::Forge => box_collider(2.2, 1.3),
             Self::Anvil => Collider::Circle { radius: 0.3 },
             Self::ApothecaryTent => box_collider(2.3, 1.7),
-            Self::ScribeDesk => box_collider(1.65, 0.7),
+            Self::ScribeDesk => box_collider(2.3, 1.2),
             Self::Infirmary => box_collider(2.6, 1.85),
             Self::PalisadeWall => box_collider(2.08, 0.25),
             Self::DamagedPalisade => box_collider(2.06, 0.45),
@@ -168,6 +173,7 @@ impl Prop {
         let parts: &[(GroundVector, f32, f32)] = match self.kind {
             PropKind::Infirmary => &INFIRMARY_PARTS,
             PropKind::ApothecaryTent => &APOTHECARY_TENT_PARTS,
+            PropKind::ScribeDesk => &SCRIBE_DESK_PARTS,
             _ => return vec![Obstacle::new(self.position, self.yaw, self.kind.collider())],
         };
         parts
@@ -227,8 +233,8 @@ pub fn refuge_villagers() -> Vec<Villager> {
         },
         Villager {
             kind: VillagerKind::Scribe,
-            position: SCRIBE_DESK_POSITION + rotated(SCRIBE_ON_THE_DESK_STOOL, SCRIBE_DESK_YAW),
-            yaw: SCRIBE_DESK_YAW + PI,
+            position: SCRIBE_DESK_POSITION + rotated(SCRIBE_BEHIND_THE_COUNTER, SCRIBE_DESK_YAW),
+            yaw: SCRIBE_DESK_YAW,
         },
         Villager {
             kind: VillagerKind::Apothecary,

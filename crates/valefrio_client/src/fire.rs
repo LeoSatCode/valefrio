@@ -21,8 +21,10 @@ const BONFIRE_FLAME_MATERIALS: [&str; 2] = ["bonfire_flame_outer", "bonfire_flam
 const BONFIRE_FLAME_SOURCE: &str = "bonfire_flame_outer";
 const HEARTH_MOUTH_MATERIAL: &str = "forge_soot";
 const TORCH_FLAME_MATERIAL: &str = "torch_flame";
-const LANTERN_FLAMES: [(&str, f32); 6] = [
+const LOG_CRACKS_MATERIAL: &str = "bonfire_log_cracks";
+const LANTERN_FLAMES: [(&str, f32); 7] = [
     ("scribe_flame", 1.0),
+    ("scribe_candle_flame", 0.4),
     ("storehouse_flame", 1.0),
     ("infirmary_flame", 1.0),
     ("infirmary_candle_flame", 0.4),
@@ -370,12 +372,19 @@ struct FireAssets<'w> {
     meshes: ResMut<'w, Assets<Mesh>>,
     fire_materials: ResMut<'w, Assets<FireMaterial>>,
     ember_materials: ResMut<'w, Assets<EmberMaterial>>,
+    standard_materials: ResMut<'w, Assets<StandardMaterial>>,
+}
+
+#[derive(Component)]
+struct GlowingCracks {
+    glow: LinearRgba,
 }
 
 #[derive(SystemParam)]
 struct FlameOwners<'w, 's> {
     ancestors: Query<'w, 's, &'static ChildOf>,
     phases: Query<'w, 's, &'static FlickerPhase>,
+    standard: Query<'w, 's, &'static MeshMaterial3d<StandardMaterial>>,
 }
 
 impl FlameOwners<'_, '_> {
@@ -405,6 +414,25 @@ fn dress_fire_meshes(
             continue;
         };
         let name = material_name.0.as_str();
+        if name == LOG_CRACKS_MATERIAL {
+            let Some(cracked) = owners
+                .standard
+                .get(descendant)
+                .ok()
+                .and_then(|handle| assets.standard_materials.get(&handle.0))
+                .cloned()
+            else {
+                continue;
+            };
+            let glow = cracked.emissive;
+            commands.entity(descendant).insert((
+                FireDressed,
+                MeshMaterial3d(assets.standard_materials.add(cracked)),
+                GlowingCracks { glow },
+                owners.phase_of(descendant),
+            ));
+            continue;
+        }
         let lantern = lantern_scale(name);
         let ember_look = EMBER_LOOKS.iter().find(|look| look.material == name);
         let flame_source = BONFIRE_FLAME_MATERIALS.contains(&name)
@@ -471,8 +499,14 @@ fn follow_flame_flicker(
     time: Res<Time>,
     sheets: Query<(&MeshMaterial3d<FireMaterial>, &FlickerPhase)>,
     embers: Query<(&MeshMaterial3d<EmberMaterial>, &FlickerPhase)>,
+    cracks: Query<(
+        &MeshMaterial3d<StandardMaterial>,
+        &GlowingCracks,
+        &FlickerPhase,
+    )>,
     mut fire_materials: ResMut<Assets<FireMaterial>>,
     mut ember_materials: ResMut<Assets<EmberMaterial>>,
+    mut standard_materials: ResMut<Assets<StandardMaterial>>,
 ) {
     let seconds = time.elapsed_secs();
     for (sheet, phase) in &sheets {
@@ -483,6 +517,11 @@ fn follow_flame_flicker(
     for (ember, phase) in &embers {
         if let Some(mut material) = ember_materials.get_mut(&ember.0) {
             material.pattern.w = flicker_scale(seconds, *phase);
+        }
+    }
+    for (cracked, cracks, phase) in &cracks {
+        if let Some(mut material) = standard_materials.get_mut(&cracked.0) {
+            material.emissive = cracks.glow * flicker_scale(seconds, *phase);
         }
     }
 }

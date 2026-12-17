@@ -30,16 +30,16 @@ struct SteamLook {
     color_far: Vec3,
 }
 
-const STEAM_LOOKS: [SteamLook; 2] = [
+const STEAM_LOOKS: [SteamLook; 3] = [
     SteamLook {
         material: "apothecary_brew",
         hide_source: false,
-        puffs: 10,
-        spread: 0.6,
-        lifetime: (3.4, 5.0),
+        puffs: 15,
+        spread: 0.5,
+        lifetime: (5.6, 7.6),
         rise_speed: (0.32, 0.45),
-        drift: 0.12,
-        size: (0.28, 0.85),
+        drift: 0.035,
+        size: (0.26, 0.85),
         opacity: 0.32,
         brightness: 0.55,
         color_near: Vec3::new(0.55, 0.95, 0.45),
@@ -48,16 +48,30 @@ const STEAM_LOOKS: [SteamLook; 2] = [
     SteamLook {
         material: STEAM_VENT_MATERIAL,
         hide_source: true,
-        puffs: 4,
+        puffs: 7,
         spread: 0.3,
-        lifetime: (2.4, 3.4),
-        rise_speed: (0.18, 0.26),
+        lifetime: (3.4, 4.6),
+        rise_speed: (0.2, 0.3),
         drift: 0.08,
-        size: (0.08, 0.34),
-        opacity: 0.2,
+        size: (0.14, 0.55),
+        opacity: 0.38,
         brightness: 0.5,
         color_near: Vec3::new(0.78, 0.7, 0.6),
         color_far: Vec3::new(0.6, 0.6, 0.6),
+    },
+    SteamLook {
+        material: "bonfire_stew",
+        hide_source: false,
+        puffs: 7,
+        spread: 0.5,
+        lifetime: (4.0, 5.6),
+        rise_speed: (0.28, 0.4),
+        drift: 0.03,
+        size: (0.16, 0.6),
+        opacity: 0.18,
+        brightness: 0.5,
+        color_near: Vec3::new(0.9, 0.8, 0.66),
+        color_far: Vec3::new(0.6, 0.6, 0.62),
     },
 ];
 

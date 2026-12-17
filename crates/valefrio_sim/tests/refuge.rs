@@ -515,31 +515,57 @@ fn the_nurse_stands_inside_the_infirmary_beside_the_cot_without_touching_walls()
     }
 }
 
-#[test]
-fn the_scribe_sits_at_the_desk_facing_its_book() {
-    let simulation = Simulation::at_refuge();
-    let desk = *simulation
+fn scribe_desk(simulation: &Simulation) -> Prop {
+    *simulation
         .props()
         .iter()
         .find(|prop| prop.kind == PropKind::ScribeDesk)
-        .expect("the refuge has the scribe desk");
+        .expect("the refuge has the scribe desk")
+}
+
+fn desk_local(desk: &Prop, point: GroundVector) -> GroundVector {
+    let offset = point - desk.position;
+    let (sin, cos) = desk.yaw.sin_cos();
+    GroundVector::new(
+        offset.x * cos - offset.z * sin,
+        offset.x * sin + offset.z * cos,
+    )
+}
+
+#[test]
+fn the_scribe_sits_behind_the_counter_facing_the_village() {
+    let simulation = Simulation::at_refuge();
+    let desk = scribe_desk(&simulation);
     let scribe = villager(&simulation, VillagerKind::Scribe);
 
     let Collider::Box { half_extents } = desk.kind.collider() else {
         panic!("the desk has a box collider");
     };
-    let offset = scribe.position - desk.position;
-    let (sin, cos) = desk.yaw.sin_cos();
-    let across = offset.x * cos - offset.z * sin;
-    let along_front = offset.x * sin + offset.z * cos;
-    assert!(across.abs() < half_extents.x);
-    assert!(along_front > 0.0 && along_front < half_extents.z);
+    let local = desk_local(&desk, scribe.position);
+    assert!(local.x.abs() < half_extents.x);
+    assert!(local.z < 0.0 && local.z > -half_extents.z);
 
     let facing = GroundVector::new(scribe.yaw.sin(), scribe.yaw.cos());
-    let toward_desk = desk.position - scribe.position;
-    assert!(facing.x * toward_desk.x + facing.z * toward_desk.z > 0.0);
+    let (sin, cos) = desk.yaw.sin_cos();
     let desk_front = GroundVector::new(sin, cos);
-    assert!(facing.x * desk_front.x + facing.z * desk_front.z < -0.99);
+    assert!(facing.x * desk_front.x + facing.z * desk_front.z > 0.99);
+}
+
+#[test]
+fn the_hero_walks_up_to_the_scribe_counter() {
+    let mut simulation = Simulation::at_refuge();
+    let desk = scribe_desk(&simulation);
+    let (sin, cos) = desk.yaw.sin_cos();
+    let inward = GroundVector::new(-sin, -cos);
+    simulation.player_mut().position = desk.position - inward * 4.0;
+
+    walk(&mut simulation, inward, 150);
+
+    let local = desk_local(&desk, simulation.player().position);
+    assert!(
+        local.x.abs() < 0.5 && (0.8..1.3).contains(&local.z),
+        "expected the hero at the counter, got local {local:?}"
+    );
 }
 
 #[test]

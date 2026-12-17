@@ -77,6 +77,6 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     let foam = large.x + small.x * 0.7;
     let shine = max(large.y, small.y * 0.6);
     let liquid = mix(deep.rgb, bright.rgb, smoothstep(0.25, 0.85, churn)) * (1.0 - scum * 0.45);
-    let glow = bright.rgb * bright.a * (0.35 + churn * 0.4 + foam * 1.2) + vec3<f32>(0.8, 1.0, 0.7) * shine * bright.a;
+    let glow = bright.rgb * bright.a * (0.35 + churn * 0.4 + foam * 1.2) + mix(bright.rgb, vec3<f32>(1.0), 0.65) * shine * bright.a;
     return vec4<f32>(liquid + glow * pattern.w, 1.0);
 }

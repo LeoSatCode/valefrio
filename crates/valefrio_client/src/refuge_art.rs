@@ -14,7 +14,8 @@ use crate::torch_flicker::{FlickerPhase, TorchFlame};
 
 const FIRE_COLOR: Color = Color::srgb(1.0, 0.52, 0.18);
 const LANTERN_COLOR: Color = Color::srgb(1.0, 0.68, 0.34);
-const TINCTURE_COLOR: Color = Color::srgb(0.5, 1.0, 0.35);
+const CANDLE_COLOR: Color = Color::srgb(1.0, 0.84, 0.58);
+const TINCTURE_COLOR: Color = Color::srgb(0.68, 1.0, 0.58);
 const MOON_COLOR: Color = Color::srgb(0.58, 0.70, 1.0);
 const MOON_ILLUMINANCE: f32 = 650.0;
 const MOON_DIRECTION: Vec3 = Vec3::new(0.45, -0.85, 0.45);
@@ -109,13 +110,36 @@ const APOTHECARY_LIGHTS: &[PropLight] = &[
         shadows: false,
     },
 ];
-const SCRIBE_LIGHTS: &[PropLight] = &[PropLight {
-    offset: Vec3::new(-1.0, 1.15, -0.25),
-    intensity: 200_000.0,
-    range: 6.0,
-    color: LANTERN_COLOR,
-    shadows: false,
-}];
+const SCRIBE_LIGHTS: &[PropLight] = &[
+    PropLight {
+        offset: Vec3::new(-2.22, 1.42, 1.3345),
+        intensity: 90_000.0,
+        range: 5.5,
+        color: LANTERN_COLOR,
+        shadows: false,
+    },
+    PropLight {
+        offset: Vec3::new(-0.74, 1.42, 0.4525),
+        intensity: 45_000.0,
+        range: 3.0,
+        color: CANDLE_COLOR,
+        shadows: false,
+    },
+    PropLight {
+        offset: Vec3::new(-1.5, 1.99, -0.9055),
+        intensity: 22_000.0,
+        range: 3.0,
+        color: CANDLE_COLOR,
+        shadows: false,
+    },
+    PropLight {
+        offset: Vec3::new(1.28, 0.95, -0.4475),
+        intensity: 18_000.0,
+        range: 1.8,
+        color: CANDLE_COLOR,
+        shadows: false,
+    },
+];
 const STOREHOUSE_LIGHTS: &[PropLight] = &[PropLight {
     offset: Vec3::new(-1.96, 1.68, 1.55),
     intensity: 120_000.0,
@@ -131,6 +155,8 @@ const APOTHECARY_ROOF_ZONES: &[(Vec2, Vec2)] = &[
     (Vec2::new(-2.15, -1.55), Vec2::new(2.15, 1.60)),
     (Vec2::new(-1.50, 1.55), Vec2::new(1.50, 2.55)),
 ];
+const SCRIBE_ROOF_ZONES: &[(Vec2, Vec2)] = &[(Vec2::new(-2.7, -1.4575), Vec2::new(2.7, 2.5425))];
+const SCRIBE_ROOF_PARTS: &[&str] = &["scribe_canopy", "scribe_front_beam"];
 const APOTHECARY_ROOF_PARTS: &[&str] = &[
     "apothecary_roof",
     "apothecary_upper_frame",
@@ -312,6 +338,14 @@ fn spawn_refuge(
                     .insert(ModelOccluder::roof_cutaway(
                         APOTHECARY_ROOF_ZONES,
                         APOTHECARY_ROOF_PARTS,
+                    ))
+                    .observe(own_occluder_materials);
+            }
+            PropKind::ScribeDesk => {
+                entity
+                    .insert(ModelOccluder::roof_cutaway(
+                        SCRIBE_ROOF_ZONES,
+                        SCRIBE_ROOF_PARTS,
                     ))
                     .observe(own_occluder_materials);
             }

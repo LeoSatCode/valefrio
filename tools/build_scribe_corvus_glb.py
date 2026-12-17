@@ -39,8 +39,14 @@ SPINE_LEAN_DEGREES = 8.0
 NECK_RAISE_DEGREES = -24.0
 LEFT_ELBOW_HINT = Vector((0.9, 0.15, -0.45))
 RIGHT_ELBOW_HINT = Vector((-0.9, 0.15, -0.45))
-DESK_STOOL_CENTER = Vector((-0.36, -0.70, 0.0))
-PREVIEW_HIDDEN_DESK_PARTS = ("scribe_canopy", "scribe_frame", "scribe_ropes", "scribe_backdrop", "scribe_map", "scribe_map_rods")
+DESK_STOOL_CENTER = Vector((0.0, 0.60, 0.0))
+PREVIEW_DESK_PARTS = (
+    "scribe_stool",
+    "scribe_desk_frame",
+    "scribe_desk_tops",
+    "scribe_book_cover",
+    "scribe_book_pages",
+)
 
 
 def import_fbx(path):
@@ -158,12 +164,12 @@ def place_desk_for_preview():
     holder = bpy.data.objects.new("DeskPreview", None)
     bpy.context.scene.collection.objects.link(holder)
     for obj in target.objects:
-        if obj is None or obj.type != "MESH" or obj.name in PREVIEW_HIDDEN_DESK_PARTS:
+        if obj is None or obj.type != "MESH" or obj.name not in PREVIEW_DESK_PARTS:
             continue
         bpy.context.scene.collection.objects.link(obj)
         if obj.parent is None:
             obj.parent = holder
-    holder.matrix_world = Matrix.Rotation(math.pi, 4, "Z") @ Matrix.Translation(-DESK_STOOL_CENTER)
+    holder.matrix_world = Matrix.Translation(-DESK_STOOL_CENTER)
     return holder
 
 

@@ -1,5 +1,8 @@
 # Créditos
 
+## Imagens
+- **Mapa da banca do Escriba:** a moldura (nuvens, faixas e oval) vem do *Typus Orbis Terrarum*, de Abraham Ortelius (1570), em domínio público (Wikimedia Commons, `File:OrteliusWorldMap1570.jpg`, Public Domain Mark 1.0). O conteúdo do oval é redesenhado por `tools/build_scribe_maps.py`. A imagem original fica em `Models/scribe/reference/` (fora do jogo distribuído).
+
 ## Sons
 - **RPG Audio**, de Kenney (www.kenney.nl), sob licença CC0. Usados no baú: `metalLatch`, `metalClick`, `metalPot2`, `creak2` e `doorClose_4`. Na sacola de saque: `clothBelt` (abrir) e `cloth2` (fechar). Ao equipar: `drawKnife1` a `3` e `beltHandle1`/`2` (espadas), `handleSmallLeather`/`2` e `chop` (escudo), `cloth1` a `4`, `clothBelt`/`2`, `metalLatch` e `metalClick` (armadura e calças). Itens largados batendo no chão: `dropLeather`, com `metalClick`, `metalLatch`, `cloth2` e `cloth4`. Golpe batendo no escudo do desertor: `chop`. Os originais usados ficam em `tools/sound_sources/kenney_rpg/`. A licença está em `assets/audio/KENNEY_RPG_AUDIO_LICENSE.txt`.
 - **Impact Sounds**, de Kenney (www.kenney.nl), sob licença CC0. Usados nos passos com bota na madeira: `footstep_wood_000` a `004`. Passos na terra/campo (com bota e descalço, no refúgio): `footstep_grass_000` a `004` e `footstep_carpet_000` a `004`, misturados por `tools/cut_sounds.py`. Golpe batendo no escudo do desertor: `impactWood_medium_000` a `002`, `impactWood_heavy_000` a `002`, `impactMetal_light_000` a `002` e `impactMetal_medium_000` a `002`, cujos originais ficam em `tools/sound_sources/kenney_impact/`. A licença está em `assets/audio/KENNEY_IMPACT_SOUNDS_LICENSE.txt`.

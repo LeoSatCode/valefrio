@@ -4,7 +4,7 @@ use bevy::prelude::*;
 use bevy::render::render_resource::{AsBindGroup, ShaderType};
 use bevy::shader::ShaderRef;
 use valefrio_sim::{
-    Collider, Prop, PropKind, REFUGE_PALISADE_BACK, REFUGE_PALISADE_FRONT,
+    Collider, Prop, PropKind, REFUGE_PALISADE_BACK, REFUGE_PALISADE_GATE_Z,
     REFUGE_PALISADE_HALF_WIDTH,
 };
 
@@ -25,6 +25,7 @@ const MIST_STEPS: f32 = 12.0;
 const MIST_HEIGHT: f32 = 1.1;
 const MIST_EDGE_FADE: f32 = 1.5;
 const MIST_CLEARANCE: f32 = 0.9;
+const MIST_BEYOND_GATE: f32 = 2.5;
 const BONFIRE_CLEAR_RADIUS: f32 = 2.2;
 const FIRE_GLOW: Vec3 = Vec3::new(1.0, 0.45, 0.14);
 const LANTERN_GLOW: Vec3 = Vec3::new(1.0, 0.6, 0.3);
@@ -178,6 +179,10 @@ fn warm_lights(props: &[Prop]) -> ([Vec4; MAX_WARM_LIGHTS], [Vec4; MAX_WARM_LIGH
     (positions, colors)
 }
 
+fn mist_front() -> f32 {
+    REFUGE_PALISADE_GATE_Z + MIST_BEYOND_GATE
+}
+
 fn spawn_mist(
     mut commands: Commands,
     simulation: Res<SimulationWorld>,
@@ -193,12 +198,12 @@ fn spawn_mist(
     let half_extents = Vec3::new(
         REFUGE_PALISADE_HALF_WIDTH,
         MIST_HEIGHT * 0.5,
-        (REFUGE_PALISADE_FRONT - REFUGE_PALISADE_BACK) * 0.5,
+        (mist_front() - REFUGE_PALISADE_BACK) * 0.5,
     );
     let center = Vec3::new(
         0.0,
         half_extents.y,
-        (REFUGE_PALISADE_FRONT + REFUGE_PALISADE_BACK) * 0.5,
+        (mist_front() + REFUGE_PALISADE_BACK) * 0.5,
     );
     let settings = MistSettings {
         moonlit_color: MIST_MOONLIT_COLOR.extend(1.0),

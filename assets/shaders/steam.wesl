@@ -37,9 +37,10 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         billow(vec3<f32>(centered * 1.6 + 3.7, time - seed)) - 0.5,
     );
     let warped = centered + swirl * (0.35 + age * 0.4);
-    let edge = length(warped) + (billow(vec3<f32>(warped * 2.4, time * 1.3 + seed * 2.0)) - 0.5) * 0.7;
+    let stretched = vec2<f32>(warped.x * 1.15, warped.y * 0.85);
+    let edge = length(stretched) + (billow(vec3<f32>(warped * 2.8, time * 1.3 + seed * 2.0)) - 0.5) * (0.8 + age * 0.4);
     let body = 1.0 - smoothstep(0.25 + age * 0.15, 0.95, edge);
-    let thinning = mix(1.0, 0.55 + billow(vec3<f32>(warped * 3.1, time + seed)) * 0.45, age);
+    let thinning = mix(1.0, 0.4 + billow(vec3<f32>(warped * 3.4, time + seed)) * 0.6, age);
     let stepped = floor(body * thinning * levels) / levels;
     if (stepped <= 0.0) {
         discard;
