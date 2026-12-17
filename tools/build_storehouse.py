@@ -48,38 +48,58 @@ WHEEL_RADIUS = 0.45
 
 CRATE_SPECS = (
     (Vector((-2.02, -1.16, FLOOR_Z)), Vector((-1.26, -0.52, 0.78))),
-    (Vector((-1.98, -1.10, 0.78)), Vector((-1.32, -0.58, 1.34))),
-    (Vector((-1.16, -1.12, FLOOR_Z)), Vector((-0.34, -0.44, 0.78))),
-    (Vector((-1.96, -0.36, FLOOR_Z)), Vector((-1.14, 0.42, 0.84))),
-    (Vector((-1.92, -0.28, 0.84)), Vector((-1.20, 0.36, 1.46))),
-    (Vector((-1.02, -0.32, FLOOR_Z)), Vector((-0.18, 0.48, 0.88))),
-    (Vector((-0.96, -0.24, 0.88)), Vector((-0.24, 0.40, 1.50))),
-    (Vector((0.08, -0.34, FLOOR_Z)), Vector((0.92, 0.46, 0.86))),
-    (Vector((0.14, -0.26, 0.86)), Vector((0.86, 0.38, 1.48))),
-    (Vector((1.06, -0.36, FLOOR_Z)), Vector((1.88, 0.44, 0.82))),
-    (Vector((1.12, -0.28, 0.82)), Vector((1.82, 0.36, 1.42))),
-    (Vector((-1.92, 0.56, FLOOR_Z)), Vector((-0.96, 1.24, 0.92))),
-    (Vector((-0.84, 0.56, FLOOR_Z)), Vector((0.12, 1.24, 0.92))),
-    (Vector((0.24, 0.56, FLOOR_Z)), Vector((1.22, 1.24, 0.90))),
-    (Vector((1.30, 0.56, FLOOR_Z)), Vector((2.06, 1.24, 0.86))),
-    (Vector((2.32, -0.42, FLOOR_Z)), Vector((2.98, 0.24, 0.66))),
-    (Vector((2.36, -0.36, 0.66)), Vector((2.92, 0.18, 1.18))),
+    (Vector((-1.02, -0.28, FLOOR_Z)), Vector((-0.20, 0.46, 0.84))),
+    (Vector((-0.94, -0.20, 0.84)), Vector((-0.28, 0.38, 1.42))),
+    (Vector((-1.96, 0.56, FLOOR_Z)), Vector((-1.04, 1.24, 0.90))),
+    (Vector((-0.88, 0.58, FLOOR_Z)), Vector((0.04, 1.24, 0.82))),
+    (Vector((1.22, -0.26, FLOOR_Z)), Vector((1.98, 0.44, 0.78))),
+    (Vector((0.26, 0.58, FLOOR_Z)), Vector((1.16, 1.24, 0.92))),
+    (Vector((0.36, 0.64, 0.92)), Vector((1.06, 1.18, 1.44))),
+    (Vector((2.34, 0.04, FLOOR_Z)), Vector((2.98, 0.68, 0.66))),
+    (Vector((2.38, 0.84, FLOOR_Z)), Vector((2.98, 1.34, 0.56))),
     (Vector((-2.12, 1.46, 0.0)), Vector((-1.36, 2.04, 0.72))),
     (Vector((-1.32, 1.46, 0.0)), Vector((-0.68, 1.98, 0.64))),
     (Vector((-1.98, 1.48, 0.72)), Vector((-1.38, 1.98, 1.18))),
     (Vector((1.38, 1.46, 0.0)), Vector((2.08, 2.02, 0.68))),
     (Vector((1.44, 1.48, 0.68)), Vector((2.04, 1.98, 1.16))),
-    (Vector((2.38, 0.88, FLOOR_Z)), Vector((2.98, 1.34, 0.56))),
 )
 
 BARREL_SPECS = (
     ("front_left", Vector((-2.54, -1.04, 0.0)), 0.27, 0.74),
-    ("bay_left", Vector((-0.74, -0.78, 0.78)), 0.27, 0.72),
+    ("bay_front_a", Vector((-0.88, -0.96, FLOOR_Z)), 0.26, 0.74),
+    ("bay_front_b", Vector((-0.40, -0.78, FLOOR_Z)), 0.25, 0.68),
+    ("bay_mid_left", Vector((-1.76, -0.06, FLOOR_Z)), 0.27, 0.76),
+    ("bay_back_top", Vector((-1.50, 0.90, 0.90)), 0.25, 0.68),
+    ("bay_center", Vector((0.24, 0.34, FLOOR_Z)), 0.25, 0.70),
+    ("bay_right_top", Vector((1.60, 0.10, 0.78)), 0.25, 0.66),
+    ("bay_back_right_a", Vector((1.46, 0.92, FLOOR_Z)), 0.26, 0.76),
+    ("bay_back_right_b", Vector((1.90, 0.96, FLOOR_Z)), 0.25, 0.70),
     ("annex_front", Vector((2.68, -0.94, FLOOR_Z)), 0.27, 0.74),
     ("side_a", Vector((3.42, -0.42, 0.0)), 0.27, 0.74),
     ("side_b", Vector((3.42, 0.22, 0.0)), 0.27, 0.74),
     ("back_mid", Vector((-0.24, 1.74, 0.0)), 0.27, 0.74),
     ("back_annex", Vector((2.66, 1.72, 0.0)), 0.27, 0.74),
+)
+
+LYING_SACK_SPECS = (
+    ((-1.64, -0.84, 0.78 + 0.145), 0.25),
+    ((-0.42, 0.90, 0.82 + 0.145), -0.18),
+    ((0.54, -0.02, FLOOR_Z + 0.145), 0.12),
+    ((0.58, 0.04, FLOOR_Z + 0.40), -0.22),
+    ((1.56, -1.12, FLOOR_Z + 0.145), 0.08),
+    ((1.60, -1.08, FLOOR_Z + 0.40), -0.14),
+    ((2.66, 0.36, 0.66 + 0.145), 0.32),
+    ((0.48, 1.72, 0.145), -0.06),
+    ((0.52, 1.70, 0.40), 0.12),
+)
+
+STANDING_SACK_SPECS = (
+    ((-1.32, 0.16, FLOOR_Z), -0.25),
+    ((0.98, 0.18, FLOOR_Z), 0.15),
+    ((1.92, -0.74, FLOOR_Z), 0.20),
+    ((2.66, -0.34, FLOOR_Z), -0.15),
+    ((1.02, 1.74, 0.0), 0.30),
+    ((3.44, 0.78, 0.0), -0.20),
 )
 
 TILE_METERS = {
@@ -275,25 +295,19 @@ def add_standing_sack(sack_bm, rope_bm, base, yaw):
 
 def sacks_cloth(bm):
     dummy = bmesh.new()
-    add_lying_sack(bm, dummy, (1.56, -1.16, FLOOR_Z + 0.145), 0.08)
-    add_lying_sack(bm, dummy, (1.60, -1.12, FLOOR_Z + 0.40), -0.14)
-    add_standing_sack(bm, dummy, (1.92, -0.78, FLOOR_Z), 0.2)
-    add_lying_sack(bm, dummy, (0.48, 1.72, 0.145), -0.06)
-    add_lying_sack(bm, dummy, (0.52, 1.70, 0.40), 0.12)
-    add_standing_sack(bm, dummy, (1.02, 1.74, 0.0), 0.3)
-    add_standing_sack(bm, dummy, (3.44, 0.78, 0.0), -0.2)
+    for center, yaw in LYING_SACK_SPECS:
+        add_lying_sack(bm, dummy, center, yaw)
+    for base, yaw in STANDING_SACK_SPECS:
+        add_standing_sack(bm, dummy, base, yaw)
     dummy.free()
 
 
 def sacks_ropes(bm):
     dummy = bmesh.new()
-    add_lying_sack(dummy, bm, (1.56, -1.16, FLOOR_Z + 0.145), 0.08)
-    add_lying_sack(dummy, bm, (1.60, -1.12, FLOOR_Z + 0.40), -0.14)
-    add_standing_sack(dummy, bm, (1.92, -0.78, FLOOR_Z), 0.2)
-    add_lying_sack(dummy, bm, (0.48, 1.72, 0.145), -0.06)
-    add_lying_sack(dummy, bm, (0.52, 1.70, 0.40), 0.12)
-    add_standing_sack(dummy, bm, (1.02, 1.74, 0.0), 0.3)
-    add_standing_sack(dummy, bm, (3.44, 0.78, 0.0), -0.2)
+    for center, yaw in LYING_SACK_SPECS:
+        add_lying_sack(dummy, bm, center, yaw)
+    for base, yaw in STANDING_SACK_SPECS:
+        add_standing_sack(dummy, bm, base, yaw)
     dummy.free()
 
 

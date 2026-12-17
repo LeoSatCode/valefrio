@@ -131,7 +131,6 @@ const APOTHECARY_ROOF_ZONES: &[(Vec2, Vec2)] = &[
     (Vec2::new(-2.15, -1.55), Vec2::new(2.15, 1.60)),
     (Vec2::new(-1.50, 1.55), Vec2::new(1.50, 2.55)),
 ];
-const STOREHOUSE_ROOF_ZONES: &[(Vec2, Vec2)] = &[(Vec2::new(-1.20, 1.60), Vec2::new(2.70, 3.00))];
 const APOTHECARY_ROOF_PARTS: &[&str] = &[
     "apothecary_roof",
     "apothecary_upper_frame",
@@ -145,7 +144,6 @@ const INFIRMARY_ROOF_PARTS: &[&str] = &[
     "infirmary_front_gable",
     "infirmary_crosses",
 ];
-const STOREHOUSE_ROOF_PARTS: &[&str] = &["storehouse_roof_right", "storehouse_right_rafters"];
 const PATIENT_MODEL_PATH: &str = "models/refuge/infirmary_patient.glb";
 const PATIENT_OFFSET: Vec3 = Vec3::new(0.86, 0.85, 0.82);
 const PATIENT_IDLE_CLIP: usize = 0;
@@ -314,14 +312,6 @@ fn spawn_refuge(
                     .insert(ModelOccluder::roof_cutaway(
                         APOTHECARY_ROOF_ZONES,
                         APOTHECARY_ROOF_PARTS,
-                    ))
-                    .observe(own_occluder_materials);
-            }
-            PropKind::Storehouse => {
-                entity
-                    .insert(ModelOccluder::roof_cutaway(
-                        STOREHOUSE_ROOF_ZONES,
-                        STOREHOUSE_ROOF_PARTS,
                     ))
                     .observe(own_occluder_materials);
             }

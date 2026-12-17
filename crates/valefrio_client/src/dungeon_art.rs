@@ -9,8 +9,8 @@ use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
 use valefrio_sim::{
     AreaKind, Collider, DungeonLayout, GroundVector, PropKind, REFUGE_BONFIRE_POSITION,
-    REFUGE_PALISADE_BACK, REFUGE_PALISADE_FRONT, REFUGE_PALISADE_HALF_WIDTH, SurfaceKind,
-    WALL_CELL_SIZE,
+    REFUGE_PALISADE_BACK, REFUGE_PALISADE_HALF_WIDTH, SurfaceKind, WALL_CELL_SIZE,
+    refuge_palisade_east, refuge_palisade_south,
 };
 
 use crate::arena::facing_rotation;
@@ -341,8 +341,9 @@ impl RefugeGround {
         let block = block_of(cell);
         let center = (block.as_vec2() + Vec2::splat(0.5)) * FLOOR_TILE_METRES;
         let roll = block_roll(block);
-        let inside_palisade = center.x.abs() < REFUGE_PALISADE_HALF_WIDTH
-            && (REFUGE_PALISADE_BACK..REFUGE_PALISADE_FRONT).contains(&center.y);
+        let inside_palisade = center.x > -REFUGE_PALISADE_HALF_WIDTH
+            && center.x < refuge_palisade_east(center.y)
+            && (REFUGE_PALISADE_BACK..refuge_palisade_south(center.x)).contains(&center.y);
         if center.distance(self.bonfire) < FIRESIDE_RADIUS {
             return pick(&FIRESIDE_GROUND, roll);
         }

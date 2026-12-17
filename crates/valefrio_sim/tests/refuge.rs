@@ -2,7 +2,8 @@ use valefrio_sim::{
     Collider, EquipmentSlot, Gait, GroundVector, ItemKind, Loadout, PLAYER_MAX_HEALTH,
     PLAYER_RADIUS, PlayerCommand, Prop, PropKind, REFUGE_BONFIRE_POSITION, REFUGE_PALISADE_BACK,
     REFUGE_PALISADE_FRONT, REFUGE_PALISADE_HALF_WIDTH, REFUGE_PLAYER_FACING, REFUGE_PLAYER_START,
-    Simulation, VILLAGER_RADIUS, Villager, VillagerKind,
+    Simulation, VILLAGER_RADIUS, Villager, VillagerKind, refuge_palisade_east,
+    refuge_palisade_south,
 };
 
 const WALK_TICKS: usize = 1200;
@@ -184,7 +185,8 @@ fn every_workshop_stands_inside_the_palisade() {
             continue;
         }
         assert!(
-            prop.position.x.abs() < REFUGE_PALISADE_HALF_WIDTH,
+            prop.position.x > -REFUGE_PALISADE_HALF_WIDTH
+                && prop.position.x < refuge_palisade_east(prop.position.z),
             "{prop:?}"
         );
         assert!(
@@ -209,11 +211,12 @@ fn the_palisade_keeps_the_hero_inside_the_refuge() {
         let position = simulation.player().position;
 
         assert!(
-            position.x.abs() < REFUGE_PALISADE_HALF_WIDTH,
+            position.x > -REFUGE_PALISADE_HALF_WIDTH
+                && position.x < refuge_palisade_east(position.z),
             "{direction:?} {position:?}"
         );
         assert!(
-            (REFUGE_PALISADE_BACK..REFUGE_PALISADE_FRONT).contains(&position.z),
+            (REFUGE_PALISADE_BACK..refuge_palisade_south(position.x)).contains(&position.z),
             "{direction:?} {position:?}"
         );
     }
@@ -696,20 +699,12 @@ fn the_trail_from_the_gate_to_the_bonfire_stays_open() {
         .position;
     let inward = (REFUGE_BONFIRE_POSITION - gate).normalized();
     let start = gate + inward * 0.8;
-    let toward_start = start - simulation.player().position;
-    for _ in 0..WALK_TICKS {
-        let toward = start - simulation.player().position;
-        if toward.length() < 0.05 {
-            break;
-        }
-        simulation.tick(&[PlayerCommand::Move {
-            direction: toward.normalized(),
-            gait: Gait::Walk,
-        }]);
-    }
-    assert!(toward_start.length() > 0.0);
+    let around_barricade = GroundVector::new(2.8, 9.2);
+    walk_toward(&mut simulation, around_barricade, WALK_TICKS);
+    walk_toward(&mut simulation, start, WALK_TICKS);
     assert!((simulation.player().position - start).length() < 0.3);
 
+    walk_toward(&mut simulation, around_barricade, WALK_TICKS);
     for _ in 0..WALK_TICKS {
         let toward = REFUGE_BONFIRE_POSITION - simulation.player().position;
         simulation.tick(&[PlayerCommand::Move {

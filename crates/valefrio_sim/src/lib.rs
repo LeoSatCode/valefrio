@@ -62,8 +62,9 @@ pub use event::SimulationEvent;
 pub use ground_vector::GroundVector;
 pub use refuge::{
     Prop, PropKind, REFUGE_BONFIRE_POSITION, REFUGE_PALISADE_BACK, REFUGE_PALISADE_FRONT,
-    REFUGE_PALISADE_HALF_WIDTH, REFUGE_PLAYER_FACING, REFUGE_PLAYER_START, VILLAGER_RADIUS,
-    Villager, VillagerKind, refuge_containers, refuge_layout, refuge_props, refuge_villagers,
+    REFUGE_PALISADE_GATE_Z, REFUGE_PALISADE_HALF_WIDTH, REFUGE_PLAYER_FACING, REFUGE_PLAYER_START,
+    VILLAGER_RADIUS, Villager, VillagerKind, refuge_containers, refuge_layout,
+    refuge_palisade_east, refuge_palisade_south, refuge_props, refuge_villagers,
 };
 pub use simulation::{
     AttackError, DROP_DISTANCE, Gait, HALL_CHEST_GREAT_SWORD, InteractionTarget, PICKUP_RANGE,
