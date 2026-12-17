@@ -49,3 +49,7 @@ Approved by the user in December 2026: first the dungeon stone (floor, walls, pi
 
 ## Testing
 The user tests by hand: open the game with `cargo dev`, tell them where to look (`F5` → `Ponto de Retorno` for the dungeon) and to compare with `F6`. Never run capture mode.
+
+## The refuge ground is separate (December 2026)
+
+The refuge ground is no longer drawn by `dungeon_art.rs`, and its maps are no longer in `RELIEF`. `tools/build_refuge_textures.py` writes `ground_layers_normal.png` (five layers stacked, calibrated by tilt) and `refuge_ground.wesl` turns the normals to world space itself, without tangents. Details in `valefrio-refuge`, section "Ground". The per-tile strengths listed above for dirt, ruts, stones, grass, frost and puddle are history.

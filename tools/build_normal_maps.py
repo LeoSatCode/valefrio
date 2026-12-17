@@ -17,13 +17,6 @@ RELIEF = {
     "wall_atlas.png": {"strength": 11.0, "detail_sigma": 1.3, "broad_sigma": 12.0},
     "pillar_atlas.png": {"strength": 11.0, "detail_sigma": 1.3, "broad_sigma": 12.0},
     "floor_wood.png": {"strength": 10.0, "detail_sigma": 1.3, "broad_sigma": 12.0},
-    "refuge/ground_dirt.png": {"strength": 12.0, "detail_sigma": 1.5, "broad_sigma": 14.0},
-    "refuge/ground_grass.png": {"strength": 10.0, "detail_sigma": 1.5, "broad_sigma": 14.0},
-    "refuge/ground_stones.png": {"strength": 11.0, "detail_sigma": 1.5, "broad_sigma": 14.0},
-    "refuge/ground_frost.png": {"strength": 8.0, "detail_sigma": 1.5, "broad_sigma": 14.0},
-    "refuge/ground_frost_heavy.png": {"strength": 7.0, "detail_sigma": 1.5, "broad_sigma": 14.0},
-    "refuge/ground_ruts.png": {"strength": 14.0, "detail_sigma": 1.5, "broad_sigma": 16.0},
-    "refuge/ground_puddle.png": {"strength": 7.0, "detail_sigma": 1.8, "broad_sigma": 14.0},
 }
 
 MAX_CALIBRATED_STRENGTH = 14.0

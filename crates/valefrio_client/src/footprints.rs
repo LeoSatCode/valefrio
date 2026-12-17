@@ -1,0 +1,290 @@
+use std::collections::VecDeque;
+
+use bevy::asset::RenderAssetUsages;
+use bevy::camera::visibility::NoFrustumCulling;
+use bevy::image::{ImageFilterMode, ImageLoaderSettings, ImageSampler, ImageSamplerDescriptor};
+use bevy::light::NotShadowCaster;
+use bevy::mesh::{Indices, PrimitiveTopology};
+use bevy::prelude::*;
+use valefrio_sim::{GroundVector, SurfaceKind};
+
+use crate::hero::HeroModel;
+use crate::hero_sounds::{Foot, Footstep, Footwear};
+use crate::refuge_art::is_outdoor;
+use crate::refuge_ground::{GroundCover, RefugeGround};
+use crate::session::{SessionEntity, SessionSet, session_started};
+use crate::simulation_bridge::SimulationWorld;
+use crate::streaks::StreakDice;
+
+const PRINT_TEXTURE: &str = "environment/refuge/footprints.png";
+const PRINT_RELIEF: &str = "environment/refuge/footprints_normal.png";
+const PRINT_SURFACE: &str = "environment/refuge/footprints_surface.png";
+const PRINT_SIZE: Vec2 = Vec2::new(0.25, 0.5);
+const PRINT_LIFT: f32 = 0.006;
+const PRINT_SORT_BIAS: f32 = -100.0;
+const ATLAS_COLUMNS: f32 = 3.0;
+const ATLAS_ROWS: f32 = 2.0;
+const ANKLE_TO_PRINT_CENTER: f32 = 0.55;
+const YAW_JITTER: f32 = 0.08;
+const MAX_PRINTS: usize = 180;
+const PRINTS_WORN_BY_NEWER_ONES: f32 = 50.0;
+const PRINT_SECONDS: f32 = 100.0;
+const PRINT_FADE_SECONDS: f32 = 40.0;
+const MIN_PRINT_SPACING: f32 = 0.12;
+const ROUGH_GROUND_STRENGTH: f32 = 0.4;
+const FIRM_GROUND_STRENGTH: f32 = 0.85;
+const SNOW_HOLDS_PRINT: f32 = 0.45;
+
+pub struct FootprintsPlugin;
+
+impl Plugin for FootprintsPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_systems(Startup, spawn_footprint_trail)
+            .add_systems(
+                Update,
+                (
+                    spawn_footprint_trail
+                        .in_set(SessionSet::Respawn)
+                        .run_if(session_started),
+                    wear_footprints,
+                ),
+            )
+            .add_observer(leave_footprint);
+    }
+}
+
+#[derive(Clone, Copy)]
+enum PrintLook {
+    Frost,
+    Soil,
+    Mud,
+}
+
+impl PrintLook {
+    fn atlas_column(self) -> f32 {
+        match self {
+            Self::Frost => 0.0,
+            Self::Soil => 1.0,
+            Self::Mud => 2.0,
+        }
+    }
+}
+
+struct Footprint {
+    center: Vec2,
+    heading: Vec2,
+    foot: Foot,
+    footwear: Footwear,
+    look: PrintLook,
+    strength: f32,
+    age: f32,
+}
+
+#[derive(Component)]
+struct FootprintTrail {
+    prints: VecDeque<Footprint>,
+    dice: StreakDice,
+}
+
+fn spawn_footprint_trail(
+    mut commands: Commands,
+    simulation: Res<SimulationWorld>,
+    asset_server: Res<AssetServer>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    if !is_outdoor(&simulation.0) {
+        return;
+    }
+    commands.spawn((
+        Name::new("Footprints"),
+        SessionEntity,
+        FootprintTrail {
+            prints: VecDeque::new(),
+            dice: StreakDice(0x5EED),
+        },
+        Mesh3d(meshes.add(trail_mesh(&VecDeque::new()))),
+        MeshMaterial3d(materials.add(StandardMaterial {
+            base_color_texture: Some(print_texture(&asset_server, PRINT_TEXTURE, true)),
+            normal_map_texture: Some(print_texture(&asset_server, PRINT_RELIEF, false)),
+            metallic_roughness_texture: Some(print_texture(&asset_server, PRINT_SURFACE, false)),
+            perceptual_roughness: 1.0,
+            metallic: 0.0,
+            alpha_mode: AlphaMode::Blend,
+            depth_bias: PRINT_SORT_BIAS,
+            ..default()
+        })),
+        NoFrustumCulling,
+        NotShadowCaster,
+    ));
+}
+
+fn print_texture(asset_server: &AssetServer, path: &'static str, is_srgb: bool) -> Handle<Image> {
+    asset_server
+        .load_builder()
+        .with_settings(move |settings: &mut ImageLoaderSettings| {
+            settings.is_srgb = is_srgb;
+            let mut descriptor = ImageSamplerDescriptor::nearest();
+            descriptor.min_filter = ImageFilterMode::Linear;
+            settings.sampler = ImageSampler::Descriptor(descriptor);
+        })
+        .load(path)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn leave_footprint(
+    footstep: On<Footstep>,
+    simulation: Res<SimulationWorld>,
+    heroes: Query<Entity, With<HeroModel>>,
+    children: Query<&Children>,
+    bones: Query<(&Name, &GlobalTransform)>,
+    mut trails: Query<&mut FootprintTrail>,
+) {
+    let (Ok(hero), Ok(mut trail)) = (heroes.single(), trails.single_mut()) else {
+        return;
+    };
+    let (ankle_bone, toe_bone) = foot_bones(footstep.foot);
+    let bone_on_ground = |wanted: &str| {
+        children.iter_descendants(hero).find_map(|bone| {
+            let (name, transform) = bones.get(bone).ok()?;
+            (name.as_str() == wanted).then(|| transform.translation().xz())
+        })
+    };
+    let (Some(ankle), Some(toe)) = (bone_on_ground(ankle_bone), bone_on_ground(toe_bone)) else {
+        return;
+    };
+    let Some(foot_heading) = (toe - ankle).try_normalize() else {
+        return;
+    };
+    let center = ankle.lerp(toe, ANKLE_TO_PRINT_CENTER);
+    let stepped_there_already = trail.prints.iter().rev().take(2).any(|print| {
+        print.foot == footstep.foot && print.center.distance(center) < MIN_PRINT_SPACING
+    });
+    if stepped_there_already
+        || simulation
+            .0
+            .surface_at(GroundVector::new(center.x, center.y))
+            != SurfaceKind::Dirt
+    {
+        return;
+    }
+    let (look, strength) = print_on(&RefugeGround::of(&simulation.0).cover_at(center));
+    let heading =
+        Vec2::from_angle(trail.dice.between(-YAW_JITTER, YAW_JITTER)).rotate(foot_heading);
+    trail.prints.push_back(Footprint {
+        center,
+        heading,
+        foot: footstep.foot,
+        footwear: Footwear::worn_by(&simulation.0.player().loadout),
+        look,
+        strength,
+        age: 0.0,
+    });
+    while trail.prints.len() > MAX_PRINTS {
+        trail.prints.pop_front();
+    }
+}
+
+fn foot_bones(foot: Foot) -> (&'static str, &'static str) {
+    match foot {
+        Foot::Left => ("mixamorig:LeftFoot", "mixamorig:LeftToeBase"),
+        Foot::Right => ("mixamorig:RightFoot", "mixamorig:RightToeBase"),
+    }
+}
+
+fn print_on(cover: &GroundCover) -> (PrintLook, f32) {
+    let rough = cover.gravel + cover.grass;
+    if cover.snow >= SNOW_HOLDS_PRINT {
+        (PrintLook::Frost, 1.0)
+    } else if rough > cover.mud.max(cover.dirt) {
+        (PrintLook::Soil, ROUGH_GROUND_STRENGTH)
+    } else if cover.dirt > cover.mud {
+        (PrintLook::Soil, FIRM_GROUND_STRENGTH)
+    } else {
+        (PrintLook::Mud, 1.0)
+    }
+}
+
+fn wear_footprints(
+    time: Res<Time>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut trails: Query<(&mut FootprintTrail, &Mesh3d)>,
+) {
+    for (mut trail, mesh) in &mut trails {
+        if trail.prints.is_empty() {
+            continue;
+        }
+        for print in &mut trail.prints {
+            print.age += time.delta_secs();
+        }
+        while trail
+            .prints
+            .front()
+            .is_some_and(|print| print.age >= PRINT_SECONDS)
+        {
+            trail.prints.pop_front();
+        }
+        if let Some(mut mesh) = meshes.get_mut(&mesh.0) {
+            *mesh = trail_mesh(&trail.prints);
+        }
+    }
+}
+
+fn print_opacity(print: &Footprint, newer_prints: usize) -> f32 {
+    let time_left = ((PRINT_SECONDS - print.age) / PRINT_FADE_SECONDS).clamp(0.0, 1.0);
+    let room_left =
+        ((MAX_PRINTS - newer_prints.min(MAX_PRINTS)) as f32 / PRINTS_WORN_BY_NEWER_ONES).min(1.0);
+    print.strength * time_left.min(room_left)
+}
+
+fn trail_mesh(prints: &VecDeque<Footprint>) -> Mesh {
+    let mut positions = vec![[0.0, 0.0, 0.0]; 3];
+    let mut normals = vec![[0.0, 1.0, 0.0]; 3];
+    let mut tangents = vec![[1.0, 0.0, 0.0, 1.0]; 3];
+    let mut uvs = vec![[0.0, 0.0]; 3];
+    let mut colors = vec![[1.0, 1.0, 1.0, 0.0]; 3];
+    let mut indices = vec![0, 1, 2];
+    let cell = Vec2::new(1.0 / ATLAS_COLUMNS, 1.0 / ATLAS_ROWS);
+    for (index, print) in prints.iter().enumerate() {
+        let first = positions.len() as u32;
+        let forward = Vec3::new(print.heading.x, 0.0, print.heading.y);
+        let right = forward.cross(Vec3::Y);
+        let outward = match print.foot {
+            Foot::Left => -right,
+            Foot::Right => right,
+        };
+        let handedness = Vec3::Y.cross(outward).dot(forward).signum();
+        let row = match print.footwear {
+            Footwear::Shod => 0.0,
+            Footwear::Barefoot => 1.0,
+        };
+        let cell_start = Vec2::new(print.look.atlas_column(), row) * cell;
+        let center = Vec3::new(print.center.x, PRINT_LIFT, print.center.y);
+        let opacity = print_opacity(print, prints.len() - 1 - index);
+        for (across, down) in [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)] {
+            let corner = center
+                + outward * (across - 0.5) * PRINT_SIZE.x
+                + forward * (0.5 - down) * PRINT_SIZE.y;
+            positions.push(corner.to_array());
+            normals.push(Vec3::Y.to_array());
+            tangents.push(outward.extend(handedness).to_array());
+            uvs.push((cell_start + Vec2::new(across, down) * cell).to_array());
+            colors.push([1.0, 1.0, 1.0, opacity]);
+        }
+        let winding = match print.foot {
+            Foot::Left => [0, 1, 2, 0, 2, 3],
+            Foot::Right => [0, 3, 2, 0, 2, 1],
+        };
+        indices.extend(winding.map(|corner| first + corner));
+    }
+    Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::default(),
+    )
+    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
+    .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
+    .with_inserted_attribute(Mesh::ATTRIBUTE_TANGENT, tangents)
+    .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
+    .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colors)
+    .with_inserted_indices(Indices::U32(indices))
+}

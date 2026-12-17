@@ -7,11 +7,7 @@ use bevy::image::{
 use bevy::math::Rect;
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
-use valefrio_sim::{
-    AreaKind, Collider, DungeonLayout, GroundVector, PropKind, REFUGE_BONFIRE_POSITION,
-    REFUGE_PALISADE_BACK, REFUGE_PALISADE_HALF_WIDTH, SurfaceKind, WALL_CELL_SIZE,
-    refuge_palisade_east, refuge_palisade_south,
-};
+use valefrio_sim::{AreaKind, Collider, DungeonLayout, GroundVector, SurfaceKind, WALL_CELL_SIZE};
 
 use crate::arena::facing_rotation;
 use crate::occlusion_fade::CameraOccluder;
@@ -49,60 +45,6 @@ const FLOOR_VARIANTS: [(&str, &str, u32); 3] = [
         100,
     ),
 ];
-const GROUND_DIRT: usize = 0;
-const GROUND_GRASS: usize = 1;
-const GROUND_STONES: usize = 2;
-const GROUND_FROST: usize = 3;
-const GROUND_FROST_HEAVY: usize = 4;
-const GROUND_RUTS: usize = 5;
-const GROUND_PUDDLE: usize = 6;
-const GROUND_TEXTURES: [(&str, &str); 7] = [
-    (
-        "environment/refuge/ground_dirt.png",
-        "environment/refuge/ground_dirt_normal.png",
-    ),
-    (
-        "environment/refuge/ground_grass.png",
-        "environment/refuge/ground_grass_normal.png",
-    ),
-    (
-        "environment/refuge/ground_stones.png",
-        "environment/refuge/ground_stones_normal.png",
-    ),
-    (
-        "environment/refuge/ground_frost.png",
-        "environment/refuge/ground_frost_normal.png",
-    ),
-    (
-        "environment/refuge/ground_frost_heavy.png",
-        "environment/refuge/ground_frost_heavy_normal.png",
-    ),
-    (
-        "environment/refuge/ground_ruts.png",
-        "environment/refuge/ground_ruts_normal.png",
-    ),
-    (
-        "environment/refuge/ground_puddle.png",
-        "environment/refuge/ground_puddle_normal.png",
-    ),
-];
-const FIRESIDE_RADIUS: f32 = 4.0;
-const FIRESIDE_GROUND: [(usize, u32); 3] =
-    [(GROUND_DIRT, 60), (GROUND_GRASS, 85), (GROUND_STONES, 100)];
-const OUTSIDE_GROUND: [(usize, u32); 3] = [
-    (GROUND_FROST_HEAVY, 45),
-    (GROUND_FROST, 85),
-    (GROUND_GRASS, 100),
-];
-const CAMP_GROUND: [(usize, u32); 6] = [
-    (GROUND_DIRT, 40),
-    (GROUND_GRASS, 58),
-    (GROUND_STONES, 68),
-    (GROUND_FROST, 88),
-    (GROUND_FROST_HEAVY, 93),
-    (GROUND_PUDDLE, 100),
-];
-const TRAIL_HALF_WIDTH: f32 = 1.3;
 const WOOD_FLOOR_TEXTURE: &str = "environment/floor_wood.png";
 const WOOD_FLOOR_RELIEF: &str = "environment/floor_wood_normal.png";
 const WALL_ATLAS_TEXTURE: &str = "environment/wall_atlas.png";
@@ -274,7 +216,13 @@ fn pillar_block_art(size: Vec3) -> BlockArt {
 }
 
 #[derive(Resource, Default)]
-struct PendingMipmaps(Vec<Handle<Image>>);
+pub struct PendingMipmaps(Vec<Handle<Image>>);
+
+impl PendingMipmaps {
+    pub fn request(&mut self, texture: Handle<Image>) {
+        self.0.push(texture);
+    }
+}
 
 fn build_pending_mipmaps(mut pending: ResMut<PendingMipmaps>, mut images: ResMut<Assets<Image>>) {
     if pending.0.is_empty() {
@@ -291,17 +239,28 @@ fn build_pending_mipmaps(mut pending: ResMut<PendingMipmaps>, mut images: ResMut
 
 fn add_mipmaps(image: &mut Image) {
     let size = image.texture_descriptor.size;
-    let (mut width, mut height) = (size.width as usize, size.height as usize);
+    let (width, height) = (size.width as usize, size.height as usize);
+    let layer_bytes = width * height * RGBA_BYTES;
     let Some(base) = image.data.take() else {
         return;
     };
-    if image.texture_descriptor.mip_level_count > 1 || base.len() != width * height * RGBA_BYTES {
+    if image.texture_descriptor.mip_level_count > 1
+        || base.len() != layer_bytes * size.depth_or_array_layers as usize
+    {
         image.data = Some(base);
         return;
     }
-    let mut levels = base.clone();
-    let mut previous = base;
-    let mut level_count = 1;
+    image.texture_descriptor.mip_level_count = width.max(height).ilog2() + 1;
+    image.data = Some(
+        base.chunks_exact(layer_bytes)
+            .flat_map(|layer| mipmap_chain(layer, width, height))
+            .collect(),
+    );
+}
+
+fn mipmap_chain(base: &[u8], mut width: usize, mut height: usize) -> Vec<u8> {
+    let mut levels = base.to_vec();
+    let mut previous = base.to_vec();
     while width > 1 || height > 1 {
         let next_width = (width / 2).max(1);
         let next_height = (height / 2).max(1);
@@ -325,10 +284,8 @@ fn add_mipmaps(image: &mut Image) {
         previous = next;
         width = next_width;
         height = next_height;
-        level_count += 1;
     }
-    image.data = Some(levels);
-    image.texture_descriptor.mip_level_count = level_count;
+    levels
 }
 
 fn relief_material(texture: Handle<Image>, relief: Handle<Image>) -> StandardMaterial {
@@ -365,53 +322,6 @@ fn floor_variant(cell: IVec2) -> usize {
         .iter()
         .position(|&(_, _, threshold)| roll < threshold)
         .unwrap_or(FLOOR_VARIANTS.len() - 1)
-}
-
-fn pick(table: &[(usize, u32)], roll: u32) -> usize {
-    table
-        .iter()
-        .find(|&&(_, threshold)| roll < threshold)
-        .map_or(GROUND_DIRT, |&(variant, _)| variant)
-}
-
-fn distance_to_segment(point: Vec2, start: Vec2, end: Vec2) -> f32 {
-    let span = end - start;
-    let along =
-        ((point - start).dot(span) / span.length_squared().max(f32::EPSILON)).clamp(0.0, 1.0);
-    point.distance(start + span * along)
-}
-
-struct RefugeGround {
-    bonfire: Vec2,
-    trail: Option<(Vec2, Vec2)>,
-}
-
-impl RefugeGround {
-    fn variant(&self, cell: IVec2) -> usize {
-        let block = block_of(cell);
-        let center = (block.as_vec2() + Vec2::splat(0.5)) * FLOOR_TILE_METRES;
-        let roll = block_roll(block);
-        let inside_palisade = center.x > -REFUGE_PALISADE_HALF_WIDTH
-            && center.x < refuge_palisade_east(center.y)
-            && (REFUGE_PALISADE_BACK..refuge_palisade_south(center.x)).contains(&center.y);
-        if center.distance(self.bonfire) < FIRESIDE_RADIUS {
-            return pick(&FIRESIDE_GROUND, roll);
-        }
-        if let Some((start, end)) = self.trail
-            && distance_to_segment(center, start, end) < TRAIL_HALF_WIDTH
-        {
-            return GROUND_RUTS;
-        }
-        if inside_palisade {
-            pick(&CAMP_GROUND, roll)
-        } else {
-            pick(&OUTSIDE_GROUND, roll)
-        }
-    }
-}
-
-fn ground_vec(vector: GroundVector) -> Vec2 {
-    Vec2::new(vector.x, vector.z)
 }
 
 fn is_ground_cell(layout: &DungeonLayout, cell: IVec2) -> bool {
@@ -488,7 +398,6 @@ fn spawn_dungeon_art(
     simulation: Res<SimulationWorld>,
 ) {
     spawn_floor(&mut commands, &mut assets, simulation.0.layout());
-    spawn_refuge_ground(&mut commands, &mut assets, &simulation);
     spawn_surface_patches(&mut commands, &mut assets, &simulation);
     spawn_walls(&mut commands, &mut assets, simulation.0.layout());
     spawn_pillars(&mut commands, &mut assets, &simulation);
@@ -515,54 +424,6 @@ fn spawn_floor(commands: &mut Commands, assets: &mut ArtAssets, layout: &Dungeon
         let relief = assets.relief_texture(relief_path);
         commands.spawn((
             Name::new("Floor"),
-            SessionEntity,
-            Mesh3d(assets.meshes.add(batch.into_mesh())),
-            MeshMaterial3d(
-                assets
-                    .materials
-                    .add(relief_material(texture, relief.clone())),
-            ),
-            SurfaceRelief(relief),
-        ));
-    }
-}
-
-fn spawn_refuge_ground(
-    commands: &mut Commands,
-    assets: &mut ArtAssets,
-    simulation: &SimulationWorld,
-) {
-    let layout = simulation.0.layout();
-    let gate = simulation
-        .0
-        .props()
-        .iter()
-        .find(|prop| prop.kind == PropKind::PalisadeGate)
-        .map(|prop| ground_vec(prop.position));
-    let bonfire = ground_vec(REFUGE_BONFIRE_POSITION);
-    let ground = RefugeGround {
-        bonfire,
-        trail: gate.map(|gate| (gate, bonfire)),
-    };
-    let mut batches: Vec<QuadBatch> = GROUND_TEXTURES
-        .iter()
-        .map(|_| QuadBatch::default())
-        .collect();
-    for cell in walkable_cells(layout) {
-        if !is_ground_cell(layout, cell) {
-            continue;
-        }
-        let min = cell.as_vec2();
-        batches[ground.variant(cell)].push_ground(min, min + Vec2::ONE, 0.0, FLOOR_TILE_METRES);
-    }
-    for ((path, relief_path), batch) in GROUND_TEXTURES.iter().zip(batches) {
-        if batch.is_empty() {
-            continue;
-        }
-        let texture = assets.pixel_texture(path);
-        let relief = assets.relief_texture(relief_path);
-        commands.spawn((
-            Name::new("Ground"),
             SessionEntity,
             Mesh3d(assets.meshes.add(batch.into_mesh())),
             MeshMaterial3d(

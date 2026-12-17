@@ -2,8 +2,8 @@ use bevy::animation::AnimationEvent;
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 use valefrio_sim::{
-    EquipmentSlot, GREAT_SWORD_HEAVY_SWING, ItemKind, SHORT_SWORD_HEAVY_SWING, SimulationEvent,
-    Striker, SurfaceKind, TICK_SECONDS, WeaponSwing as SimulatedSwing,
+    EquipmentSlot, GREAT_SWORD_HEAVY_SWING, ItemKind, Loadout, SHORT_SWORD_HEAVY_SWING,
+    SimulationEvent, Striker, SurfaceKind, TICK_SECONDS, WeaponSwing as SimulatedSwing,
 };
 
 use crate::audio_mixer::{AudioMixer, SoundCategory};
@@ -83,62 +83,74 @@ const MIN_FOOTSTEP_CLIP_WEIGHT: f32 = 0.5;
 const FOOTSTEP_TIMINGS: [FootstepTiming; 12] = [
     FootstepTiming {
         clip: "walk",
-        contact_frames: [9.0, 26.0],
+        left_contact_frame: 9.0,
+        right_contact_frame: 26.0,
         volume: WALK_FOOTSTEP_VOLUME,
     },
     FootstepTiming {
         clip: "unarmed_walk",
-        contact_frames: [9.0, 25.0],
+        left_contact_frame: 9.0,
+        right_contact_frame: 25.0,
         volume: WALK_FOOTSTEP_VOLUME,
     },
     FootstepTiming {
         clip: "run",
-        contact_frames: [5.0, 13.0],
+        left_contact_frame: 5.0,
+        right_contact_frame: 13.0,
         volume: RUN_FOOTSTEP_VOLUME,
     },
     FootstepTiming {
         clip: "sword_walk",
-        contact_frames: [9.0, 22.0],
+        left_contact_frame: 9.0,
+        right_contact_frame: 22.0,
         volume: WALK_FOOTSTEP_VOLUME,
     },
     FootstepTiming {
         clip: "sword_run",
-        contact_frames: [6.0, 15.0],
+        left_contact_frame: 6.0,
+        right_contact_frame: 15.0,
         volume: RUN_FOOTSTEP_VOLUME,
     },
     FootstepTiming {
         clip: "unarmed_run",
-        contact_frames: [7.0, 16.0],
+        left_contact_frame: 7.0,
+        right_contact_frame: 16.0,
         volume: RUN_FOOTSTEP_VOLUME,
     },
     FootstepTiming {
         clip: "sword_walk_back",
-        contact_frames: [12.0, 26.0],
+        left_contact_frame: 12.0,
+        right_contact_frame: 26.0,
         volume: WALK_FOOTSTEP_VOLUME,
     },
     FootstepTiming {
         clip: "sword_strafe_left",
-        contact_frames: [7.0, 19.0],
+        left_contact_frame: 7.0,
+        right_contact_frame: 19.0,
         volume: WALK_FOOTSTEP_VOLUME,
     },
     FootstepTiming {
         clip: "sword_strafe_right",
-        contact_frames: [7.0, 16.0],
+        left_contact_frame: 16.0,
+        right_contact_frame: 7.0,
         volume: WALK_FOOTSTEP_VOLUME,
     },
     FootstepTiming {
         clip: "unarmed_walk_back",
-        contact_frames: [11.0, 26.0],
+        left_contact_frame: 11.0,
+        right_contact_frame: 26.0,
         volume: WALK_FOOTSTEP_VOLUME,
     },
     FootstepTiming {
         clip: "unarmed_strafe_left",
-        contact_frames: [13.0, 20.0],
+        left_contact_frame: 13.0,
+        right_contact_frame: 20.0,
         volume: WALK_FOOTSTEP_VOLUME,
     },
     FootstepTiming {
         clip: "unarmed_strafe_right",
-        contact_frames: [7.0, 25.0],
+        left_contact_frame: 7.0,
+        right_contact_frame: 25.0,
         volume: WALK_FOOTSTEP_VOLUME,
     },
 ];
@@ -166,23 +178,39 @@ struct AttackingWeapon {
 
 struct FootstepTiming {
     clip: &'static str,
-    contact_frames: [f32; 2],
+    left_contact_frame: f32,
+    right_contact_frame: f32,
     volume: f32,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Foot {
+    Left,
+    Right,
+}
+
 #[derive(Event, Clone, Copy)]
-struct Footstep {
+pub struct Footstep {
+    pub foot: Foot,
     volume: f32,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
-enum Footwear {
+pub enum Footwear {
     Shod,
     Barefoot,
 }
 
 impl Footwear {
     const ALL: [Self; 2] = [Self::Shod, Self::Barefoot];
+
+    pub fn worn_by(loadout: &Loadout) -> Self {
+        if loadout.equipped(EquipmentSlot::Feet).is_some() {
+            Self::Shod
+        } else {
+            Self::Barefoot
+        }
+    }
 }
 
 #[derive(Resource)]
@@ -220,10 +248,14 @@ pub fn add_hero_sound_events(clip_name: &str, clip: &mut AnimationClip) {
     else {
         return;
     };
-    let footstep = Footstep {
-        volume: timing.volume,
-    };
-    for frame in timing.contact_frames {
+    for (foot, frame) in [
+        (Foot::Left, timing.left_contact_frame),
+        (Foot::Right, timing.right_contact_frame),
+    ] {
+        let footstep = Footstep {
+            foot,
+            volume: timing.volume,
+        };
         clip.add_event_fn(
             clip_seconds(frame),
             move |commands, _player, _time, weight| {
@@ -327,11 +359,7 @@ fn play_footstep(
 ) {
     let player = simulation.0.player();
     let surface = simulation.0.surface_at(player.position);
-    let footwear = if player.loadout.equipped(EquipmentSlot::Feet).is_some() {
-        Footwear::Shod
-    } else {
-        Footwear::Barefoot
-    };
+    let footwear = Footwear::worn_by(&player.loadout);
     let volume = match footwear {
         Footwear::Shod => footstep.volume,
         Footwear::Barefoot => footstep.volume * BAREFOOT_VOLUME_SCALE,

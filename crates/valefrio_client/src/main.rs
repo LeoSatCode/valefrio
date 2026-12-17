@@ -18,6 +18,7 @@ mod equipment_sounds;
 mod fallen_sword;
 mod fire;
 mod follow_camera;
+mod footprints;
 mod ground_items;
 mod hero;
 mod hero_sounds;
@@ -29,6 +30,7 @@ mod pause_menu;
 mod player_input;
 mod post_processing;
 mod refuge_art;
+mod refuge_ground;
 mod refuge_mist;
 mod session;
 mod simulation_bridge;
@@ -63,6 +65,7 @@ use equipment_sounds::EquipmentSoundsPlugin;
 use fallen_sword::FallenSwordPlugin;
 use fire::FirePlugin;
 use follow_camera::FollowCameraPlugin;
+use footprints::FootprintsPlugin;
 use ground_items::GroundItemsPlugin;
 use hero::HeroPlugin;
 use hero_sounds::HeroSoundsPlugin;
@@ -74,6 +77,7 @@ use pause_menu::PauseMenuPlugin;
 use player_input::PlayerInputPlugin;
 use post_processing::PostProcessingPlugin;
 use refuge_art::RefugeArtPlugin;
+use refuge_ground::RefugeGroundPlugin;
 use refuge_mist::RefugeMistPlugin;
 use session::SessionPlugin;
 use simulation_bridge::SimulationBridgePlugin;
@@ -102,6 +106,7 @@ fn main() -> AppExit {
             (
                 ArenaPlugin,
                 DungeonArtPlugin,
+                (RefugeGroundPlugin, FootprintsPlugin),
                 SurfaceReliefPlugin,
                 RefugeArtPlugin,
                 RefugeMistPlugin,

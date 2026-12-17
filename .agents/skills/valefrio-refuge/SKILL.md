@@ -18,9 +18,9 @@ Decided by the user in December 2026: the refuge is a **playable hub**, the retu
 | Open map | `DungeonLayout::open(areas, start)`: no generated walls; one `AreaKind::Ground` area of 60 × 48 m; the palisade props are the boundary |
 | Tests | `crates/valefrio_sim/tests/refuge.rs` |
 | Prop models | `assets/models/refuge/*.glb`, from `tools/build_refuge.py` (sources in `Models/<prop>/`, plus `tools/build_bonfire_seats.py` and `tools/build_patient.py`) |
-| Ground textures | `assets/environment/refuge/ground_*.png`, from `tools/build_refuge_textures.py` |
+| Ground textures | `assets/environment/refuge/ground_layers.png` and `ground_layers_normal.png`, from `tools/build_refuge_textures.py` |
 | Models, lights, moonlight, patient | `crates/valefrio_client/src/refuge_art.rs` (`InfirmaryPatient`, `BONFIRE_LIGHTS`, `FORGE_LIGHTS`, `ANVIL_LIGHTS`) |
-| Ground variants | `dungeon_art.rs` (`RefugeGround`, `spawn_refuge_ground`) |
+| Ground blend | `refuge_ground.rs` (`RefugeGround`, `GroundBlend`), `assets/shaders/refuge_ground.wesl` |
 | Fade of a whole model | `occlusion_fade.rs` (`ModelOccluder`, `own_occluder_materials`) |
 | Travel window | `pause_menu.rs` (`PauseMenuScreen::Travel`), `session.rs` (`RestartRequested::AtRefuge`) |
 
@@ -49,7 +49,23 @@ python tools/build_refuge_textures.py assets/environment/refuge
 
 ## Ground
 
-Seven 256 px tiles (2 m each, like the dungeon floor): dirt, grass, stones, frost, heavy frost, ruts and puddle. Each 2 m block picks one by a hash of its position (`block_roll`): within 4 m of the fire only dirt, grass or stones (the fire melts the frost); along the trail from the gate to the fire, ruts; inside the palisade a mix with some frost and rare puddles; outside it, mostly frost. The ruts texture has diagonal stripes, so it never appears at random.
+Reworked in December 2026 (`refuge_ground.rs`, `assets/shaders/refuge_ground.wesl`). The first version drew a random tile per 2 m block, and the painted frost was cut at every block edge, so the squares showed. Now the whole ground is **one plane with one material** that blends five pure materials. Never go back to tiles with features painted in: ask for one even material per square.
+
+- **Layers:** mud, dirt, snow, gravel, grass, in that order in the texture array, the Python `LAYERS` and the shader constants. The first four come from `Models/refuge/reference/ground_materials.png`, the grass from the first sheet `ground_sheet.png`. `python tools/build_refuge_textures.py assets/environment/refuge` writes `ground_layers.png` (layers stacked vertically, blend height in alpha) and `ground_layers_normal.png`.
+- **Where each one goes:** `RefugeGround::cover_at(point)` returns the share of each layer (they add up to 1): snow drifts along the palisade and outside, melted around the fire, the trails and the buildings; mud on the trails from the gate and the fire to each station; dry dirt by the fire and the buildings; gravel in front of the forge and around the well; grass in loose patches. It reads the positions from `Simulation::props()`, so moving a building moves its ground. The shares go to the shader as a cover map of 8 cells per metre, built once per session.
+- **Blending (shader):** shares plus texture height give ragged, pixel-sized borders. Partial snow turns into slush (snow mixed with mud) and the mud beside it gets darker and wetter. Each layer is sampled twice, the second time turned 90°, and noise picks between them to hide the 2 m repetition; the turned sample's normal is turned back by hand.
+- **Relief:** normals are computed in the shader (the ground is flat), so it needs no tangents; `F6` reaches it through `ReliefShown`.
+- **Unused since then:** the old `ground_dirt`, `ground_frost`, `ground_puddle` and similar PNGs are still in `assets/environment/refuge/`. Puddles and wheel ruts are not in the new ground.
+
+### Footprints (`footprints.rs`, December 2026)
+
+The hero leaves prints on the refuge ground. Visual only, nothing in the simulation.
+
+- **When and where:** `hero_sounds.rs` triggers `Footstep { foot, volume }` on each clip's contact frame (`left_contact_frame`, `right_contact_frame` in `FOOTSTEP_TIMINGS`). The same event plays the sound and leaves the print. The print sits between the ankle and toe bones of that foot and points from ankle to toe, so strafing and backpedalling look right. A new locomotion clip needs both frames, with the correct foot on each. Search bones only under `HeroModel`: the villagers share the Mixamo bone names.
+- **Which mark:** `print_on` reads `RefugeGround::cover_at` under the foot. Snow gives a dark print with a pale rim, mud a wet one, dirt a soft one, and gravel and grass a faint one.
+- **Lifetime:** a print lasts 100 s and fades over the last 40 s. At most 180 exist, and the oldest wear out as new ones arrive.
+- **Drawing:** one mesh rebuilt every frame, with the opacity in the vertex colour. `depth_bias` −100 sorts it before the mist, steam and faded buildings. Left feet mirror the right-foot texture, so their tangent handedness flips too.
+- **Textures:** `footprints.png`, `footprints_normal.png` and `footprints_surface.png` (roughness in green), an atlas of frost, soil and mud columns by boot and barefoot rows, 128 px per metre like the ground. Build and look at the preview: `python tools/build_footprint_textures.py assets/environment/refuge screenshots/footprints`
 
 ## Light
 

@@ -34,7 +34,7 @@ impl Plugin for SurfaceReliefPlugin {
 pub struct SurfaceRelief(pub Handle<Image>);
 
 #[derive(Resource)]
-struct ReliefShown(bool);
+pub struct ReliefShown(pub bool);
 
 impl Default for ReliefShown {
     fn default() -> Self {
