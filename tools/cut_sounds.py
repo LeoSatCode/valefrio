@@ -181,12 +181,14 @@ def great_sword_shield_hits():
 
 
 def boot_dirt_steps():
+    crunches = [0.29, 1.46, 1.89, 2.66, 3.83]
     return [
         [
-            layer(KENNEY_IMPACT + f"footstep_grass_00{take}.ogg", PRE_ROLL, 0.45, pitch=0.92),
-            layer(KENNEY_IMPACT + f"footstep_carpet_00{take}.ogg", PRE_ROLL, 0.16, pitch=0.72, gain=0.45),
+            layer(KENNEY_IMPACT + f"footstep_grass_00{take}.ogg", PRE_ROLL, 0.32),
+            layer(KENNEY_IMPACT + f"footstep_carpet_00{take}.ogg", PRE_ROLL, 0.1, pitch=0.85, gain=0.3),
+            layer(GRAVEL_DEBRIS, crunch, 0.14, pitch=1.1, gain=3.0, delay=0.012),
         ]
-        for take in range(5)
+        for take, crunch in enumerate(crunches)
     ]
 
 
@@ -287,6 +289,9 @@ STONE_ROOM_SOUNDS = {
     "weapons/great_sword_body_hit",
     "weapons/short_sword_shield_hit",
     "weapons/great_sword_shield_hit",
+}
+EQUALIZED_SOUNDS = {
+    "footsteps/boot_dirt_step": "equalizer=f=190:t=q:w=1.4:g=-8,lowpass=f=6000,highpass=f=60",
 }
 HIGH_PASSED_SOUNDS = {
     "footsteps/barefoot_dirt_step": 450.0,
@@ -561,6 +566,13 @@ def high_pass(signal, cutoff_hz):
     return filtered
 
 
+def equalized(ffmpeg, signal, chain):
+    command = [ffmpeg, "-v", "error", "-f", "f32le", "-ar", str(SAMPLE_RATE), "-ac", "1", "-i", "-",
+               "-af", chain, "-f", "f32le", "-"]
+    output = subprocess.run(command, input=signal.astype(np.float32).tobytes(), capture_output=True, check=True)
+    return np.frombuffer(output.stdout, dtype=np.float32).astype(np.float64)
+
+
 def at_loudness(signal, loudness_dbfs):
     loudness_gain = 10.0 ** (loudness_dbfs / 20.0) / np.sqrt(np.mean(signal * signal))
     peak_gain = 10.0 ** (PEAK_DBFS / 20.0) / np.max(np.abs(signal))
@@ -594,6 +606,8 @@ def main():
             signal = render(layers, sources)
             if prefix in STONE_ROOM_SOUNDS:
                 signal = in_stone_room(signal)
+            if prefix in EQUALIZED_SOUNDS:
+                signal = equalized(ffmpeg, signal, EQUALIZED_SOUNDS[prefix])
             if prefix in HIGH_PASSED_SOUNDS:
                 signal = high_pass(signal, HIGH_PASSED_SOUNDS[prefix])
             if prefix in LOUDNESS_MATCHED_SOUNDS:
