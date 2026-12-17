@@ -43,7 +43,7 @@ struct FadedPart {
 
 #[derive(Component)]
 pub struct ModelOccluder {
-    zones: [(Vec2, Vec2); 2],
+    zones: &'static [(Vec2, Vec2)],
     mesh_names: &'static [&'static str],
     hidden_alpha: f32,
     alpha: f32,
@@ -52,12 +52,11 @@ pub struct ModelOccluder {
 
 impl ModelOccluder {
     pub fn roof_cutaway(
-        interior: (Vec2, Vec2),
-        entrance: (Vec2, Vec2),
+        zones: &'static [(Vec2, Vec2)],
         mesh_names: &'static [&'static str],
     ) -> Self {
         Self {
-            zones: [interior, entrance],
+            zones,
             mesh_names,
             hidden_alpha: 0.0,
             alpha: 1.0,
