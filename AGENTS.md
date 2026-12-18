@@ -9,7 +9,7 @@ Leia este arquivo inteiro antes de mexer em qualquer coisa. Ele resume o projeto
 
 - **Documento de design:** `docs/Documento de Design - Novo Dungeon Crawler.docx` (cópia oficial). O original fica em https://claude.ai/artifact/LCvM8DzEVfjq3g6NiD6SRm, que pode não abrir fora da conta antiga.
 - **Passagem de contexto:** `docs/HANDOFF.md` explica o porquê das escolhas, quem é quem, o que está pendente e como trabalhar com o Leonardo e o Matheus. Leia ao começar numa conta ou sessão nova.
-- **Lore:** `docs/LORE.md`, copiado do protótipo antigo.
+- **Lore:** `docs/LORE.md` (exclusivo para história, personagens e worldbuilding). As mecânicas, números e conceitos herdados do protótipo antigo em TypeScript ficam separados em `docs/PROTOTIPO_ANTERIOR.md` (apenas referência histórica, não são regras ativas).
 
 ### Pilares (filtram toda decisão)
 1. **Combate cadenciado:** cada golpe é uma decisão. Nada de spam de habilidade.
