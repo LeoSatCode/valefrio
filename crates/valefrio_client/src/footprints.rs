@@ -11,7 +11,7 @@ use valefrio_sim::{GroundVector, SurfaceKind};
 use crate::hero::HeroModel;
 use crate::hero_sounds::{Foot, Footstep, Footwear};
 use crate::refuge_art::is_outdoor;
-use crate::refuge_ground::{GroundCover, RefugeGround};
+use crate::refuge_ground::{GroundCover, RefugeGround, is_puddle_at};
 use crate::session::{SessionEntity, SessionSet, session_started};
 use crate::simulation_bridge::SimulationWorld;
 use crate::streaks::StreakDice;
@@ -173,6 +173,7 @@ fn leave_footprint(
             .0
             .surface_at(GroundVector::new(center.x, center.y))
             != SurfaceKind::Dirt
+        || is_puddle_at(&simulation.0, &terrain, center)
     {
         return;
     }

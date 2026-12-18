@@ -7,8 +7,11 @@ use valefrio_sim::{
 };
 
 use crate::audio_mixer::{AudioMixer, SoundCategory};
+use crate::hero::HeroModel;
+use crate::refuge_ground::{ground_vec, is_puddle_at};
 use crate::session::SessionEntity;
 use crate::simulation_bridge::{SimulationOutput, SimulationWorld};
+use crate::terrain::Terrain;
 use crate::weapon_hit_sounds::{SWING_LEAD_SECONDS, SwingWhoosh, whoosh_settings};
 
 const HERO_CLIP_FRAMES_PER_SECOND: f32 = 24.0;
@@ -75,6 +78,21 @@ const BAREFOOT_DIRT_FOOTSTEP_SOUNDS: [&str; 5] = [
     "audio/footsteps/barefoot_dirt_step_3.ogg",
     "audio/footsteps/barefoot_dirt_step_4.ogg",
 ];
+const WATER_FOOTSTEP_SOUNDS: [&str; 5] = [
+    "audio/footsteps/boot_water_step_0.ogg",
+    "audio/footsteps/boot_water_step_1.ogg",
+    "audio/footsteps/boot_water_step_2.ogg",
+    "audio/footsteps/boot_water_step_3.ogg",
+    "audio/footsteps/boot_water_step_4.ogg",
+];
+const BAREFOOT_WATER_FOOTSTEP_SOUNDS: [&str; 5] = [
+    "audio/footsteps/barefoot_water_step_0.ogg",
+    "audio/footsteps/barefoot_water_step_1.ogg",
+    "audio/footsteps/barefoot_water_step_2.ogg",
+    "audio/footsteps/barefoot_water_step_3.ogg",
+    "audio/footsteps/barefoot_water_step_4.ogg",
+];
+const ANKLE_TO_FOOT_CENTER: f32 = 0.55;
 const BAREFOOT_VOLUME_SCALE: f32 = 1.0;
 const FOOTSTEP_PLAYBACK_SPEEDS: [f32; 4] = [1.0, 0.94, 1.05, 0.97];
 const WALK_FOOTSTEP_VOLUME: f32 = 0.3;
@@ -213,8 +231,14 @@ impl Footwear {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum FootstepMedium {
+    Surface(SurfaceKind),
+    Water,
+}
+
 #[derive(Resource)]
-struct FootstepSounds(HashMap<(SurfaceKind, Footwear), Vec<Handle<AudioSource>>>);
+struct FootstepSounds(HashMap<(FootstepMedium, Footwear), Vec<Handle<AudioSource>>>);
 
 #[derive(Resource, Default)]
 struct FootstepCycle(usize);
@@ -322,22 +346,33 @@ fn play_weapon_swing(
     ));
 }
 
-fn footstep_sound_paths(surface: SurfaceKind, footwear: Footwear) -> &'static [&'static str] {
-    match (surface, footwear) {
-        (SurfaceKind::Stone, Footwear::Shod) => &STONE_FOOTSTEP_SOUNDS,
-        (SurfaceKind::Wood, Footwear::Shod) => &WOOD_FOOTSTEP_SOUNDS,
-        (SurfaceKind::Dirt, Footwear::Shod) => &DIRT_FOOTSTEP_SOUNDS,
-        (SurfaceKind::Stone, Footwear::Barefoot) => &BAREFOOT_STONE_FOOTSTEP_SOUNDS,
-        (SurfaceKind::Wood, Footwear::Barefoot) => &BAREFOOT_WOOD_FOOTSTEP_SOUNDS,
-        (SurfaceKind::Dirt, Footwear::Barefoot) => &BAREFOOT_DIRT_FOOTSTEP_SOUNDS,
+fn footstep_sound_paths(medium: FootstepMedium, footwear: Footwear) -> &'static [&'static str] {
+    match (medium, footwear) {
+        (FootstepMedium::Surface(SurfaceKind::Stone), Footwear::Shod) => &STONE_FOOTSTEP_SOUNDS,
+        (FootstepMedium::Surface(SurfaceKind::Wood), Footwear::Shod) => &WOOD_FOOTSTEP_SOUNDS,
+        (FootstepMedium::Surface(SurfaceKind::Dirt), Footwear::Shod) => &DIRT_FOOTSTEP_SOUNDS,
+        (FootstepMedium::Water, Footwear::Shod) => &WATER_FOOTSTEP_SOUNDS,
+        (FootstepMedium::Surface(SurfaceKind::Stone), Footwear::Barefoot) => {
+            &BAREFOOT_STONE_FOOTSTEP_SOUNDS
+        }
+        (FootstepMedium::Surface(SurfaceKind::Wood), Footwear::Barefoot) => {
+            &BAREFOOT_WOOD_FOOTSTEP_SOUNDS
+        }
+        (FootstepMedium::Surface(SurfaceKind::Dirt), Footwear::Barefoot) => {
+            &BAREFOOT_DIRT_FOOTSTEP_SOUNDS
+        }
+        (FootstepMedium::Water, Footwear::Barefoot) => &BAREFOOT_WATER_FOOTSTEP_SOUNDS,
     }
 }
 
 fn load_footstep_sounds(mut commands: Commands, asset_server: Res<AssetServer>) {
+    let media = SURFACES_WITH_FOOTSTEPS
+        .into_iter()
+        .map(FootstepMedium::Surface)
+        .chain([FootstepMedium::Water]);
     commands.insert_resource(FootstepSounds(
-        SURFACES_WITH_FOOTSTEPS
-            .into_iter()
-            .flat_map(|surface| Footwear::ALL.map(|footwear| (surface, footwear)))
+        media
+            .flat_map(|medium| Footwear::ALL.map(|footwear| (medium, footwear)))
             .map(|key| {
                 let sounds = footstep_sound_paths(key.0, key.1)
                     .iter()
@@ -349,16 +384,54 @@ fn load_footstep_sounds(mut commands: Commands, asset_server: Res<AssetServer>) 
     ));
 }
 
+fn foot_bones(foot: Foot) -> (&'static str, &'static str) {
+    match foot {
+        Foot::Left => ("mixamorig:LeftFoot", "mixamorig:LeftToeBase"),
+        Foot::Right => ("mixamorig:RightFoot", "mixamorig:RightToeBase"),
+    }
+}
+
+fn foot_ground_point(
+    foot: Foot,
+    heroes: &Query<Entity, With<HeroModel>>,
+    children: &Query<&Children>,
+    bones: &Query<(&Name, &GlobalTransform)>,
+) -> Option<Vec2> {
+    let hero = heroes.single().ok()?;
+    let (ankle_bone, toe_bone) = foot_bones(foot);
+    let bone_on_ground = |wanted: &str| {
+        children.iter_descendants(hero).find_map(|bone| {
+            let (name, transform) = bones.get(bone).ok()?;
+            (name.as_str() == wanted).then(|| transform.translation().xz())
+        })
+    };
+    let (ankle, toe) = (bone_on_ground(ankle_bone)?, bone_on_ground(toe_bone)?);
+    Some(ankle.lerp(toe, ANKLE_TO_FOOT_CENTER))
+}
+
+#[allow(clippy::too_many_arguments)]
 fn play_footstep(
     footstep: On<Footstep>,
     sounds: Res<FootstepSounds>,
     simulation: Res<SimulationWorld>,
+    terrain: Res<Terrain>,
+    heroes: Query<Entity, With<HeroModel>>,
+    children: Query<&Children>,
+    bones: Query<(&Name, &GlobalTransform)>,
     mixer: Res<AudioMixer>,
     mut cycle: ResMut<FootstepCycle>,
     mut commands: Commands,
 ) {
     let player = simulation.0.player();
     let surface = simulation.0.surface_at(player.position);
+    let foot_point = foot_ground_point(footstep.foot, &heroes, &children, &bones)
+        .unwrap_or_else(|| ground_vec(player.position));
+    let medium =
+        if surface == SurfaceKind::Dirt && is_puddle_at(&simulation.0, &terrain, foot_point) {
+            FootstepMedium::Water
+        } else {
+            FootstepMedium::Surface(surface)
+        };
     let footwear = Footwear::worn_by(&player.loadout);
     let volume = match footwear {
         Footwear::Shod => footstep.volume,
@@ -366,7 +439,7 @@ fn play_footstep(
     };
     let Some(variants) = sounds
         .0
-        .get(&(surface, footwear))
+        .get(&(medium, footwear))
         .filter(|variants| !variants.is_empty())
     else {
         return;

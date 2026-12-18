@@ -36,6 +36,8 @@ WOOD_CREAK_SHORT = "506665__rudmer-rotteveel__wood-creak-single-v10.mp3"
 WOOD_CREAK_LONG = "618085__sit-walk__wood-creak-1.mp3"
 BELLOWS_PUFF = "368498__lensson__bellows.mp3"
 ANVIL_STRIKE = "../user_anvil_strike.mp3"
+PUDDLE_STEPS = "../pixabay_puddle_step_290821.mp3"
+DIRT_STEPS = "../pixabay_footsteps_dirt_01_73777.mp3"
 GLASS_CLINK = "852571__attakat__glass-bottles-tapping.mp3"
 PARCHMENT = "753281__vrymaa__parchment.mp3"
 CANVAS_FLAP = "330638__leonelmail__cloth-flapping-thickly.mp3"
@@ -72,6 +74,7 @@ SOURCE_FILTERS = {
     STONE_CRUMBLE: "lowpass=f=3000",
     STONES_FALLING: "lowpass=f=2200",
     CROW_RAVEN: "lowpass=f=2400",
+    PUDDLE_STEPS: "afftdn=nf=-36,highpass=f=120",
     CROW_CAW: "lowpass=f=2400",
     WOOD_CREAK_SHORT: "lowpass=f=2200",
     WOOD_CREAK_LONG: "lowpass=f=2200",
@@ -181,15 +184,36 @@ def great_sword_shield_hits():
 
 
 def boot_dirt_steps():
-    crunches = [0.29, 1.46, 1.89, 2.66, 3.83]
-    return [
-        [
-            layer(KENNEY_IMPACT + f"footstep_grass_00{take}.ogg", PRE_ROLL, 0.32),
-            layer(KENNEY_IMPACT + f"footstep_carpet_00{take}.ogg", PRE_ROLL, 0.1, pitch=0.85, gain=0.3),
-            layer(GRAVEL_DEBRIS, crunch, 0.14, pitch=1.1, gain=3.0, delay=0.012),
-        ]
-        for take, crunch in enumerate(crunches)
+    takes = [
+        (8.64, 0.26, 1.0),
+        (9.68, 0.26, 0.98),
+        (10.79, 0.26, 1.02),
+        (11.83, 0.26, 0.97),
+        (13.14, 0.24, 1.0),
     ]
+    return [[layer(DIRT_STEPS, start, length, pitch=pitch)] for start, length, pitch in takes]
+
+
+def boot_water_steps():
+    takes = [
+        (0.34, 0.28, 0.96),
+        (0.89, 0.27, 1.0),
+        (1.44, 0.31, 0.98),
+        (1.98, 0.28, 1.02),
+        (2.34, 0.25, 0.95),
+    ]
+    return [[layer(PUDDLE_STEPS, start, length, pitch=pitch)] for start, length, pitch in takes]
+
+
+def barefoot_water_steps():
+    takes = [
+        (0.34, 0.26, 1.12),
+        (0.89, 0.25, 1.16),
+        (1.44, 0.28, 1.14),
+        (1.98, 0.25, 1.18),
+        (2.34, 0.23, 1.12),
+    ]
+    return [[layer(PUDDLE_STEPS, start, length, pitch=pitch)] for start, length, pitch in takes]
 
 
 def barefoot_dirt_steps():
@@ -290,15 +314,15 @@ STONE_ROOM_SOUNDS = {
     "weapons/short_sword_shield_hit",
     "weapons/great_sword_shield_hit",
 }
-EQUALIZED_SOUNDS = {
-    "footsteps/boot_dirt_step": "equalizer=f=190:t=q:w=1.4:g=-8,lowpass=f=6000,highpass=f=60",
-}
+EQUALIZED_SOUNDS = {}
 HIGH_PASSED_SOUNDS = {
     "footsteps/barefoot_dirt_step": 450.0,
 }
 LOUDNESS_MATCHED_SOUNDS = {
-    "footsteps/boot_dirt_step": -19.0,
+    "footsteps/boot_dirt_step": -22.0,
     "footsteps/barefoot_dirt_step": -29.5,
+    "footsteps/boot_water_step": -22.5,
+    "footsteps/barefoot_water_step": -27.5,
     "ambience/pebbles": -30.0,
     "ambience/crow": -28.0,
     "ambience/wood_creak": -30.0,
@@ -328,6 +352,8 @@ SOUNDS = {
     "footsteps/barefoot_wood_step": single_hits([(WOOD, start) for start in [3.186, 43.701, 19.82, 28.414, 35.419]], 0.25),
     "footsteps/boot_dirt_step": boot_dirt_steps(),
     "footsteps/barefoot_dirt_step": barefoot_dirt_steps(),
+    "footsteps/boot_water_step": boot_water_steps(),
+    "footsteps/barefoot_water_step": barefoot_water_steps(),
     "creatures/lurker_crawl_step": crawl_pads(),
     "creatures/lurker_dash_step": dash_strides(),
     "creatures/lurker_reveal": [[layer(LURKER_REVEAL_CAPTURE, 0.15, 4.0)]],

@@ -99,6 +99,12 @@ impl Terrain {
             .map_or(0.0, |grid| grid.sample(&grid.crest_snow, point))
     }
 
+    pub fn shade_at(&self, point: Vec2) -> f32 {
+        self.0
+            .as_ref()
+            .map_or(1.0, |grid| grid.sample(&grid.shade, point))
+    }
+
     pub fn point_on_ground(&self, position: GroundVector) -> Vec3 {
         Vec3::new(position.x, self.height_at(ground_vec(position)), position.z)
     }

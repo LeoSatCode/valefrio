@@ -15,7 +15,7 @@ use valefrio_sim::{
     refuge_palisade_south,
 };
 
-use crate::cart_ruts::{CartRoutes, MAX_RUT_POINTS};
+use crate::cart_ruts::{CartRoutes, MAX_RUT_POINTS, shader_value_noise};
 use crate::dungeon_art::PendingMipmaps;
 use crate::session::{SessionEntity, SessionSet, session_started};
 use crate::simulation_bridge::SimulationWorld;
@@ -47,8 +47,25 @@ const FORGE_GRAVEL_IN_FRONT: f32 = 1.6;
 const FORGE_GRAVEL_EDGES: (f32, f32) = (0.9, 2.8);
 const WELL_GRAVEL_EDGES: (f32, f32) = (1.1, 2.8);
 const GRAVEL_STRENGTH: f32 = 0.9;
-const PUDDLES_LIQUID_WITHIN: f32 = 5.5;
-const PUDDLES_FROZEN_BEYOND: f32 = 10.0;
+const PUDDLES_SMALLER_WITHIN: f32 = 5.5;
+const PUDDLES_FULL_SIZE_BEYOND: f32 = 10.0;
+const PUDDLE_BLOB_SCALE: f32 = 0.66;
+const PUDDLE_DETAIL_SCALE: f32 = 1.65;
+const PUDDLE_SPOT_THRESHOLD: f32 = 0.64;
+const PUDDLE_CENTER_SHRINK: f32 = 0.09;
+const PUDDLE_SPOT_SHARPNESS: f32 = 4.0;
+const PUDDLE_HOLLOW_PULL: f32 = 0.3;
+const PUDDLE_RUT_PATCH_SCALE: f32 = 0.8;
+const PUDDLE_RUT_THRESHOLD: f32 = 0.4;
+const PUDDLE_RUT_CENTER_SHRINK: f32 = 0.08;
+const PUDDLE_RUT_SHARPNESS: f32 = 3.5;
+const YARD_POOL_MAIN_CENTER: Vec2 = Vec2::new(-0.35, 4.45);
+const YARD_POOL_MAIN_RADII: Vec2 = Vec2::new(1.65, 0.92);
+const YARD_POOL_LOBE_CENTER: Vec2 = Vec2::new(0.95, 4.35);
+const YARD_POOL_LOBE_RADII: Vec2 = Vec2::new(0.85, 0.62);
+const YARD_POOL_NOISE_SCALE: f32 = 1.35;
+const YARD_POOL_NOISE_STRENGTH: f32 = 0.42;
+const YARD_POOL_DEPTH: f32 = 0.95;
 
 pub struct RefugeGroundPlugin;
 
@@ -389,8 +406,8 @@ fn spawn_refuge_ground(
                             rut_bounds,
                             rut_ends,
                             puddles: ground_vec(REFUGE_BONFIRE_POSITION)
-                                .extend(PUDDLES_LIQUID_WITHIN)
-                                .extend(PUDDLES_FROZEN_BEYOND),
+                                .extend(PUDDLES_SMALLER_WITHIN)
+                                .extend(PUDDLES_FULL_SIZE_BEYOND),
                             rut_points,
                         },
                         layer_colors,
@@ -408,6 +425,58 @@ fn relief_setting(relief: &ReliefShown) -> Vec4 {
     Vec4::new(if relief.0 { 1.0 } else { 0.0 }, 0.0, 0.0, 0.0)
 }
 
+fn yard_pool(point: Vec2) -> f32 {
+    let main_dist = ((point - YARD_POOL_MAIN_CENTER) / YARD_POOL_MAIN_RADII).length();
+    let lobe_dist = ((point - YARD_POOL_LOBE_CENTER) / YARD_POOL_LOBE_RADII).length();
+    let warp = (shader_value_noise(point * YARD_POOL_NOISE_SCALE + Vec2::new(14.2, 6.8)) - 0.5)
+        * YARD_POOL_NOISE_STRENGTH;
+    let dist = main_dist.min(lobe_dist) + warp;
+    (1.0 - dist) * YARD_POOL_DEPTH
+}
+
+pub fn is_puddle_at(simulation: &Simulation, terrain: &Terrain, point: Vec2) -> bool {
+    if !simulation
+        .layout()
+        .areas()
+        .iter()
+        .any(|area| area.kind == AreaKind::Ground)
+    {
+        return false;
+    }
+    let pool = yard_pool(point);
+    let ground = RefugeGround::of(simulation);
+    let cover = ground.cover_at(point);
+    let snow = cover.snow.max(terrain.crest_snow_at(point));
+    let keep = (1.0 - snow) / (1.0 - cover.snow).max(0.001);
+    let mud = cover.mud * keep;
+    let dirt = cover.dirt * keep;
+    let gravel = cover.gravel * keep;
+    let grass = cover.grass * keep;
+    let wet_ground =
+        smooth_step((0.35, 0.7), mud + dirt * 0.4) * (1.0 - smooth_step((0.45, 0.8), snow));
+    let ground_softness =
+        (mud + snow * 0.95 + dirt * 0.72 + gravel * 0.55 + grass * 0.65).clamp(0.55, 1.0);
+    let rut = CartRoutes::of(simulation)
+        .map_or(0.0, |routes| routes.rut_profile(point) * ground_softness);
+    let hollow = 1.0 - smooth_step((0.78, 1.02), terrain.shade_at(point));
+    let bonfire = ground_vec(REFUGE_BONFIRE_POSITION);
+    let center_share = 1.0
+        - smooth_step(
+            (PUDDLES_SMALLER_WITHIN, PUDDLES_FULL_SIZE_BEYOND),
+            point.distance(bonfire),
+        );
+    let blobs = shader_value_noise(point * PUDDLE_BLOB_SCALE + Vec2::new(23.1, 7.9)) * 0.6
+        + shader_value_noise(point * PUDDLE_DETAIL_SCALE + Vec2::new(3.3, 41.7)) * 0.4;
+    let spot_threshold = PUDDLE_SPOT_THRESHOLD + center_share * PUDDLE_CENTER_SHRINK;
+    let spot =
+        (blobs + (hollow - 0.5) * PUDDLE_HOLLOW_PULL - spot_threshold) * PUDDLE_SPOT_SHARPNESS;
+    let rut_patch = shader_value_noise(point * PUDDLE_RUT_PATCH_SCALE + Vec2::new(31.7, 13.3));
+    let rut_threshold = PUDDLE_RUT_THRESHOLD + center_share * PUDDLE_RUT_CENTER_SHRINK;
+    let groove = (rut.clamp(0.0, 1.0) * rut_patch - rut_threshold) * PUDDLE_RUT_SHARPNESS;
+    let base = (-1.0_f32).lerp(spot.max(groove), wet_ground);
+    base.max(pool) > 0.0
+}
+
 fn apply_ground_relief(
     relief: Res<ReliefShown>,
     grounds: Query<&MeshMaterial3d<GroundMaterial>>,
@@ -420,5 +489,43 @@ fn apply_ground_relief(
         if let Some(mut material) = materials.get_mut(&ground.0) {
             material.extension.settings.relief.x = relief_setting(&relief).x;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn puddles_exist_only_in_the_refuge_and_not_under_the_bonfire() {
+        let dungeon = Simulation::new();
+        let dungeon_terrain = Terrain::of(&dungeon);
+        assert!(!is_puddle_at(&dungeon, &dungeon_terrain, Vec2::ZERO));
+
+        let refuge = Simulation::at_refuge();
+        let refuge_terrain = Terrain::of(&refuge);
+        assert!(!is_puddle_at(
+            &refuge,
+            &refuge_terrain,
+            ground_vec(REFUGE_BONFIRE_POSITION)
+        ));
+
+        let mut found = false;
+        for z in -12..=16 {
+            for x in -12..=12 {
+                if is_puddle_at(
+                    &refuge,
+                    &refuge_terrain,
+                    Vec2::new(x as f32 * 0.5, z as f32 * 0.5),
+                ) {
+                    found = true;
+                    break;
+                }
+            }
+            if found {
+                break;
+            }
+        }
+        assert!(found);
     }
 }

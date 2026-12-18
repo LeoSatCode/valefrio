@@ -30,15 +30,24 @@ const RUT_MUD_SHADE: f32 = 0.6;
 const RUT_COLOR_SHARE: f32 = 0.72;
 const RUT_WET_ROUGHNESS: f32 = 0.54;
 const RUT_ROUGHNESS_SHARE: f32 = 0.9;
-const PUDDLE_BLOB_SCALE: f32 = 0.55;
-const PUDDLE_DETAIL_SCALE: f32 = 1.4;
+const PUDDLE_BLOB_SCALE: f32 = 0.66;
+const PUDDLE_DETAIL_SCALE: f32 = 1.65;
 const PUDDLE_SPOT_THRESHOLD: f32 = 0.64;
+const PUDDLE_CENTER_SHRINK: f32 = 0.09;
 const PUDDLE_SPOT_SHARPNESS: f32 = 4.0;
 const PUDDLE_HOLLOW_PULL: f32 = 0.3;
 const PUDDLE_RUT_PATCH_SCALE: f32 = 0.8;
 const PUDDLE_RUT_THRESHOLD: f32 = 0.4;
+const PUDDLE_RUT_CENTER_SHRINK: f32 = 0.08;
 const PUDDLE_RUT_SHARPNESS: f32 = 3.5;
 const PUDDLE_RAGGEDNESS: f32 = 0.25;
+const YARD_POOL_MAIN_CENTER: vec2<f32> = vec2<f32>(-0.35, 4.45);
+const YARD_POOL_MAIN_RADII: vec2<f32> = vec2<f32>(1.65, 0.92);
+const YARD_POOL_LOBE_CENTER: vec2<f32> = vec2<f32>(0.95, 4.35);
+const YARD_POOL_LOBE_RADII: vec2<f32> = vec2<f32>(0.85, 0.62);
+const YARD_POOL_NOISE_SCALE: f32 = 1.35;
+const YARD_POOL_NOISE_STRENGTH: f32 = 0.42;
+const YARD_POOL_DEPTH: f32 = 0.95;
 const PUDDLE_WET_MARGIN: f32 = 0.3;
 const PUDDLE_WET_SHADE: f32 = 0.6;
 const PUDDLE_WET_ROUGHNESS: f32 = 0.45;
@@ -55,16 +64,6 @@ const GLINT_SCALE: f32 = 5.5;
 const GLINT_WIDTH: f32 = 0.07;
 const GLINT_STRENGTH: f32 = 0.05;
 const GLINT_COLOR: vec3<f32> = vec3<f32>(0.55, 0.7, 0.78);
-const ICE_REACH: f32 = 1.3;
-const ICE_EDGE: f32 = 0.06;
-const ICE_COLOR: vec3<f32> = vec3<f32>(0.42, 0.48, 0.53);
-const ICE_CLOUD_SCALE: f32 = 2.6;
-const ICE_ROUGHNESS: f32 = 0.3;
-const ICE_CRUST_DEPTH: f32 = 0.14;
-const ICE_CRUST_ROUGHNESS: f32 = 0.85;
-const ICE_CRACK_SCALE: f32 = 2.2;
-const ICE_CRACK_WIDTH: f32 = 0.035;
-const ICE_CRACK_COLOR: vec3<f32> = vec3<f32>(0.7, 0.76, 0.8);
 const RUT_ROUTE_STRENGTH = array<f32, 4>(1.0, 0.9, 0.8, 0.72);
 const RUT_PASS_STRENGTH = array<f32, 4>(1.0, 0.75, 0.55, 0.4);
 const RUT_PASS_BIAS = array<f32, 4>(0.0, 0.4, -0.45, 0.15);
@@ -133,14 +132,26 @@ fn ripple_height(point: vec2<f32>, time: f32) -> f32 {
         + value_noise(point * RIPPLE_SCALE * 1.33 - vec2<f32>(time * 0.3, -time * 0.35));
 }
 
+fn yard_pool(point: vec2<f32>) -> f32 {
+    let main_dist = length((point - YARD_POOL_MAIN_CENTER) / YARD_POOL_MAIN_RADII);
+    let lobe_dist = length((point - YARD_POOL_LOBE_CENTER) / YARD_POOL_LOBE_RADII);
+    let warp = (value_noise(point * YARD_POOL_NOISE_SCALE + vec2<f32>(14.2, 6.8)) - 0.5) * YARD_POOL_NOISE_STRENGTH;
+    let dist = min(main_dist, lobe_dist) + warp;
+    return (1.0 - dist) * YARD_POOL_DEPTH;
+}
+
 fn puddle_level(point: vec2<f32>, hollow: f32, rut: f32, wet_ground: f32, ragged: f32) -> f32 {
+    let center_share = 1.0 - smoothstep(ground.puddles.z, ground.puddles.w, length(point - ground.puddles.xy));
     let blobs = value_noise(point * PUDDLE_BLOB_SCALE + vec2<f32>(23.1, 7.9)) * 0.6
         + value_noise(point * PUDDLE_DETAIL_SCALE + vec2<f32>(3.3, 41.7)) * 0.4;
-    let spot = (blobs + (hollow - 0.5) * PUDDLE_HOLLOW_PULL - PUDDLE_SPOT_THRESHOLD) * PUDDLE_SPOT_SHARPNESS;
+    let spot_threshold = PUDDLE_SPOT_THRESHOLD + center_share * PUDDLE_CENTER_SHRINK;
+    let spot = (blobs + (hollow - 0.5) * PUDDLE_HOLLOW_PULL - spot_threshold) * PUDDLE_SPOT_SHARPNESS;
     let rut_patch = value_noise(point * PUDDLE_RUT_PATCH_SCALE + vec2<f32>(31.7, 13.3));
-    let groove = (clamp(rut, 0.0, 1.0) * rut_patch - PUDDLE_RUT_THRESHOLD) * PUDDLE_RUT_SHARPNESS;
-    let level = max(spot, groove) + (ragged - 0.5) * PUDDLE_RAGGEDNESS;
-    return mix(-1.0, level, wet_ground);
+    let rut_threshold = PUDDLE_RUT_THRESHOLD + center_share * PUDDLE_RUT_CENTER_SHRINK;
+    let groove = (clamp(rut, 0.0, 1.0) * rut_patch - rut_threshold) * PUDDLE_RUT_SHARPNESS;
+    let base = mix(-1.0, max(spot, groove), wet_ground);
+    let pool = yard_pool(point);
+    return max(base, pool) + (ragged - 0.5) * PUDDLE_RAGGEDNESS;
 }
 
 fn sample_layer(layer: u32, uv: vec2<f32>, turned_share: f32) -> LayerSample {
@@ -309,19 +320,9 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
             let glint = 1.0 - smoothstep(0.0, GLINT_WIDTH, cell_edges(point * GLINT_SCALE + vec2<f32>(time * 0.11, time * 0.07)));
             let shallow = layers[MUD].color * WATER_SHALLOW_MUD * in.color.r;
             let liquid = mix(shallow, WATER_DEEP_COLOR, smoothstep(0.0, WATER_SHALLOW_DEPTH, level)) + GLINT_COLOR * glint * GLINT_STRENGTH;
-            let warmth = length(point - ground.puddles.xy);
-            let freeze = smoothstep(ground.puddles.z, ground.puddles.w, warmth);
-            let ice = (1.0 - smoothstep(freeze * ICE_REACH - ICE_EDGE, freeze * ICE_REACH + ICE_EDGE, level)) * smoothstep(0.0, 0.08, freeze);
-            let cloud = smoothstep(0.25, 0.8, value_noise(point * ICE_CLOUD_SCALE + vec2<f32>(5.1, 9.7)));
-            let crack = 1.0 - smoothstep(0.0, ICE_CRACK_WIDTH, cell_edges(point * ICE_CRACK_SCALE + vec2<f32>(37.0, 11.0)));
-            let crust = 1.0 - smoothstep(0.0, ICE_CRUST_DEPTH, level);
-            var frozen = mix(WATER_DEEP_COLOR, ICE_COLOR, 0.35 + 0.4 * cloud);
-            frozen = mix(frozen, ICE_CRACK_COLOR, crack * 0.6);
-            frozen = mix(frozen, layers[SNOW].color, crust);
-            let frozen_roughness = mix(ICE_ROUGHNESS, ICE_CRUST_ROUGHNESS, crust);
-            albedo = mix(albedo, mix(liquid, frozen, ice), water);
-            surface_roughness = mix(surface_roughness, mix(WATER_ROUGHNESS, frozen_roughness, ice), water);
-            let still_normal = normalize(vec3<f32>(ripple_slope.x * (1.0 - ice), 1.0, ripple_slope.y * (1.0 - ice)));
+            albedo = mix(albedo, liquid, water);
+            surface_roughness = mix(surface_roughness, WATER_ROUGHNESS, water);
+            let still_normal = normalize(vec3<f32>(ripple_slope.x, 1.0, ripple_slope.y));
             surface_normal = normalize(mix(surface_normal, still_normal, water));
         }
     }

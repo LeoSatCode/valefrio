@@ -21,6 +21,18 @@ const HEADING_HOME: Vec2 = Vec2::new(-1.6, -2.9);
 const ACROSS_THE_YARD: Vec2 = Vec2::new(5.1, -4.4);
 const STOP_IN_FRONT_OF_THE_STOREHOUSE: f32 = 3.0;
 const BOUNDS_MARGIN: f32 = 1.6;
+const RUT_HALF_WIDTH: f32 = 0.1;
+const RUT_LIP: f32 = 0.3;
+const RUT_WOBBLE: f32 = 0.042;
+const RUT_ROUTE_PHASE: f32 = 2.3;
+const RUT_PASS_WEAR_SCALE: f32 = 0.52;
+const RUT_PATCH_BROAD_SCALE: f32 = 0.75;
+const RUT_PATCH_FINE_SCALE: f32 = 1.9;
+const RUT_ROUTE_STRENGTH: [f32; 4] = [1.0, 0.9, 0.8, 0.72];
+const RUT_PASS_STRENGTH: [f32; 4] = [1.0, 0.75, 0.55, 0.4];
+const RUT_PASS_BIAS: [f32; 4] = [0.0, 0.4, -0.45, 0.15];
+const RUT_PASS_WAVE: [f32; 4] = [0.31, 0.47, 0.23, 0.39];
+const RUT_PASS_PHASE: [f32; 4] = [0.0, 1.7, 3.9, 5.2];
 
 #[derive(Clone, Copy)]
 struct RoutePoint {
@@ -160,6 +172,117 @@ impl CartRoutes {
             .extend(max.x + BOUNDS_MARGIN)
             .extend(max.y + BOUNDS_MARGIN)
     }
+
+    pub fn rut_profile(&self, point: Vec2) -> f32 {
+        let bounds = self.bounds();
+        if point.x < bounds.x || point.y < bounds.y || point.x > bounds.z || point.y > bounds.w {
+            return 0.0;
+        }
+        let mut sunk = 0.0_f32;
+        let mut lip = 0.0_f32;
+        for (route_index, route) in self.routes.iter().enumerate() {
+            let (route_sunk, route_lip) = route_grooves(point, route, route_index);
+            sunk = sunk.max(route_sunk);
+            lip = lip.max(route_lip);
+        }
+        let broad_patch = shader_value_noise(point * RUT_PATCH_BROAD_SCALE + Vec2::new(11.3, 4.7));
+        let fine_patch = shader_value_noise(point * RUT_PATCH_FINE_SCALE + Vec2::new(2.9, 19.1));
+        let patch_keep = smooth_range(0.18, 0.52, broad_patch * 0.65 + fine_patch * 0.35);
+        (sunk - RUT_LIP * lip * (1.0 - sunk)) * patch_keep
+    }
+}
+
+pub fn shader_value_noise(point: Vec2) -> f32 {
+    let cell = point.floor();
+    let local = point - cell;
+    let blend = local * local * (Vec2::splat(3.0) - 2.0 * local);
+    let near = shader_hash(cell).lerp(shader_hash(cell + Vec2::X), blend.x);
+    let far = shader_hash(cell + Vec2::Y).lerp(shader_hash(cell + Vec2::ONE), blend.x);
+    near.lerp(far, blend.y)
+}
+
+fn shader_hash(cell: Vec2) -> f32 {
+    let scrambled = Vec3::new(cell.x, cell.y, cell.x) * 0.1031;
+    let scrambled = scrambled - scrambled.floor();
+    let mixed = scrambled
+        + Vec3::splat(
+            scrambled.dot(Vec3::new(scrambled.y, scrambled.z, scrambled.x) + Vec3::splat(33.33)),
+        );
+    let value = (mixed.x + mixed.y) * mixed.z;
+    value - value.floor()
+}
+
+fn smooth_range(edge0: f32, edge1: f32, value: f32) -> f32 {
+    let t = ((value - edge0) / (edge1 - edge0)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+fn route_grooves(point: Vec2, route: &[RoutePoint], route_index: usize) -> (f32, f32) {
+    let mut closest = 1000.0_f32;
+    let mut lateral = 0.0_f32;
+    let mut along = 0.0_f32;
+    let mut spread = 0.0_f32;
+    let mut past_an_end = false;
+    for index in 1..route.len() {
+        let start = route[index - 1];
+        let finish = route[index];
+        let course = finish.position - start.position;
+        let reach = (point - start.position).dot(course) / course.length_squared().max(0.0001);
+        let share = reach.clamp(0.0, 1.0);
+        let away = point - start.position - course * share;
+        let distance = away.length();
+        if distance < closest {
+            closest = distance;
+            let cross = course.x * away.y - course.y * away.x;
+            let side = if cross > 0.0 {
+                1.0
+            } else if cross < 0.0 {
+                -1.0
+            } else {
+                0.0
+            };
+            lateral = side * distance;
+            along = start.along.lerp(finish.along, share);
+            spread = start.spread.lerp(finish.spread, share);
+            past_an_end = (index == 1 && reach < 0.0) || (index + 1 == route.len() && reach > 1.0);
+        }
+    }
+    if past_an_end || closest > RUT_HALF_GAUGE + RUT_HALF_WIDTH * 3.0 + spread {
+        return (0.0, 0.0);
+    }
+    let route_f = route_index as f32;
+    let wobble = (shader_value_noise(point * 3.1 + Vec2::splat(route_f * 7.3)) - 0.5) * RUT_WOBBLE;
+    let mut sunk = 0.0_f32;
+    let mut lip = 0.0_f32;
+    for trip in 0..4 {
+        let phase = RUT_PASS_PHASE[trip] + route_f * RUT_ROUTE_PHASE;
+        let drift = RUT_PASS_BIAS[trip] + 0.55 * (along * RUT_PASS_WAVE[trip] + phase).sin();
+        let center = lateral - spread * drift.clamp(-1.0, 1.0);
+        let groove = (center - RUT_HALF_GAUGE)
+            .abs()
+            .min((center + RUT_HALF_GAUGE).abs())
+            + wobble;
+        let pass_wear = 0.45
+            + 0.55
+                * smooth_range(
+                    0.2,
+                    0.65,
+                    shader_value_noise(Vec2::new(
+                        along * RUT_PASS_WEAR_SCALE + phase * 2.3,
+                        trip as f32 * 3.7 + route_f * 6.1,
+                    )),
+                );
+        let strength = RUT_PASS_STRENGTH[trip] * RUT_ROUTE_STRENGTH[route_index] * pass_wear;
+        sunk = sunk.max(
+            strength * (1.0 - smooth_range(RUT_HALF_WIDTH * 0.3, RUT_HALF_WIDTH * 1.05, groove)),
+        );
+        lip = lip.max(
+            strength
+                * smooth_range(RUT_HALF_WIDTH * 0.8, RUT_HALF_WIDTH * 1.3, groove)
+                * (1.0 - smooth_range(RUT_HALF_WIDTH * 1.3, RUT_HALF_WIDTH * 2.4, groove)),
+        );
+    }
+    (sunk, lip)
 }
 
 fn reversed_gate(points: [Vec2; 4]) -> [Vec2; 4] {
