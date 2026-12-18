@@ -68,6 +68,14 @@ The refuge ground has real height, **visual only**: the simulation stays flat, s
 - **Test:** no wheel of any pass (gauge plus `spread`) comes within 0.05 m of a collider except the gate; the bonfire seats count too. Moving a building usually means retuning the control points; map the free space first, as was done for the funnel.
 - Tufts keep clear of the widest pass (`RUT_HALF_GAUGE + MAX_PASS_SPREAD + RUTS_KEPT_CLEAR`).
 
+## Puddles (`refuge_ground.wesl`, December 2026)
+
+Standing water drawn in the ground shader, like the ruts: no mesh, no texture, nothing in the simulation. The recipe came from Soundy777's PSX Water (Unity, MIT code and CC BY 4.0 art), which the user brought in; only the idea was reused (a still, glossy surface with a scrolling cell pattern on it, animated at a low frame rate), none of its files, so `CREDITS.md` needs nothing. Its vertex waves, depth foam and colour steps do not apply: a puddle is a few centimetres deep and the post-processing already does the PS1 steps.
+
+- **Where:** `puddle_level` mixes loose spots (two value noises, pulled into the terrain hollows read from the vertex colour red) and water standing in the rut grooves in patches. Only on wet ground: mud, a little dry dirt, never deep snow. The mud layer's height makes the shore ragged. Below 0 there is a dark wet margin (`PUDDLE_WET_MARGIN`); above 0, water.
+- **Liquid or frozen (user's decision):** liquid near the bonfire, half frozen farther out. `GroundSettings::puddles` carries the bonfire position and two radii (`PUDDLES_LIQUID_WITHIN` 5.5 m, `PUDDLES_FROZEN_BEYOND` 10 m). Ice spreads from the shore inward as the distance grows (`ICE_REACH`): in between, an icy rim around open water; far away, the whole puddle is cloudy ice with pale cracks (cell edges) and a crust of the snow layer's colour on the shore.
+- **Liquid look:** shallow edge shows the mud darkened, the middle is near black (`WATER_DEEP_COLOR`) and smooth (`WATER_ROUGHNESS` 0.1), so it catches the fire, lanterns and moon as highlights; two scrolling value noises tilt the normal (ripples), and thin moving cell edges add faint cold glints. Time is stepped at 12 fps (`WATER_FRAME_RATE`) for the PS1 feel. The water's normal ignores the terrain slope, so it lies flat.
+
 ## Footprints (`footprints.rs`, December 2026)
 
 The hero leaves prints on the refuge ground. Visual only, nothing in the simulation.

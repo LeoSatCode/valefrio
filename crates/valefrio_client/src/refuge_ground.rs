@@ -47,6 +47,8 @@ const FORGE_GRAVEL_IN_FRONT: f32 = 1.6;
 const FORGE_GRAVEL_EDGES: (f32, f32) = (0.9, 2.8);
 const WELL_GRAVEL_EDGES: (f32, f32) = (1.1, 2.8);
 const GRAVEL_STRENGTH: f32 = 0.9;
+const PUDDLES_LIQUID_WITHIN: f32 = 5.5;
+const PUDDLES_FROZEN_BEYOND: f32 = 10.0;
 
 pub struct RefugeGroundPlugin;
 
@@ -74,6 +76,7 @@ struct GroundSettings {
     relief: Vec4,
     rut_bounds: Vec4,
     rut_ends: Vec4,
+    puddles: Vec4,
     rut_points: [Vec4; MAX_RUT_POINTS],
 }
 
@@ -376,21 +379,26 @@ fn spawn_refuge_ground(
             Name::new("RefugeGround"),
             SessionEntity,
             Mesh3d(mesh.clone()),
-            MeshMaterial3d(materials.add(GroundMaterial {
-                base: StandardMaterial::default(),
-                extension: GroundBlend {
-                    settings: GroundSettings {
-                        area: min.extend(size.x).extend(size.y),
-                        relief: relief_setting(&relief),
-                        rut_bounds,
-                        rut_ends,
-                        rut_points,
+            MeshMaterial3d(
+                materials.add(GroundMaterial {
+                    base: StandardMaterial::default(),
+                    extension: GroundBlend {
+                        settings: GroundSettings {
+                            area: min.extend(size.x).extend(size.y),
+                            relief: relief_setting(&relief),
+                            rut_bounds,
+                            rut_ends,
+                            puddles: ground_vec(REFUGE_BONFIRE_POSITION)
+                                .extend(PUDDLES_LIQUID_WITHIN)
+                                .extend(PUDDLES_FROZEN_BEYOND),
+                            rut_points,
+                        },
+                        layer_colors,
+                        layer_normals,
+                        cover_map: images.add(cover_map(&ground, area)),
                     },
-                    layer_colors,
-                    layer_normals,
-                    cover_map: images.add(cover_map(&ground, area)),
-                },
-            })),
+                }),
+            ),
             NotShadowCaster,
         ));
     }
